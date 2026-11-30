@@ -2,6 +2,7 @@
 
 import logging
 from typing import Any, Dict, Optional
+from urllib.parse import urlsplit
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -36,7 +37,7 @@ class WebRouterTool(BaseTool):
         try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.17'"}
+            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter>=0.17'"}
         try:
             with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.search(query, provider=self.provider, max_results=max_results)
@@ -53,9 +54,16 @@ class WebRouterTool(BaseTool):
         if not url:
             return {"error": "url is required"}
         try:
+            parsed = urlsplit(url)
+            valid_url = parsed.scheme in ("http", "https") and bool(parsed.hostname)
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            return {"error": "url must be an HTTP or HTTPS URL with a hostname"}
+        try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.17'"}
+            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter>=0.17'"}
         try:
             with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.extract(url, provider=self.extract_provider)

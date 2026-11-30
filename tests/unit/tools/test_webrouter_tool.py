@@ -59,6 +59,7 @@ def test_invalid_input_does_not_build_client(backend, action, kwargs, message):
 def test_optional_dependency_missing(method, arg):
     with patch.dict(sys.modules, {"web_router": None}):
         result = getattr(WebRouterTool(), method)(arg)
+    assert "Python 3.11 or later" in result["error"]
     assert "pip install 'webrouter>=0.17'" in result["error"]
 
 
@@ -183,3 +184,12 @@ def test_auto_excludes_environment_only_keyed_members(monkeypatch, tmp_path, met
     assert "error" in result
     assert members
     assert "exa" not in members
+
+
+@pytest.mark.parametrize("url", ["file:///tmp/page", "ftp://example.com", "https:///page", "https://[invalid"])
+def test_extract_rejects_non_http_or_malformed_urls(backend, url):
+    module, _ = backend
+    assert WebRouterTool().extract(url) == {
+        "error": "url must be an HTTP or HTTPS URL with a hostname"
+    }
+    module.WebRouter.assert_not_called()

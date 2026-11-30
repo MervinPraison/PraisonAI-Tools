@@ -680,6 +680,18 @@ Pass `webrouter_search` and `webrouter_extract` directly to an agent's `tools`.
 No API key is required. Both methods use `use_environment=False`: keys and
 settings in the process environment are ignored, so automatic selection uses
 keyless backends by default. This integration requires WebRouter 0.17 or later.
+In WebRouter 0.17, default search can send queries to Nimble, Tavily, You.com MCP,
+Exa MCP, Parallel MCP and Keenable, in that fallback order. Default extraction can
+send URLs to Nimble, Tavily, Jina Reader, Firecrawl and Keenable, in that order.
+These are third-party services; a fallback may send the input to multiple services.
+The lists can change with WebRouter releases. Use explicit providers (as above)
+to select a single service instead of automatic fallback.
+
+Extraction accepts HTTP(S) URLs with a hostname. This is a syntax check, not a
+public-host policy: it does not resolve addresses or control redirects, and plain
+WebRouter extraction does not enforce `url_policy="public_only"`. Applications
+that require destination restrictions must enforce them before calling the tool.
+
 Set `provider` and `extract_provider` to choose backends. To use a paid backend,
 pass credentials explicitly when constructing the tool (these calls may be billed):
 
