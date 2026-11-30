@@ -1,4 +1,4 @@
-"""Web search and page extraction through WebRouter (pip install webrouter>=0.16)."""
+"""Web search and page extraction through WebRouter (pip install webrouter>=0.17)."""
 
 import logging
 from typing import Any, Dict, Optional
@@ -14,9 +14,11 @@ class WebRouterTool(BaseTool):
     name = "webrouter"
     description = "Search the web or extract the contents of a web page using WebRouter."
 
-    def __init__(self, provider: str = "auto", extract_provider: str = "auto"):
+    def __init__(self, provider: str = "auto", extract_provider: str = "auto",
+                 provider_config: Optional[Dict[str, Dict[str, Any]]] = None):
         self.provider = provider
         self.extract_provider = extract_provider
+        self._provider_config = provider_config or {}
         super().__init__()
 
     def run(self, action: str = "search", query: Optional[str] = None,
@@ -34,17 +36,17 @@ class WebRouterTool(BaseTool):
         try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.16'"}
+            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.17'"}
         try:
-            with WebRouter() as router:
+            with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.search(query, provider=self.provider, max_results=max_results)
             return {"query": query, "results": [
                 {"title": r.title, "url": r.url, "content": r.content}
                 for r in response.results
             ]}
-        except Exception as exc:
-            logger.error("WebRouter search error: %s", exc)
-            return {"error": str(exc)}
+        except Exception:
+            logger.error("WebRouter search failed")
+            return {"error": "WebRouter search failed; check provider configuration"}
 
     def extract(self, url: str) -> Dict[str, Any]:
         """Extract a web page; return documents with url and content."""
@@ -53,16 +55,16 @@ class WebRouterTool(BaseTool):
         try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.16'"}
+            return {"error": "webrouter not installed. Install with: pip install 'webrouter>=0.17'"}
         try:
-            with WebRouter() as router:
+            with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.extract(url, provider=self.extract_provider)
             return {"documents": [
                 {"url": d.url, "content": d.content} for d in response.documents
             ]}
-        except Exception as exc:
-            logger.error("WebRouter extract error: %s", exc)
-            return {"error": str(exc)}
+        except Exception:
+            logger.error("WebRouter extract failed")
+            return {"error": "WebRouter extract failed; check provider configuration"}
 
 
 def webrouter_search(query: str, max_results: int = 5) -> Dict[str, Any]:

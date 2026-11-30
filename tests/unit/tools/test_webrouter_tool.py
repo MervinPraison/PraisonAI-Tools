@@ -59,14 +59,16 @@ def test_invalid_input_does_not_build_client(backend, action, kwargs, message):
 def test_optional_dependency_missing(method, arg):
     with patch.dict(sys.modules, {"web_router": None}):
         result = getattr(WebRouterTool(), method)(arg)
-    assert "pip install 'webrouter>=0.16'" in result["error"]
+    assert "pip install 'webrouter>=0.17'" in result["error"]
 
 
 @pytest.mark.parametrize("method,arg", [("search", "python"), ("extract", "https://example.com")])
 def test_backend_failure_closes_client(backend, method, arg):
     module, router = backend
     getattr(router, method).side_effect = RuntimeError("unavailable")
-    assert getattr(WebRouterTool(), method)(arg) == {"error": "unavailable"}
+    assert getattr(WebRouterTool(), method)(arg) == {
+        "error": f"WebRouter {method} failed; check provider configuration"
+    }
     module.WebRouter.return_value.__exit__.assert_called_once()
 
 
@@ -94,3 +96,90 @@ def test_package_discovery_and_helpers(backend):
     extract("https://example.com")
     router.search.assert_called_once_with("python", provider="auto", max_results=2)
     router.extract.assert_called_once_with("https://example.com", provider="auto")
+
+
+@pytest.mark.parametrize("method,arg", [("search", "python"), ("extract", "https://example.com")])
+@pytest.mark.parametrize("explicit", [False, True])
+def test_released_library_isolates_credentials(monkeypatch, tmp_path, method, arg, explicit):
+    if sys.version_info < (3, 11):
+        pytest.skip("WebRouter requires Python 3.11")
+    pytest.importorskip("web_router", minversion="0.17")
+    import httpx
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("EXA_API_KEY", "synthetic-ambient-exa")
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"results": [
+            {"url": "https://example.com", "title": "Example", "text": "Page content"}
+        ]})
+
+    config = {"transport": httpx.MockTransport(respond)}
+    if explicit:
+        config["api_key"] = "synthetic-explicit-exa"
+    tool = WebRouterTool(provider="exa", extract_provider="exa", provider_config={"exa": config})
+    result = getattr(tool, method)(arg)
+    if explicit:
+        assert "error" not in result, result
+        assert len(requests) == 1
+        assert requests[0].headers["x-api-key"] == "synthetic-explicit-exa"
+    else:
+        assert "error" in result
+        assert requests == []
+
+
+def test_helpers_construct_isolated_routers(backend):
+    module, router = backend
+    router.search.return_value.results = []
+    router.extract.return_value.documents = []
+    webrouter_search("python")
+    webrouter_extract("https://example.com")
+    assert module.WebRouter.call_args_list == [
+        ((), {"use_environment": False, "provider_config": {}}),
+        ((), {"use_environment": False, "provider_config": {}}),
+    ]
+
+
+@pytest.mark.parametrize("method,arg", [("search", "python"), ("extract", "https://example.com")])
+def test_credentials_stay_out_of_model_schema_and_errors(backend, caplog, method, arg):
+    import json
+
+    _, router = backend
+    key = "synthetic-private-key"
+    tool = WebRouterTool(provider_config={"exa": {"api_key": key}})
+    schema = json.dumps(tool.get_schema())
+    assert "provider_config" not in schema
+    assert "api_key" not in schema
+    assert key not in schema + repr(tool)
+    getattr(router, method).side_effect = RuntimeError(f"backend echoed {key}")
+    result = getattr(tool, method)(arg)
+    assert "error" in result
+    assert key not in json.dumps(result) + caplog.text
+
+
+@pytest.mark.parametrize("method,arg", [("search", "python"), ("extract", "https://example.com")])
+def test_auto_excludes_environment_only_keyed_members(monkeypatch, tmp_path, method, arg):
+    if sys.version_info < (3, 11):
+        pytest.skip("WebRouter requires Python 3.11")
+    library = pytest.importorskip("web_router", minversion="0.17")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("EXA_API_KEY", "synthetic-ambient-exa")
+    real_router = library.WebRouter
+    members = []
+
+    def inspect_router(**kwargs):
+        router = real_router(**kwargs)
+        try:
+            chain = router.get_provider("auto") if method == "search" else router.get_extract_provider("auto")
+            members.extend(chain.members)
+        finally:
+            router.close()
+        raise RuntimeError("inspection complete; no network")
+
+    monkeypatch.setattr(library, "WebRouter", inspect_router)
+    result = getattr(WebRouterTool(), method)(arg)
+    assert "error" in result
+    assert members
+    assert "exa" not in members

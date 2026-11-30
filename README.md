@@ -677,9 +677,21 @@ web = WebRouterTool(provider="you-mcp", extract_provider="jina")
 ```
 
 Pass `webrouter_search` and `webrouter_extract` directly to an agent's `tools`.
-No API key is required. By default, WebRouter uses configured provider keys from
-the process environment (those calls may be billed), then falls back to keyless
-backends. Set `provider` and `extract_provider` to choose specific backends.
+No API key is required. Both methods use `use_environment=False`: keys and
+settings in the process environment are ignored, so automatic selection uses
+keyless backends by default. This integration requires WebRouter 0.17 or later.
+Set `provider` and `extract_provider` to choose backends. To use a paid backend,
+pass credentials explicitly when constructing the tool (these calls may be billed):
+
+```python
+web = WebRouterTool(
+    provider="exa", extract_provider="exa",
+    provider_config={"exa": {"api_key": "your-exa-key"}},
+)
+```
+
+Keep credentials in your application's secret storage and pass the resolved value
+here; the plain helper functions always use keyless defaults.
 
 ```python
 from praisonai_tools import LinkUpTool, linkup_search, linkup_fetch
