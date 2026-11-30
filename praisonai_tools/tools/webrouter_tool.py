@@ -30,7 +30,7 @@ class WebRouterTool(BaseTool):
             return self.extract(url=url)
         return {"error": f"Unknown action: {action}"}
 
-    def search(self, query: str, max_results: int = 5) -> Dict[str, Any]:
+    def search(self, query: Optional[str], max_results: int = 5) -> Dict[str, Any]:
         """Search the web; return a query and results with title, url and content."""
         if not query:
             return {"error": "query is required"}
@@ -49,7 +49,7 @@ class WebRouterTool(BaseTool):
             logger.error("WebRouter search failed")
             return {"error": "WebRouter search failed; check provider configuration"}
 
-    def extract(self, url: str) -> Dict[str, Any]:
+    def extract(self, url: Optional[str]) -> Dict[str, Any]:
         """Extract a web page; return documents with url and content."""
         if not url:
             return {"error": "url is required"}
