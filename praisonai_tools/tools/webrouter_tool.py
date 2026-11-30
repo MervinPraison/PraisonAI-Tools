@@ -13,7 +13,10 @@ class WebRouterTool(BaseTool):
     """Search and extract with automatic backend fallback, including keyless backends."""
 
     name = "webrouter"
-    description = "Search the web or extract the contents of a web page using WebRouter."
+    description = (
+        "Search the web or extract a page using WebRouter. For search, provide query and "
+        "max_results; url is ignored. For extract, provide url; query and max_results are ignored."
+    )
 
     def __init__(self, provider: str = "auto", extract_provider: str = "auto",
                  provider_config: Optional[Dict[str, Dict[str, Any]]] = None):
@@ -24,6 +27,7 @@ class WebRouterTool(BaseTool):
 
     def run(self, action: str = "search", query: Optional[str] = None,
             url: Optional[str] = None, max_results: int = 5) -> Dict[str, Any]:
+        """Run search with query/max_results, or extract with url; ignore other inputs."""
         if action == "search":
             return self.search(query=query, max_results=max_results)
         if action == "extract":
