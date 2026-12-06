@@ -193,3 +193,42 @@ def test_extract_rejects_non_http_or_malformed_urls(backend, url):
         "error": "url must be an HTTP or HTTPS URL with a hostname"
     }
     module.WebRouter.assert_not_called()
+
+
+@pytest.mark.parametrize("url", [
+    "http://localhost:8000/admin", "http://api.localhost/", "http://127.0.0.1/",
+    "http://127.1/", "http://0x7f000001/", "http://169.254.169.254/latest/meta-data/",
+    "http://10.0.0.5/", "http://192.168.1.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/",
+    "http://0.0.0.0/",
+])
+def test_extract_rejects_local_and_private_hosts(backend, url):
+    module, _ = backend
+    assert WebRouterTool().extract(url) == {
+        "error": "url must not point to localhost or a private, loopback or link-local address"
+    }
+    module.WebRouter.assert_not_called()
+
+
+@pytest.mark.parametrize("url", ["https://example.com/page", "https://8.8.8.8/", "https://deadbeef.example/"])
+def test_extract_allows_public_hosts(backend, url):
+    module, router = backend
+    router.extract.return_value.documents = []
+    assert WebRouterTool().extract(url) == {"documents": []}
+    router.extract.assert_called_once_with(url, provider="auto")
+
+
+@pytest.mark.parametrize("requested,sent", [(0, 1), (-3, 1), (5, 5), (20, 20), (500, 20)])
+def test_search_clamps_max_results(backend, requested, sent):
+    _, router = backend
+    router.search.return_value.results = []
+    WebRouterTool().search("python", max_results=requested)
+    router.search.assert_called_once_with("python", provider="auto", max_results=sent)
+
+
+def test_backend_failure_logs_exception_type_only(backend, caplog):
+    _, router = backend
+    router.search.side_effect = TimeoutError("secret detail")
+    with caplog.at_level("ERROR"):
+        WebRouterTool().search("python")
+    assert "TimeoutError" in caplog.text
+    assert "secret detail" not in caplog.text

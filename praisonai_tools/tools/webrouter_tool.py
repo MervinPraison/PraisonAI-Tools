@@ -1,12 +1,38 @@
 """Web search and page extraction through WebRouter (pip install webrouter>=0.17)."""
 
+import ipaddress
 import logging
+import re
+import socket
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
+
+MAX_RESULTS_LIMIT = 20
+_NUMERIC_HOST = re.compile(r"^[0-9a-fx.]+$", re.IGNORECASE)
+
+
+def _is_local_host(hostname: str) -> bool:
+    """Return True for localhost names and non-public IP literals (no DNS lookup)."""
+    host = hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if not _NUMERIC_HOST.match(host):
+            return False
+        try:  # shorthand IPv4 forms such as 127.1 or 0x7f000001
+            address = ipaddress.ip_address(socket.inet_aton(host))
+        except OSError:
+            return False
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        address = mapped
+    return not address.is_global
 
 
 class WebRouterTool(BaseTool):
@@ -38,6 +64,7 @@ class WebRouterTool(BaseTool):
         """Search the web; return a query and results with title, url and content."""
         if not query:
             return {"error": "query is required"}
+        max_results = max(1, min(max_results, MAX_RESULTS_LIMIT))
         try:
             from web_router import WebRouter
         except ImportError:
@@ -49,8 +76,8 @@ class WebRouterTool(BaseTool):
                 {"title": r.title, "url": r.url, "content": r.content}
                 for r in response.results
             ]}
-        except Exception:
-            logger.error("WebRouter search failed")
+        except Exception as exc:
+            logger.error("WebRouter search failed (%s)", type(exc).__name__)
             return {"error": "WebRouter search failed; check provider configuration"}
 
     def extract(self, url: Optional[str]) -> Dict[str, Any]:
@@ -64,6 +91,8 @@ class WebRouterTool(BaseTool):
             valid_url = False
         if not valid_url:
             return {"error": "url must be an HTTP or HTTPS URL with a hostname"}
+        if _is_local_host(parsed.hostname):
+            return {"error": "url must not point to localhost or a private, loopback or link-local address"}
         try:
             from web_router import WebRouter
         except ImportError:
@@ -74,8 +103,8 @@ class WebRouterTool(BaseTool):
             return {"documents": [
                 {"url": d.url, "content": d.content} for d in response.documents
             ]}
-        except Exception:
-            logger.error("WebRouter extract failed")
+        except Exception as exc:
+            logger.error("WebRouter extract failed (%s)", type(exc).__name__)
             return {"error": "WebRouter extract failed; check provider configuration"}
 
 

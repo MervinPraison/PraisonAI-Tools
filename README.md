@@ -687,10 +687,15 @@ These are third-party services; a fallback may send the input to multiple servic
 The lists can change with WebRouter releases. Use explicit providers (as above)
 to select a single service instead of automatic fallback.
 
-Extraction accepts HTTP(S) URLs with a hostname. This is a syntax check, not a
-public-host policy: it does not resolve addresses or control redirects, and plain
-WebRouter extraction does not enforce `url_policy="public_only"`. Applications
-that require destination restrictions must enforce them before calling the tool.
+Extraction accepts HTTP(S) URLs with a hostname and rejects `localhost` and
+loopback, private, link-local and other non-public IP addresses. Hostnames are not
+resolved and redirects are not controlled, so a public name that points to a private
+address is not caught. Applications that require stricter destination rules must
+enforce them before calling the tool. Search requests up to 20 results per call.
+
+The `webrouter` extra is pinned below the next minor release (`<0.18`), so a new
+WebRouter release, and any change to its default backend lists, reaches this tool
+only after the pin is raised here.
 
 Set `provider` and `extract_provider` to choose backends. To use a paid backend,
 pass credentials explicitly when constructing the tool (these calls may be billed):
