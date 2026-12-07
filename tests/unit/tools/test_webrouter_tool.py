@@ -199,6 +199,7 @@ def test_extract_rejects_non_http_or_malformed_urls(backend, url):
     "http://localhost:8000/admin", "http://api.localhost/", "http://127.0.0.1/",
     "http://127.1/", "http://0x7f000001/", "http://169.254.169.254/latest/meta-data/",
     "http://10.0.0.5/", "http://192.168.1.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/",
+    "http://[64:ff9b::a9fe:a9fe]/", "http://[2002:c0a8:101::]/",
     "http://0.0.0.0/",
 ])
 def test_extract_rejects_local_and_private_hosts(backend, url):
@@ -217,7 +218,7 @@ def test_extract_allows_public_hosts(backend, url):
     router.extract.assert_called_once_with(url, provider="auto")
 
 
-@pytest.mark.parametrize("requested,sent", [(0, 1), (-3, 1), (5, 5), (20, 20), (500, 20)])
+@pytest.mark.parametrize("requested,sent", [(0, 1), (-3, 1), (5, 5), (20, 20), (500, 20), ("7", 7)])
 def test_search_clamps_max_results(backend, requested, sent):
     _, router = backend
     router.search.return_value.results = []
@@ -232,3 +233,12 @@ def test_backend_failure_logs_exception_type_only(backend, caplog):
         WebRouterTool().search("python")
     assert "TimeoutError" in caplog.text
     assert "secret detail" not in caplog.text
+
+
+@pytest.mark.parametrize("value", [None, "many", [3]])
+def test_search_rejects_non_integer_max_results(backend, value):
+    module, _ = backend
+    assert WebRouterTool().search("python", max_results=value) == {
+        "error": "max_results must be an integer"
+    }
+    module.WebRouter.assert_not_called()

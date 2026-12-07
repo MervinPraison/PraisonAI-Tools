@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 MAX_RESULTS_LIMIT = 20
 _NUMERIC_HOST = re.compile(r"^[0-9a-fx.]+$", re.IGNORECASE)
+_NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
 
 
 def _is_local_host(hostname: str) -> bool:
@@ -29,9 +30,12 @@ def _is_local_host(hostname: str) -> bool:
             address = ipaddress.ip_address(socket.inet_aton(host))
         except OSError:
             return False
-    mapped = getattr(address, "ipv4_mapped", None)
-    if mapped is not None:
-        address = mapped
+    if address.version == 6:
+        embedded = address.ipv4_mapped or address.sixtofour
+        if embedded is None and address in _NAT64_PREFIX:
+            embedded = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
+        if embedded is not None:
+            address = embedded
     return not address.is_global
 
 
@@ -64,7 +68,10 @@ class WebRouterTool(BaseTool):
         """Search the web; return a query and results with title, url and content."""
         if not query:
             return {"error": "query is required"}
-        max_results = max(1, min(max_results, MAX_RESULTS_LIMIT))
+        try:
+            max_results = max(1, min(int(max_results), MAX_RESULTS_LIMIT))
+        except (TypeError, ValueError):
+            return {"error": "max_results must be an integer"}
         try:
             from web_router import WebRouter
         except ImportError:
