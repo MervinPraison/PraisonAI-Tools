@@ -60,7 +60,7 @@ def test_optional_dependency_missing(method, arg):
     with patch.dict(sys.modules, {"web_router": None}):
         result = getattr(WebRouterTool(), method)(arg)
     assert "Python 3.11 or later" in result["error"]
-    assert "pip install 'webrouter>=0.17'" in result["error"]
+    assert "pip install 'webrouter==0.17.0'" in result["error"]
 
 
 @pytest.mark.parametrize("method,arg", [("search", "python"), ("extract", "https://example.com")])
@@ -199,7 +199,7 @@ def test_extract_rejects_non_http_or_malformed_urls(backend, url):
     "http://localhost:8000/admin", "http://api.localhost/", "http://127.0.0.1/",
     "http://127.1/", "http://0x7f000001/", "http://169.254.169.254/latest/meta-data/",
     "http://10.0.0.5/", "http://192.168.1.1/", "http://[::1]/", "http://[::ffff:127.0.0.1]/",
-    "http://[64:ff9b::a9fe:a9fe]/", "http://[2002:c0a8:101::]/",
+    "http://[64:ff9b::a9fe:a9fe]/", "http://[::127.0.0.1]/", "http://[::a00:5]/", "http://[2002:c0a8:101::]/",
     "http://0.0.0.0/",
 ])
 def test_extract_rejects_local_and_private_hosts(backend, url):

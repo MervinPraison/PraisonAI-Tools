@@ -38,7 +38,7 @@ praisonai-tools = "praisonai_tools.cli:main"
 [project.optional-dependencies]
 
 webrouter = [
-    "webrouter>=0.17,<0.18; python_version >= '3.11'",
+    "webrouter==0.17.0; python_version >= '3.11'",
 ]
 
 dev = [

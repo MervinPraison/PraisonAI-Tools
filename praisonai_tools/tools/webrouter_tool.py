@@ -1,4 +1,4 @@
-"""Web search and page extraction through WebRouter (pip install webrouter>=0.17)."""
+"""Web search and page extraction through WebRouter (pip install webrouter==0.17.0)."""
 
 import ipaddress
 import logging
@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 MAX_RESULTS_LIMIT = 20
 _NUMERIC_HOST = re.compile(r"^[0-9a-fx.]+$", re.IGNORECASE)
 _NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+_IPV4_COMPATIBLE = ipaddress.IPv6Network("::/96")
 
 
 def _is_local_host(hostname: str) -> bool:
@@ -32,7 +33,7 @@ def _is_local_host(hostname: str) -> bool:
             return False
     if address.version == 6:
         embedded = address.ipv4_mapped or address.sixtofour
-        if embedded is None and address in _NAT64_PREFIX:
+        if embedded is None and (address in _NAT64_PREFIX or address in _IPV4_COMPATIBLE):
             embedded = ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
         if embedded is not None:
             address = embedded
@@ -75,7 +76,7 @@ class WebRouterTool(BaseTool):
         try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter>=0.17'"}
+            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter==0.17.0'"}
         try:
             with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.search(query, provider=self.provider, max_results=max_results)
@@ -103,7 +104,7 @@ class WebRouterTool(BaseTool):
         try:
             from web_router import WebRouter
         except ImportError:
-            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter>=0.17'"}
+            return {"error": "WebRouter requires Python 3.11 or later. On Python 3.11+, install with: pip install 'webrouter==0.17.0'"}
         try:
             with WebRouter(use_environment=False, provider_config=self._provider_config) as router:
                 response = router.extract(url, provider=self.extract_provider)

@@ -679,7 +679,7 @@ web = WebRouterTool(provider="you-mcp", extract_provider="jina")
 Pass `webrouter_search` and `webrouter_extract` directly to an agent's `tools`.
 No API key is required. Both methods use `use_environment=False`: keys and
 settings in the process environment are ignored, so automatic selection uses
-keyless backends by default. This integration requires WebRouter 0.17 or later.
+keyless backends by default. The extra pins WebRouter 0.17.0.
 In WebRouter 0.17, default search can send queries to Nimble, Tavily, You.com MCP,
 Exa MCP, Parallel MCP and Keenable, in that fallback order. Default extraction can
 send URLs to Nimble, Tavily, Jina Reader, Firecrawl and Keenable, in that order.
@@ -693,9 +693,9 @@ resolved and redirects are not controlled, so a public name that points to a pri
 address is not caught. Applications that require stricter destination rules must
 enforce them before calling the tool. Search requests up to 20 results per call.
 
-The `webrouter` extra is pinned below the next minor release (`<0.18`), so a new
+The `webrouter` extra is pinned to an exact version (`==0.17.0`), so a new
 WebRouter release, and any change to its default backend lists, reaches this tool
-only after the pin is raised here.
+only after the pin is changed here.
 
 Set `provider` and `extract_provider` to choose backends. To use a paid backend,
 pass credentials explicitly when constructing the tool (these calls may be billed):
