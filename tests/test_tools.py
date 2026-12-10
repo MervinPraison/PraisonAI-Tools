@@ -171,6 +171,39 @@ class TestImageTool:
         assert called_kwargs["quality"] == "low"
         assert "style" not in called_kwargs
 
+    def test_gpt_image_b64_saved_to_disk(self, tmp_path):
+        import base64
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from praisonai_tools import ImageTool
+
+        tool = ImageTool(api_key="test-key", save_path=str(tmp_path))
+        mock_client = MagicMock()
+        mock_client.images.generate.return_value = SimpleNamespace(
+            data=[SimpleNamespace(url=None, revised_prompt=None, b64_json=base64.b64encode(b"PNGDATA").decode())]
+        )
+        tool._client = mock_client
+
+        result = tool.generate("A sunrise")
+        assert result["success"] is True
+        files = list(tmp_path.iterdir())
+        assert len(files) == 1
+        assert files[0].read_bytes() == b"PNGDATA"
+
+    def test_gpt_image_rejects_unknown_quality(self):
+        import pytest
+        from unittest.mock import MagicMock
+        from praisonai_tools import ImageTool
+
+        with pytest.raises(ValueError):
+            ImageTool(quality="hgh")
+
+        tool = ImageTool(api_key="test-key")
+        tool._client = MagicMock()
+        result = tool.generate("A sunrise", quality="hgh")
+        assert "error" in result
+        tool._client.images.generate.assert_not_called()
+
     def test_legacy_dalle3_instantiation(self):
         from praisonai_tools import ImageTool
         tool = ImageTool(model="dall-e-3")

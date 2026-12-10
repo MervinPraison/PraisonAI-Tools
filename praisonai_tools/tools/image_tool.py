@@ -118,6 +118,9 @@ class ImageTool(BaseTool):
         if self._is_gpt_image_model() and self.size not in GPT_IMAGE_SIZES:
             raise ValueError(f"Invalid size for {self.model}: {self.size}. Use one of {GPT_IMAGE_SIZES}")
         
+        if self._is_gpt_image_model() and self.quality not in _GPT_IMAGE_QUALITY_MAP:
+            raise ValueError(f"Invalid quality for {self.model}: {self.quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}")
+        
         if self.model == "dall-e-3" and self.size not in DALLE3_SIZES:
             raise ValueError(f"Invalid size for DALL-E 3: {self.size}. Use one of {DALLE3_SIZES}")
         
@@ -214,7 +217,9 @@ class ImageTool(BaseTool):
             
             # Model-specific options
             if self._is_gpt_image_model():
-                kwargs["quality"] = _GPT_IMAGE_QUALITY_MAP.get(quality, "auto")
+                if quality not in _GPT_IMAGE_QUALITY_MAP:
+                    return {"error": f"Invalid quality for {self.model}: {quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}"}
+                kwargs["quality"] = _GPT_IMAGE_QUALITY_MAP[quality]
             elif self.model == "dall-e-3":
                 kwargs["quality"] = quality
                 kwargs["style"] = style
@@ -233,8 +238,8 @@ class ImageTool(BaseTool):
                 images.append(image_data)
                 
                 # Save image if path specified
-                if self.save_path and image_data["url"]:
-                    self._save_image(image_data["url"], prompt)
+                if self.save_path and (image_data["url"] or b64_json):
+                    self._save_image(image_data["url"], prompt, b64_json=b64_json)
             
             return {
                 "success": True,
@@ -248,18 +253,18 @@ class ImageTool(BaseTool):
             logger.error(f"Image generation error: {e}")
             return {"error": str(e)}
     
-    def _save_image(self, url: str, prompt: str) -> Optional[str]:
-        """Save image from URL to local file.
+    def _save_image(self, url: Optional[str], prompt: str, b64_json: Optional[str] = None) -> Optional[str]:
+        """Save image from URL (or base64 data) to local file.
         
         Args:
             url: Image URL
             prompt: Original prompt (for filename)
+            b64_json: Base64-encoded image data, used when no URL is returned
             
         Returns:
             Local file path or None
         """
         try:
-            import requests
             import hashlib
             from datetime import datetime
             
@@ -271,11 +276,17 @@ class ImageTool(BaseTool):
             filepath = os.path.join(self.save_path, filename)
             os.makedirs(self.save_path, exist_ok=True)
             
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
+            if url:
+                import requests
+                response = requests.get(url, timeout=30)
+                response.raise_for_status()
+                content = response.content
+            else:
+                import base64
+                content = base64.b64decode(b64_json)
             
             with open(filepath, "wb") as f:
-                f.write(response.content)
+                f.write(content)
             
             logger.info(f"Image saved to {filepath}")
             return filepath
