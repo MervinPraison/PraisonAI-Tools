@@ -678,6 +678,24 @@ page = linkup.fetch("https://example.com", render_js=False)  # {"url": ..., "mar
 `linkup_search` and `linkup_fetch` are plain functions that can be passed directly to an agent's `tools`.
 Get an API key at [app.linkup.so](https://app.linkup.so).
 
+### WebRouter Search
+
+On Python 3.11 or later, install `praisonai-tools[webrouter]`.
+
+```python
+from praisonai_tools import WebRouterTool, webrouter_search
+
+results = webrouter_search("What is quantum computing?")
+web = WebRouterTool(provider="you-mcp")
+```
+
+Pass `webrouter_search` to an agent's tools. Automatic fallback may send the
+query to multiple search providers. Select a provider explicitly to restrict
+routing. WebRouter ignores environment credentials in this integration. To
+enable a keyed provider, supply that provider's credentials through
+`provider_config` when constructing the tool.
+
+
 ### Data Tools
 
 ```python

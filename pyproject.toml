@@ -37,6 +37,10 @@ praisonai-tools = "praisonai_tools.cli:main"
 
 [project.optional-dependencies]
 
+webrouter = [
+    "webrouter==0.17.0; python_version >= '3.11'",
+]
+
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
