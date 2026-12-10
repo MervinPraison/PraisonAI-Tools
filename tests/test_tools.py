@@ -136,9 +136,47 @@ class TestImageTool:
     
     def test_instantiation(self):
         from praisonai_tools import ImageTool
+        tool = ImageTool()
+        assert tool.name == "image_generate"
+        assert tool.model == "gpt-image-2.5-flare"
+        assert tool.quality == "auto"
+
+    def test_active_gpt_image_models_supported(self):
+        from praisonai_tools import ImageTool
+        for model in (
+            "gpt-image-2.5-flare",
+            "gpt-image-2.6-flare",
+            "gpt-image-2.6-sunburst",
+            "gpt-image-2",
+        ):
+            tool = ImageTool(model=model, size="1024x1024", quality="low")
+            assert tool.model == model
+
+    def test_gpt_image_generate_kwargs_omit_style(self):
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from praisonai_tools import ImageTool
+
+        tool = ImageTool(model="gpt-image-2.5-flare", quality="low", api_key="test-key")
+        mock_client = MagicMock()
+        mock_client.images.generate.return_value = SimpleNamespace(
+            data=[SimpleNamespace(url="https://example.com/img.png", revised_prompt=None, b64_json=None)]
+        )
+        tool._client = mock_client
+
+        result = tool.generate("A sunrise")
+        assert result["success"] is True
+        called_kwargs = mock_client.images.generate.call_args.kwargs
+        assert called_kwargs["model"] == "gpt-image-2.5-flare"
+        assert called_kwargs["quality"] == "low"
+        assert "style" not in called_kwargs
+
+    def test_legacy_dalle3_instantiation(self):
+        from praisonai_tools import ImageTool
         tool = ImageTool(model="dall-e-3")
         assert tool.name == "image_generate"
         assert tool.model == "dall-e-3"
+        assert tool.quality == "standard"
     
     def test_invalid_model(self):
         from praisonai_tools import ImageTool

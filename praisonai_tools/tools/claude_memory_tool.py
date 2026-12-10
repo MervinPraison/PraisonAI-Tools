@@ -10,12 +10,9 @@ Beta Header: context-management-2025-06-27
 Tool Type: memory_20250818
 
 Supported Models:
-- Claude Sonnet 4.5 (claude-sonnet-4-5-20250929)
-- Claude Sonnet 4 (claude-sonnet-4-20250514)
+- Claude Sonnet 5.5 (claude-sonnet-5-5)
+- Claude Opus 5.5 (claude-opus-5-5)
 - Claude Haiku 4.5 (claude-haiku-4-5-20251001)
-- Claude Opus 4.5 (claude-opus-4-5-20251101)
-- Claude Opus 4.1 (claude-opus-4-1-20250805)
-- Claude Opus 4 (claude-opus-4-20250514)
 
 Reference: https://docs.anthropic.com/en/docs/agents-and-tools/tool-use/memory-tool
 """
@@ -68,7 +65,7 @@ class ClaudeMemoryTool:
         # Use default storage
         agent = Agent(
             name="Assistant",
-            llm="anthropic/claude-sonnet-4-20250514",
+            llm="anthropic/claude-sonnet-5-5",
             claude_memory=True
         )
         
@@ -76,7 +73,7 @@ class ClaudeMemoryTool:
         memory = ClaudeMemoryTool(base_path="./my_project/memory")
         agent = Agent(
             name="Assistant",
-            llm="anthropic/claude-sonnet-4-20250514",
+            llm="anthropic/claude-sonnet-5-5",
             claude_memory=memory
         )
         ```
