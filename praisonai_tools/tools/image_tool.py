@@ -1,24 +1,24 @@
 """Image Generation Tool for PraisonAI Agents.
 
-Generate images using AI models (OpenAI DALL-E, Stability AI, etc.).
+Generate images using AI models (OpenAI GPT-Image, Stability AI, etc.).
 
 Usage:
     from praisonai_tools import ImageTool
     
-    # Using OpenAI DALL-E
+    # Using OpenAI GPT-Image
     img = ImageTool()  # Uses OPENAI_API_KEY env var
     result = img.generate("A sunset over mountains")
     
     # With custom settings
     img = ImageTool(
-        model="dall-e-3",
+        model="gpt-image-2.5-flare",
         size="1024x1024",
-        quality="hd"
+        quality="high"
     )
     result = img.generate("A futuristic city")
 
 Environment Variables:
-    OPENAI_API_KEY: OpenAI API key for DALL-E
+    OPENAI_API_KEY: OpenAI API key for image generation
 """
 
 import os
@@ -30,22 +30,41 @@ from praisonai_tools.tools.base import BaseTool
 logger = logging.getLogger(__name__)
 
 # Valid sizes for different models
+GPT_IMAGE_SIZES = ["1024x1024", "1536x1024", "1024x1536", "auto"]
 DALLE3_SIZES = ["1024x1024", "1792x1024", "1024x1792"]
 DALLE2_SIZES = ["256x256", "512x512", "1024x1024"]
+
+SUPPORTED_IMAGE_MODELS = (
+    "gpt-image-2.5-flare",
+    "gpt-image-2.6-flare",
+    "gpt-image-2.6-sunburst",
+    "gpt-image-2",
+    "dall-e-3",
+    "dall-e-2",
+)
+_GPT_IMAGE_QUALITY_MAP = {
+    "standard": "medium",
+    "hd": "high",
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "auto": "auto",
+}
 
 
 class ImageTool(BaseTool):
     """Tool for generating images using AI models.
     
-    Supports OpenAI DALL-E 2 and DALL-E 3 for image generation.
+    Supports OpenAI GPT-Image models (e.g. gpt-image-2.5-flare, gpt-image-2.6-flare,
+    gpt-image-2.6-sunburst, gpt-image-2) and legacy DALL-E models.
     
     Attributes:
         name: Tool identifier
         description: Tool description for LLM
         model: Image model to use
         size: Image dimensions
-        quality: Image quality (standard/hd)
-        style: Image style (vivid/natural)
+        quality: Image quality (auto/low/medium/high for GPT-Image; standard/hd for DALL-E 3)
+        style: Image style (vivid/natural, DALL-E 3 only)
     """
     
     name = "image_generate"
@@ -53,9 +72,9 @@ class ImageTool(BaseTool):
     
     def __init__(
         self,
-        model: str = "dall-e-3",
+        model: str = "gpt-image-2.5-flare",
         size: str = "1024x1024",
-        quality: Literal["standard", "hd"] = "standard",
+        quality: Optional[str] = None,
         style: Literal["vivid", "natural"] = "vivid",
         api_key: Optional[str] = None,
         save_path: Optional[str] = None,
@@ -63,16 +82,16 @@ class ImageTool(BaseTool):
         """Initialize ImageTool.
         
         Args:
-            model: Model to use ("dall-e-3" or "dall-e-2")
-            size: Image size (e.g., "1024x1024", "1792x1024")
-            quality: "standard" or "hd" (DALL-E 3 only)
+            model: Model to use (default "gpt-image-2.5-flare"; supports gpt-image-* and legacy dall-e-3/dall-e-2)
+            size: Image size (e.g., "1024x1024", "1536x1024", "1024x1536", "auto")
+            quality: "low", "medium", "high", or "auto" for GPT-Image; "standard" or "hd" for DALL-E 3
             style: "vivid" or "natural" (DALL-E 3 only)
             api_key: OpenAI API key (or use OPENAI_API_KEY env var)
             save_path: Optional directory to save generated images
         """
         self.model = model
         self.size = size
-        self.quality = quality
+        self.quality = quality if quality is not None else ("standard" if model == "dall-e-3" else "auto")
         self.style = style
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.save_path = save_path
@@ -83,10 +102,24 @@ class ImageTool(BaseTool):
         
         super().__init__()
     
+    def _is_gpt_image_model(self) -> bool:
+        """Return True if the configured model is an OpenAI GPT-Image model."""
+        return self.model.startswith("gpt-image")
+    
     def _validate_settings(self):
         """Validate model and size combinations."""
-        if self.model not in ["dall-e-3", "dall-e-2"]:
-            raise ValueError(f"Invalid model: {self.model}. Use 'dall-e-3' or 'dall-e-2'.")
+        if self.model not in SUPPORTED_IMAGE_MODELS and not self._is_gpt_image_model():
+            raise ValueError(
+                f"Invalid model: {self.model}. Use a GPT-Image model "
+                f"(e.g. 'gpt-image-2.5-flare', 'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2') "
+                f"or legacy 'dall-e-3'/'dall-e-2'."
+            )
+        
+        if self._is_gpt_image_model() and self.size not in GPT_IMAGE_SIZES:
+            raise ValueError(f"Invalid size for {self.model}: {self.size}. Use one of {GPT_IMAGE_SIZES}")
+        
+        if self._is_gpt_image_model() and self.quality not in _GPT_IMAGE_QUALITY_MAP:
+            raise ValueError(f"Invalid quality for {self.model}: {self.quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}")
         
         if self.model == "dall-e-3" and self.size not in DALLE3_SIZES:
             raise ValueError(f"Invalid size for DALL-E 3: {self.size}. Use one of {DALLE3_SIZES}")
@@ -182,8 +215,12 @@ class ImageTool(BaseTool):
                 "n": n,
             }
             
-            # DALL-E 3 specific options
-            if self.model == "dall-e-3":
+            # Model-specific options
+            if self._is_gpt_image_model():
+                if quality not in _GPT_IMAGE_QUALITY_MAP:
+                    return {"error": f"Invalid quality for {self.model}: {quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}"}
+                kwargs["quality"] = _GPT_IMAGE_QUALITY_MAP[quality]
+            elif self.model == "dall-e-3":
                 kwargs["quality"] = quality
                 kwargs["style"] = style
             
@@ -192,14 +229,17 @@ class ImageTool(BaseTool):
             images = []
             for img in response.data:
                 image_data = {
-                    "url": img.url,
+                    "url": getattr(img, "url", None),
                     "revised_prompt": getattr(img, "revised_prompt", None),
                 }
+                b64_json = getattr(img, "b64_json", None)
+                if b64_json:
+                    image_data["b64_json"] = b64_json
                 images.append(image_data)
                 
                 # Save image if path specified
-                if self.save_path and img.url:
-                    self._save_image(img.url, prompt)
+                if self.save_path and (image_data["url"] or b64_json):
+                    self._save_image(image_data["url"], prompt, b64_json=b64_json)
             
             return {
                 "success": True,
@@ -213,18 +253,18 @@ class ImageTool(BaseTool):
             logger.error(f"Image generation error: {e}")
             return {"error": str(e)}
     
-    def _save_image(self, url: str, prompt: str) -> Optional[str]:
-        """Save image from URL to local file.
+    def _save_image(self, url: Optional[str], prompt: str, b64_json: Optional[str] = None) -> Optional[str]:
+        """Save image from URL (or base64 data) to local file.
         
         Args:
             url: Image URL
             prompt: Original prompt (for filename)
+            b64_json: Base64-encoded image data, used when no URL is returned
             
         Returns:
             Local file path or None
         """
         try:
-            import requests
             import hashlib
             from datetime import datetime
             
@@ -236,11 +276,17 @@ class ImageTool(BaseTool):
             filepath = os.path.join(self.save_path, filename)
             os.makedirs(self.save_path, exist_ok=True)
             
-            response = requests.get(url, timeout=30)
-            response.raise_for_status()
+            if url:
+                import requests
+                response = requests.get(url, timeout=30)
+                response.raise_for_status()
+                content = response.content
+            else:
+                import base64
+                content = base64.b64decode(b64_json)
             
             with open(filepath, "wb") as f:
-                f.write(response.content)
+                f.write(content)
             
             logger.info(f"Image saved to {filepath}")
             return filepath
@@ -345,9 +391,9 @@ class ImageTool(BaseTool):
 # Convenience function
 def generate_image(
     prompt: str,
-    model: str = "dall-e-3",
+    model: str = "gpt-image-2.5-flare",
     size: str = "1024x1024",
-    quality: str = "standard",
+    quality: Optional[str] = None,
     style: str = "vivid",
 ) -> Dict[str, Any]:
     """Generate an image using environment credentials.

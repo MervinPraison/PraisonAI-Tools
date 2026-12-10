@@ -39,10 +39,10 @@ class TestLLMTool:
         assert openai_tool.model == "gpt-4o-mini"
         
         anthropic_tool = LLMTool(provider="anthropic")
-        assert anthropic_tool.model == "claude-3-haiku-20240307"
+        assert anthropic_tool.model == "claude-haiku-4-5-20251001"
         
         google_tool = LLMTool(provider="google")
-        assert google_tool.model == "gemini-1.5-flash"
+        assert google_tool.model == "gemini-3.8-flash"
     
     def test_check_dependencies_openai(self):
         """Test dependency check for OpenAI."""

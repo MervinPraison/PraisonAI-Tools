@@ -58,8 +58,8 @@ class VisionTool(RecipeToolBase):
         """Get default vision model for provider."""
         defaults = {
             "openai": "gpt-4o-mini",
-            "anthropic": "claude-3-haiku-20240307",
-            "google": "gemini-1.5-flash",
+            "anthropic": "claude-haiku-4-5-20251001",
+            "google": "gemini-3.8-flash",
         }
         return defaults.get(self.provider, "gpt-4o-mini")
     
