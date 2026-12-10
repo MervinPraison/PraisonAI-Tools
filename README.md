@@ -596,6 +596,9 @@ python -m praisonai_tools.video render input.mp4 --timeline plan.json --output o
 
 This package also includes ready-to-use tools for common integrations:
 
+`AdanosTool` queries market sentiment via [Adanos](https://adanos.com), a commercial, plan-limited provider.
+Install `praisonai-tools[adanos]` and configure `ADANOS_API_KEY`, then call `AdanosTool()(source="news_stocks")`.
+
 ### Communication Tools
 
 ```python
