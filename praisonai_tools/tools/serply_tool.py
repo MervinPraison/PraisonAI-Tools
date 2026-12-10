@@ -1,7 +1,7 @@
 """Serply Tool for PraisonAI Agents.
 
 Google Scholar search using the Serply API (https://serply.io).
-API reference: https://serply.io/docs
+API reference: https://www.serply.io/docs/resources/google-scholar
 
 Usage:
     from praisonai_tools import SerplyTool
@@ -50,7 +50,7 @@ class SerplyTool(BaseTool):
         try:
             import requests
         except ImportError:
-            return [{"error": "requests not installed"}]
+            return [{"error": "Install the Serply extra: pip install 'praisonai-tools[serply]'"}]
 
         try:
             # One Serply page holds at most 10 results.
@@ -69,21 +69,34 @@ class SerplyTool(BaseTool):
                 allow_redirects=False,
             )
             if not 200 <= response.status_code < 300:
-                return [{"error": f"Serply API error {response.status_code}: {response.text[:200]}"}]
+                return [{"error": f"Serply API error {response.status_code}"}]
             data = response.json()
-        except Exception as e:
-            return [{"error": str(e)}]
+        except requests.exceptions.JSONDecodeError:
+            data = None
+        except requests.RequestException:
+            return [{"error": "Serply request failed"}]
+
+        invalid = [{"error": "Serply returned an invalid Scholar response"}]
+        articles = data.get("articles", []) if isinstance(data, dict) else None
+        if not isinstance(articles, list):
+            return invalid
 
         results = []
-        for item in data.get("articles", [])[:num]:
-            citations = (item.get("extras") or {}).get("citations") or {}
+        for item in articles[:num]:
+            if not isinstance(item, dict):
+                return invalid
+            author, extras, doc = (item.get(key) for key in ("author", "extras", "doc"))
+            citations = extras.get("citations") if isinstance(extras, dict) else None
+            if any(value is not None and not isinstance(value, dict)
+                   for value in (author, extras, doc, citations)):
+                return invalid
             results.append({
                 "title": item.get("title"),
                 "url": item.get("link"),
-                "authors": (item.get("author") or {}).get("names"),
+                "authors": (author or {}).get("names"),
                 "snippet": item.get("description"),
-                "citations": citations.get("count"),
-                "document_url": (item.get("doc") or {}).get("link"),
+                "citations": (citations or {}).get("count"),
+                "document_url": (doc or {}).get("link"),
             })
         return results
 

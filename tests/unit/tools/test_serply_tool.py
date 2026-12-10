@@ -3,6 +3,9 @@
 import os
 from unittest.mock import MagicMock, patch
 
+import pytest
+import requests
+
 from praisonai_tools.tools.serply_tool import SerplyTool, serply_scholar_search
 
 ARTICLE = {
@@ -50,7 +53,11 @@ class TestSerplyToolConfig:
     def test_discoverable_from_package(self):
         from praisonai_tools.tools import SerplyTool as Discovered
 
+        from praisonai_tools import list_tools
+
         assert Discovered is SerplyTool
+        entry = next(entry for entry in list_tools() if entry.name == "SerplyTool")
+        assert entry.extras == ("serply",)
 
 
 class TestSerplyScholar:
@@ -63,6 +70,20 @@ class TestSerplyScholar:
         assert args[0] == "https://api.serply.io/v1/scholar/"
         assert kwargs["headers"]["X-Api-Key"] == "k"
         assert kwargs["params"] == {"q": "quantum computing", "num": 5}
+
+    def test_missing_articles_returns_empty_results(self):
+        with patch("requests.get", return_value=_response({"ts": 1})):
+            assert SerplyTool(api_key="k").scholar("q") == []
+
+    @pytest.mark.parametrize("payload", [
+        [], {"articles": None}, {"articles": {}}, {"articles": [None]},
+        {"articles": [{"author": "unexpected"}]},
+    ])
+    def test_invalid_response_returns_error(self, payload):
+        with patch("requests.get", return_value=_response(payload)):
+            assert SerplyTool(api_key="k").scholar("q") == [
+                {"error": "Serply returned an invalid Scholar response"}
+            ]
 
     def test_results_are_sliced_to_max_results(self):
         with patch("requests.get", return_value=_response({"articles": [ARTICLE] * 5})):
@@ -90,7 +111,7 @@ class TestSerplyScholar:
         with patch("requests.get", return_value=bad):
             results = SerplyTool(api_key="bad").scholar("q")
         assert len(results) == 1
-        assert results[0]["error"].startswith("Serply API error 401")
+        assert results == [{"error": "Serply API error 401"}]
 
     def test_any_2xx_status_is_treated_as_success(self):
         with patch("requests.get", return_value=_response({"articles": [ARTICLE]}, status=201)):
@@ -100,11 +121,11 @@ class TestSerplyScholar:
         with patch("requests.get", return_value=_response({}, status=302)) as get:
             results = SerplyTool(api_key="k").scholar("q")
         assert get.call_args.kwargs["allow_redirects"] is False
-        assert results == [{"error": "Serply API error 302: "}]
+        assert results == [{"error": "Serply API error 302"}]
 
     def test_request_exception_is_reported(self):
-        with patch("requests.get", side_effect=RuntimeError("boom")):
-            assert SerplyTool(api_key="k").scholar("q") == [{"error": "boom"}]
+        with patch("requests.get", side_effect=requests.ConnectionError("socket closed")):
+            assert SerplyTool(api_key="k").scholar("q") == [{"error": "Serply request failed"}]
 
     def test_module_function(self):
         with patch("requests.get", return_value=_response({"articles": [ARTICLE]})):
