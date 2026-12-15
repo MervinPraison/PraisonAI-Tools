@@ -1,0 +1,159 @@
+"""
+Agnost AI Provider
+
+Sends PraisonAI traces to Agnost AI over OpenTelemetry (OTLP/HTTP).
+https://agnost.ai/
+"""
+
+import json
+import os
+import threading
+from typing import Optional
+
+from praisonai_tools.observability.base import BaseObservabilityProvider, Span, SpanKind, Trace
+from praisonai_tools.observability.config import ObservabilityConfig
+from praisonai_tools.observability.manager import ObservabilityManager
+
+
+def _otel_id(value: str, bits: int) -> int:
+    """Map a PraisonAI uuid string to a non-zero OTel trace (128-bit) or span (64-bit) id."""
+    return int(value.replace("-", "")[: bits // 4], 16) or 1
+
+
+class AgnostProvider(BaseObservabilityProvider):
+    """Agnost AI observability provider using OpenTelemetry."""
+
+    name = "agnost"
+
+    def __init__(self, config: Optional[ObservabilityConfig] = None):
+        """Initialize Agnost AI provider."""
+        super().__init__(config)
+        self._tracer_provider = None
+        self._tracer = None
+        self._next_ids = threading.local()
+        self._user_id = None
+
+    def is_available(self) -> bool:
+        """Check if required SDKs are available."""
+        try:
+            from opentelemetry.sdk.trace import TracerProvider
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            return True
+        except ImportError:
+            return False
+
+    def init(self, **kwargs) -> bool:
+        """Initialize the OTLP exporter for Agnost AI."""
+        project_id = kwargs.get("project_id") or os.getenv("AGNOST_PROJECT_ID")
+        if not project_id or not self.is_available():
+            return False
+        try:
+            from opentelemetry.sdk.trace import TracerProvider
+            from opentelemetry.sdk.trace.export import BatchSpanProcessor
+            from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            from opentelemetry.sdk.resources import Resource
+
+            self._user_id = kwargs.get("user_id") or self.config.user_id
+            ids = self._next_ids
+
+            class _PraisonIdGenerator(RandomIdGenerator):
+                # Reuse PraisonAI span ids so parent/child links survive export.
+                def generate_trace_id(self):
+                    return getattr(ids, "trace_id", None) or super().generate_trace_id()
+
+                def generate_span_id(self):
+                    return getattr(ids, "span_id", None) or super().generate_span_id()
+
+            endpoint = kwargs.get("endpoint") or os.getenv("AGNOST_OTEL_ENDPOINT", "https://otel.agnost.ai/v1/traces")
+            resource = Resource.create({"service.name": self.config.project_name or "praisonai", "praisonai.version": ObservabilityManager._get_version()})
+            self._tracer_provider = TracerProvider(resource=resource, id_generator=_PraisonIdGenerator())
+            self._tracer_provider.add_span_processor(
+                BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint, headers={"X-Agnost-Project-ID": project_id}))
+            )
+            self._tracer = self._tracer_provider.get_tracer("praisonai.observability")
+            self._initialized = True
+            return True
+        except Exception as e:
+            print(f"Agnost AI init failed: {e}")
+            return False
+
+    def shutdown(self) -> None:
+        """Flush pending spans and shut down."""
+        if self._tracer_provider:
+            try:
+                self._tracer_provider.shutdown()
+            except Exception:
+                pass
+        self._initialized = False
+
+    def check_connection(self) -> tuple:
+        """Check Agnost AI configuration."""
+        if not self._initialized:
+            return False, "Agnost AI not initialized"
+        return True, "Agnost AI project ID configured"
+
+    def export_span(self, span: Span) -> bool:
+        """Export a span to Agnost AI with GenAI semantic convention attributes."""
+        if not self._initialized or not self._tracer:
+            return False
+        try:
+            from opentelemetry import context, trace
+            from opentelemetry.trace import NonRecordingSpan, SpanContext, Status, StatusCode, TraceFlags
+
+            trace_id = _otel_id(span.context.trace_id, 128)
+            parent = span.context.parent_span_id
+            ctx = context.Context()
+            if parent and parent != "root":
+                parent_ctx = SpanContext(trace_id, _otel_id(parent, 64), is_remote=False, trace_flags=TraceFlags(1))
+                ctx = trace.set_span_in_context(NonRecordingSpan(parent_ctx))
+
+            attrs = {k: v if isinstance(v, (str, bool, int, float)) else str(v) for k, v in span.attributes.items()}
+            current = self._current_trace
+            attrs["agnost.session_id"] = (current and current.session_id) or self.config.session_id or span.context.trace_id
+            user_id = (current and current.user_id) or self._user_id
+            if user_id:
+                attrs["agnost.user_id"] = user_id
+            name = span.name
+            if span.kind in (SpanKind.AGENT, SpanKind.WORKFLOW):
+                attrs["gen_ai.operation.name"] = "invoke_agent" if span.kind == SpanKind.AGENT else "invoke_workflow"
+                attrs["gen_ai.agent.name"] = span.name
+            elif span.kind == SpanKind.TOOL:
+                tool = span.tool_name or span.name
+                name = tool if tool.startswith("tool.") else f"tool.{tool}"
+                attrs.update({"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": tool.removeprefix("tool.")})
+                if span.tool_input is not None:
+                    attrs["gen_ai.tool.call.arguments"] = json.dumps(span.tool_input, default=str)
+                if span.tool_output is not None:
+                    attrs["gen_ai.tool.call.result"] = str(span.tool_output)
+            elif span.kind == SpanKind.LLM:
+                model = span.model or ""
+                attrs.setdefault("gen_ai.system", model.split("/")[0] if "/" in model else "openai")
+            if span.model:
+                attrs["gen_ai.request.model"] = span.model
+            if span.input_tokens is not None:
+                attrs["gen_ai.usage.input_tokens"] = span.input_tokens
+            if span.output_tokens is not None:
+                attrs["gen_ai.usage.output_tokens"] = span.output_tokens
+
+            self._next_ids.trace_id, self._next_ids.span_id = trace_id, _otel_id(span.context.span_id, 64)
+            try:
+                start_ns = int(span.start_time.timestamp() * 1e9)
+                otel_span = self._tracer.start_span(name, context=ctx, attributes=attrs, start_time=start_ns)
+            finally:
+                self._next_ids.trace_id = self._next_ids.span_id = None
+            if span.error_message:
+                otel_span.set_status(Status(StatusCode.ERROR, span.error_message))
+            end_ns = int(span.end_time.timestamp() * 1e9) if span.end_time else None
+            otel_span.end(end_time=end_ns)
+            return True
+        except Exception:
+            return False
+
+    def export_trace(self, trace_obj: Trace) -> bool:
+        """Spans are exported individually via OTel."""
+        return self._initialized
+
+
+# Auto-register provider
+ObservabilityManager.register_provider("agnost", AgnostProvider)

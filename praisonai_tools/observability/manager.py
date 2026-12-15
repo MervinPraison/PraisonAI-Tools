@@ -508,6 +508,7 @@ class ObservabilityManager:
             "atla": "atla_provider",
             "patronus": "patronus_provider",
             "truefoundry": "truefoundry_provider",
+            "agnost": "agnost_provider",
         }
         
         if name in provider_modules:
