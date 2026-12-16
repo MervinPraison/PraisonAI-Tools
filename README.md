@@ -665,6 +665,51 @@ Set `FIREFLIES_API_URL` to override the endpoint (previews/proxies).
 
 ### Search Tools
 
+On Python 3.11 or later, install `praisonai-tools[webrouter]` for search and page extraction with backend fallback:
+
+```python
+from praisonai_tools import WebRouterTool, webrouter_search, webrouter_extract
+
+results = webrouter_search("What is quantum computing?")
+page = webrouter_extract("https://example.com")
+# Select backends explicitly, or leave both as "auto".
+web = WebRouterTool(provider="you-mcp", extract_provider="jina")
+```
+
+Pass `webrouter_search` and `webrouter_extract` directly to an agent's `tools`.
+No API key is required. Both methods use `use_environment=False`: keys and
+settings in the process environment are ignored, so automatic selection uses
+keyless backends by default. The extra pins WebRouter 0.17.0.
+In WebRouter 0.17, default search can send queries to Nimble, Tavily, You.com MCP,
+Exa MCP, Parallel MCP and Keenable, in that fallback order. Default extraction can
+send URLs to Nimble, Tavily, Jina Reader, Firecrawl and Keenable, in that order.
+These are third-party services; a fallback may send the input to multiple services.
+The lists can change with WebRouter releases. Use explicit providers (as above)
+to select a single service instead of automatic fallback.
+
+Extraction accepts HTTP(S) URLs with a hostname and rejects `localhost` and
+loopback, private, link-local and other non-public IP addresses. Hostnames are not
+resolved and redirects are not controlled, so a public name that points to a private
+address is not caught. Applications that require stricter destination rules must
+enforce them before calling the tool. Search requests up to 20 results per call.
+
+The `webrouter` extra is pinned to an exact version (`==0.17.0`), so a new
+WebRouter release, and any change to its default backend lists, reaches this tool
+only after the pin is changed here.
+
+Set `provider` and `extract_provider` to choose backends. To use a paid backend,
+pass credentials explicitly when constructing the tool (these calls may be billed):
+
+```python
+web = WebRouterTool(
+    provider="exa", extract_provider="exa",
+    provider_config={"exa": {"api_key": "your-exa-key"}},
+)
+```
+
+Keep credentials in your application's secret storage and pass the resolved value
+here; the plain helper functions always use keyless defaults.
+
 ```python
 from praisonai_tools import LinkUpTool, linkup_search, linkup_fetch
 
