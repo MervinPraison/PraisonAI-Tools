@@ -114,6 +114,7 @@ PROVIDER_ENV_KEYS = {
     "atla": ["ATLA_API_KEY"],
     "patronus": ["PATRONUS_API_KEY"],
     "truefoundry": ["TRUEFOUNDRY_API_KEY"],
+    "agnost": ["AGNOST_PROJECT_ID"],
 }
 
 

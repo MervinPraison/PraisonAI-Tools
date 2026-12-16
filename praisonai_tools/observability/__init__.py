@@ -40,6 +40,7 @@ __all__ = [
     "AtlaProvider",
     "PatronusProvider",
     "TrueFoundryProvider",
+    "AgnostProvider",
 ]
 
 # Lazy loading implementation
@@ -77,6 +78,7 @@ def __getattr__(name: str):
         "AtlaProvider": ("atla_provider", "AtlaProvider"),
         "PatronusProvider": ("patronus_provider", "PatronusProvider"),
         "TrueFoundryProvider": ("truefoundry_provider", "TrueFoundryProvider"),
+        "AgnostProvider": ("agnost_provider", "AgnostProvider"),
     }
     
     if name in provider_map:
