@@ -35,6 +35,24 @@ def _finished(provider, exporter):
     return {s.name: s for s in exporter.get_finished_spans()}
 
 
+@pytest.fixture
+def isolated_manager(monkeypatch):
+    from praisonai_tools.observability import providers as provider_package
+
+    module = "praisonai_tools.observability.providers.agnost_provider"
+    providers = dict(ObservabilityManager._providers)
+    providers.pop("agnost", None)
+    monkeypatch.setattr(ObservabilityManager, "_instance", None)
+    monkeypatch.setattr(ObservabilityManager, "_providers", providers)
+    monkeypatch.delattr(provider_package, "agnost_provider", raising=False)
+    monkeypatch.delitem(sys.modules, module, raising=False)
+    try:
+        yield ObservabilityManager()
+    finally:
+        provider_package.__dict__.pop("agnost_provider", None)
+        sys.modules.pop(module, None)
+
+
 class TestAgnostProviderConfig:
     """Configuration and registration (no OpenTelemetry needed)."""
 
@@ -47,10 +65,8 @@ class TestAgnostProviderConfig:
         assert ok is False
         assert "not initialized" in message
 
-    def test_loaded_by_manager(self):
-        ObservabilityManager._providers.pop("agnost", None)
-        sys.modules.pop("praisonai_tools.observability.providers.agnost_provider", None)
-        ObservabilityManager()._load_provider("agnost")
+    def test_loaded_by_manager(self, isolated_manager):
+        isolated_manager._load_provider("agnost")
         assert ObservabilityManager._providers["agnost"].name == "agnost"
 
     def test_detected_from_env(self):
@@ -226,14 +242,17 @@ class TestAgnostProviderExport:
         assert "gen_ai.tool.call.result" not in span.attributes
         provider.shutdown()
 
-    def test_obs_init_loads_agnost(self):
-        ObservabilityManager._instance = None
-        ObservabilityManager._providers.pop("agnost", None)
-        sys.modules.pop("praisonai_tools.observability.providers.agnost_provider", None)
-        mgr = ObservabilityManager()
-        with patch.dict("os.environ", {"AGNOST_PROJECT_ID": "proj-123"}):
-            assert mgr.init(provider="agnost", auto_instrument=False) is True
-        assert mgr.provider.name == "agnost"
-        assert mgr.doctor()["connection_status"] is True
-        mgr.shutdown()
-        ObservabilityManager._instance = None
+    def test_obs_init_loads_agnost(self, isolated_manager, monkeypatch):
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+        monkeypatch.setenv("AGNOST_PROJECT_ID", "proj-123")
+        with patch(
+            "opentelemetry.exporter.otlp.proto.http.trace_exporter.OTLPSpanExporter",
+            return_value=InMemorySpanExporter(),
+        ):
+            assert isolated_manager.init(provider="agnost", auto_instrument=False) is True
+        try:
+            assert isolated_manager.provider.name == "agnost"
+            assert isolated_manager.doctor()["connection_status"] is True
+        finally:
+            isolated_manager.shutdown()

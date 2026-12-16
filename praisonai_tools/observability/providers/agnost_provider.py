@@ -6,6 +6,7 @@ https://agnost.ai/
 """
 
 import json
+import logging
 import os
 import threading
 from typing import Any, Optional
@@ -15,6 +16,7 @@ from praisonai_tools.observability.config import ObservabilityConfig
 from praisonai_tools.observability.manager import ObservabilityManager
 
 
+logger = logging.getLogger(__name__)
 _REDACTED = "[REDACTED]"
 _INPUT_ATTRIBUTES = {"input", "tool.arguments", "gen_ai.tool.call.arguments", "gen_ai.input.messages"}
 _OUTPUT_ATTRIBUTES = {"output", "tool.result", "gen_ai.tool.call.result", "gen_ai.output.messages"}
@@ -63,7 +65,7 @@ class AgnostProvider(BaseObservabilityProvider):
             ids = self._next_ids
 
             class _PraisonIdGenerator(RandomIdGenerator):
-                # Reuse PraisonAI span ids so parent/child links survive export.
+                # The SDK requests IDs synchronously on the thread that starts the span.
                 def generate_trace_id(self):
                     return getattr(ids, "trace_id", None) or super().generate_trace_id()
 
@@ -156,6 +158,7 @@ class AgnostProvider(BaseObservabilityProvider):
                 ctx = trace.set_span_in_context(NonRecordingSpan(parent_ctx))
 
             attrs = self._export_attributes(span)
+            # Export can also receive a span created outside this provider.
             attrs.setdefault("agnost.session_id", self.config.session_id or span.context.trace_id)
             if self._user_id:
                 attrs.setdefault("agnost.user_id", self._user_id)
@@ -196,7 +199,9 @@ class AgnostProvider(BaseObservabilityProvider):
             end_ns = int(span.end_time.timestamp() * 1e9) if span.end_time else None
             otel_span.end(end_time=end_ns)
             return True
-        except Exception:
+        except Exception as error:
+            # Exception messages may include the captured content or its destination.
+            logger.debug("Agnost span export failed (%s)", type(error).__name__)
             return False
 
     def export_trace(self, trace_obj: Trace) -> bool:
