@@ -1,6 +1,6 @@
 [project]
 name = "praisonai-tools"
-version = "0.2.48"
+version = "0.2.49"
 description = "Extended tools for PraisonAI Agents"
 authors = [
     {name = "Mervin Praison"}
