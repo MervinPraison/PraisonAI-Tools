@@ -69,11 +69,11 @@ class TestAgnostProviderConfig:
         isolated_manager._load_provider("agnost")
         assert ObservabilityManager._providers["agnost"].name == "agnost"
 
-    def test_detected_from_env(self):
-        ObservabilityManager()._load_provider("agnost")
+    def test_detected_from_env(self, isolated_manager):
+        isolated_manager._load_provider("agnost")
         with patch.dict("os.environ", {"AGNOST_PROJECT_ID": "proj-123"}, clear=True):
             assert detect_provider() == "agnost"
-            assert "agnost" in ObservabilityManager.get_available_providers()
+            assert "agnost" in isolated_manager.get_available_providers()
 
     def test_public_provider_import_paths(self):
         from praisonai_tools.observability import AgnostProvider as RootProvider
@@ -114,6 +114,17 @@ class TestAgnostProviderExport:
         with patch.dict("os.environ", {"AGNOST_OTEL_ENDPOINT": endpoint}, clear=True):
             _, calls = _init_with_memory_exporter(provider, project_id="proj-123")
         assert calls["endpoint"] == endpoint
+        provider.shutdown()
+
+    def test_init_diagnostics_exclude_exporter_error_content(self, caplog):
+        provider = AgnostProvider()
+        with patch(
+            "opentelemetry.exporter.otlp.proto.http.trace_exporter.OTLPSpanExporter",
+            side_effect=ValueError("private exporter configuration"),
+        ):
+            assert provider.init(project_id="proj-123") is False
+        assert "Agnost initialization failed (ValueError)" in caplog.text
+        assert "private exporter configuration" not in caplog.text
         provider.shutdown()
 
     def test_agent_llm_and_tool_spans(self):

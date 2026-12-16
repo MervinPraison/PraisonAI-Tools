@@ -81,8 +81,8 @@ class AgnostProvider(BaseObservabilityProvider):
             self._tracer = self._tracer_provider.get_tracer("praisonai.observability")
             self._initialized = True
             return True
-        except Exception as e:
-            print(f"Agnost AI init failed: {e}")
+        except Exception as error:
+            logger.warning("Agnost initialization failed (%s)", type(error).__name__)
             return False
 
     def shutdown(self) -> None:
