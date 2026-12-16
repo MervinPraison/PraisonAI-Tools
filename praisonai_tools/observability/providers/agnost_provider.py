@@ -175,9 +175,8 @@ class AgnostProvider(BaseObservabilityProvider):
                     attrs["gen_ai.tool.call.result"] = (
                         _REDACTED if self.config.redact_outputs else str(span.tool_output)
                     )
-            elif span.kind == SpanKind.LLM:
-                model = span.model or ""
-                attrs.setdefault("gen_ai.system", model.split("/")[0] if "/" in model else "openai")
+            elif span.kind == SpanKind.LLM and span.model and "/" in span.model:
+                attrs.setdefault("gen_ai.system", span.model.split("/", 1)[0])
             if span.model:
                 attrs["gen_ai.request.model"] = span.model
             if span.input_tokens is not None:

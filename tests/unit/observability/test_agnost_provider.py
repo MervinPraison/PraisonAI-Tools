@@ -84,12 +84,20 @@ class TestAgnostProviderExport:
 
     def test_project_id_and_endpoint_kwargs(self):
         provider = AgnostProvider()
-        with patch.dict("os.environ", {}, clear=True):
+        with patch.dict("os.environ", {"AGNOST_OTEL_ENDPOINT": "http://localhost:5000/v1/traces"}, clear=True):
             _, calls = _init_with_memory_exporter(
                 provider, project_id="proj-kw", endpoint="http://localhost:4318/v1/traces"
             )
         assert calls["endpoint"] == "http://localhost:4318/v1/traces"
         assert calls["headers"] == {"X-Agnost-Project-ID": "proj-kw"}
+        provider.shutdown()
+
+    def test_endpoint_from_env(self):
+        provider = AgnostProvider()
+        endpoint = "http://localhost:4318/v1/traces"
+        with patch.dict("os.environ", {"AGNOST_OTEL_ENDPOINT": endpoint}, clear=True):
+            _, calls = _init_with_memory_exporter(provider, project_id="proj-123")
+        assert calls["endpoint"] == endpoint
         provider.shutdown()
 
     def test_agent_llm_and_tool_spans(self):
@@ -99,13 +107,13 @@ class TestAgnostProviderExport:
         with provider.trace("support", session_id="sess-123"):
             with provider.span("support", kind=SpanKind.AGENT) as agent:
                 agent.attributes["input.value"] = "What is the weather in Paris?"
-                provider.log_llm_call("gpt-4o-mini", "hi", "hello", input_tokens=12, output_tokens=3)
+                provider.log_llm_call("openai/gpt-4o-mini", "hi", "hello", input_tokens=12, output_tokens=3)
                 provider.log_tool_call("get_weather", {"city": "Paris"}, "sunny")
                 agent.attributes["output.value"] = "It is sunny."
 
         spans = _finished(provider, exporter)
         agent_span = spans["support"]
-        llm_span = spans["llm.gpt-4o-mini"]
+        llm_span = spans["llm.openai/gpt-4o-mini"]
         tool_span = spans["tool.get_weather"]
 
         assert agent_span.attributes["gen_ai.operation.name"] == "invoke_agent"
@@ -113,7 +121,7 @@ class TestAgnostProviderExport:
         assert agent_span.attributes["output.value"] == "It is sunny."
         assert agent_span.parent is None
 
-        assert llm_span.attributes["gen_ai.request.model"] == "gpt-4o-mini"
+        assert llm_span.attributes["gen_ai.request.model"] == "openai/gpt-4o-mini"
         assert llm_span.attributes["gen_ai.system"] == "openai"
         assert llm_span.attributes["gen_ai.usage.input_tokens"] == 12
         assert llm_span.attributes["gen_ai.usage.output_tokens"] == 3
@@ -132,6 +140,13 @@ class TestAgnostProviderExport:
             assert s.attributes["agnost.session_id"] == "sess-123"
             assert s.attributes["agnost.user_id"] == "u-42"
             assert s.end_time >= s.start_time
+        provider.shutdown()
+
+    def test_unqualified_model_does_not_assume_provider(self):
+        provider = AgnostProvider()
+        exporter, _ = _init_with_memory_exporter(provider, project_id="proj-123")
+        provider.log_llm_call("claude-sonnet", "hi", "hello")
+        assert "gen_ai.system" not in _finished(provider, exporter)["llm.claude-sonnet"].attributes
         provider.shutdown()
 
     def test_session_defaults_to_trace_id(self):
