@@ -55,6 +55,8 @@ _MODULE_EXTRAS = {
     "langextract_tool": ("langextract",),
     "swarmscore_tool": ("swarmscore",),
     "composio_tool": ("composio",),
+    "salt_tool": ("salt",),
+
     "stripe_tool": ("stripe",),
 }
 
