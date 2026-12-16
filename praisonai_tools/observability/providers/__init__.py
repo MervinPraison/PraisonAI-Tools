@@ -25,6 +25,7 @@ __all__ = [
     "AtlaProvider",
     "PatronusProvider",
     "TrueFoundryProvider",
+    "AgnostProvider",
 ]
 
 
@@ -51,6 +52,7 @@ def __getattr__(name: str):
         "AtlaProvider": "atla_provider",
         "PatronusProvider": "patronus_provider",
         "TrueFoundryProvider": "truefoundry_provider",
+        "AgnostProvider": "agnost_provider",
     }
     
     if name in provider_map:

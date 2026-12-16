@@ -8,11 +8,16 @@ https://agnost.ai/
 import json
 import os
 import threading
-from typing import Optional
+from typing import Any, Optional
 
-from praisonai_tools.observability.base import BaseObservabilityProvider, Span, SpanKind, Trace
+from praisonai_tools.observability.base import BaseObservabilityProvider, Span, SpanKind, SpanStatus, Trace
 from praisonai_tools.observability.config import ObservabilityConfig
 from praisonai_tools.observability.manager import ObservabilityManager
+
+
+_REDACTED = "[REDACTED]"
+_INPUT_ATTRIBUTES = {"input", "tool.arguments", "gen_ai.tool.call.arguments", "gen_ai.input.messages"}
+_OUTPUT_ATTRIBUTES = {"output", "tool.result", "gen_ai.tool.call.result", "gen_ai.output.messages"}
 
 
 def _otel_id(value: str, bits: int) -> int:
@@ -93,6 +98,48 @@ class AgnostProvider(BaseObservabilityProvider):
             return False, "Agnost AI not initialized"
         return True, "Agnost AI project ID configured"
 
+    def start_span(
+        self,
+        name: str,
+        kind: SpanKind = SpanKind.CUSTOM,
+        parent: Optional[Span] = None,
+        attributes: Optional[dict[str, Any]] = None,
+    ) -> Span:
+        """Capture the originating conversation before the span can outlive it."""
+        parent_span = parent or (self._span_stack[-1] if self._span_stack else None)
+        span = super().start_span(name, kind, parent, dict(attributes or {}))
+        trace = self._current_trace
+        if trace and trace.trace_id == span.context.trace_id:
+            session_id, user_id = trace.session_id, trace.user_id
+        elif parent_span:
+            session_id = parent_span.attributes.get("agnost.session_id")
+            user_id = parent_span.attributes.get("agnost.user_id")
+        else:
+            session_id, user_id = None, None
+        span.attributes["agnost.session_id"] = (
+            session_id or self.config.session_id or span.context.trace_id
+        )
+        user_id = user_id or self._user_id
+        if user_id:
+            span.attributes["agnost.user_id"] = user_id
+        return span
+
+    def _export_attributes(self, span: Span) -> dict[str, Any]:
+        """Apply the content flags at the export boundary, including automatic spans."""
+        attrs = {}
+        for key, value in span.attributes.items():
+            if self.config.redact_inputs and (
+                key in _INPUT_ATTRIBUTES or key.startswith(("input.", "gen_ai.prompt."))
+            ):
+                attrs[key] = _REDACTED
+            elif self.config.redact_outputs and (
+                key in _OUTPUT_ATTRIBUTES or key.startswith(("output.", "gen_ai.completion."))
+            ):
+                attrs[key] = _REDACTED
+            else:
+                attrs[key] = value if isinstance(value, (str, bool, int, float)) else str(value)
+        return attrs
+
     def export_span(self, span: Span) -> bool:
         """Export a span to Agnost AI with GenAI semantic convention attributes."""
         if not self._initialized or not self._tracer:
@@ -108,12 +155,10 @@ class AgnostProvider(BaseObservabilityProvider):
                 parent_ctx = SpanContext(trace_id, _otel_id(parent, 64), is_remote=False, trace_flags=TraceFlags(1))
                 ctx = trace.set_span_in_context(NonRecordingSpan(parent_ctx))
 
-            attrs = {k: v if isinstance(v, (str, bool, int, float)) else str(v) for k, v in span.attributes.items()}
-            current = self._current_trace
-            attrs["agnost.session_id"] = (current and current.session_id) or self.config.session_id or span.context.trace_id
-            user_id = (current and current.user_id) or self._user_id
-            if user_id:
-                attrs["agnost.user_id"] = user_id
+            attrs = self._export_attributes(span)
+            attrs.setdefault("agnost.session_id", self.config.session_id or span.context.trace_id)
+            if self._user_id:
+                attrs.setdefault("agnost.user_id", self._user_id)
             name = span.name
             if span.kind in (SpanKind.AGENT, SpanKind.WORKFLOW):
                 attrs["gen_ai.operation.name"] = "invoke_agent" if span.kind == SpanKind.AGENT else "invoke_workflow"
@@ -123,9 +168,13 @@ class AgnostProvider(BaseObservabilityProvider):
                 name = tool if tool.startswith("tool.") else f"tool.{tool}"
                 attrs.update({"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": tool.removeprefix("tool.")})
                 if span.tool_input is not None:
-                    attrs["gen_ai.tool.call.arguments"] = json.dumps(span.tool_input, default=str)
+                    attrs["gen_ai.tool.call.arguments"] = (
+                        _REDACTED if self.config.redact_inputs else json.dumps(span.tool_input, default=str)
+                    )
                 if span.tool_output is not None:
-                    attrs["gen_ai.tool.call.result"] = str(span.tool_output)
+                    attrs["gen_ai.tool.call.result"] = (
+                        _REDACTED if self.config.redact_outputs else str(span.tool_output)
+                    )
             elif span.kind == SpanKind.LLM:
                 model = span.model or ""
                 attrs.setdefault("gen_ai.system", model.split("/")[0] if "/" in model else "openai")
@@ -142,8 +191,9 @@ class AgnostProvider(BaseObservabilityProvider):
                 otel_span = self._tracer.start_span(name, context=ctx, attributes=attrs, start_time=start_ns)
             finally:
                 self._next_ids.trace_id = self._next_ids.span_id = None
-            if span.error_message:
-                otel_span.set_status(Status(StatusCode.ERROR, span.error_message))
+            if span.status == SpanStatus.ERROR or span.error_message is not None:
+                description = None if self.config.redact_outputs else span.error_message
+                otel_span.set_status(Status(StatusCode.ERROR, description))
             end_ns = int(span.end_time.timestamp() * 1e9) if span.end_time else None
             otel_span.end(end_time=end_ns)
             return True

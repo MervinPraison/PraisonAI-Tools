@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from praisonai_tools.observability.base import SpanKind
+from praisonai_tools.observability.base import SpanKind, SpanStatus
 from praisonai_tools.observability.config import ObservabilityConfig, detect_provider
 from praisonai_tools.observability.manager import ObservabilityManager
 from praisonai_tools.observability.providers.agnost_provider import AgnostProvider
@@ -59,6 +59,12 @@ class TestAgnostProviderConfig:
             assert detect_provider() == "agnost"
             assert "agnost" in ObservabilityManager.get_available_providers()
 
+    def test_public_provider_import_paths(self):
+        from praisonai_tools.observability import AgnostProvider as RootProvider
+        from praisonai_tools.observability.providers import AgnostProvider as PackageProvider
+
+        assert RootProvider is PackageProvider
+
 
 class TestAgnostProviderExport:
     """Span export over OpenTelemetry."""
@@ -69,7 +75,7 @@ class TestAgnostProviderExport:
 
     def test_exporter_targets_agnost_collector(self):
         provider = AgnostProvider()
-        with patch.dict("os.environ", {"AGNOST_PROJECT_ID": "proj-123"}):
+        with patch.dict("os.environ", {"AGNOST_PROJECT_ID": "proj-123"}, clear=True):
             _, calls = _init_with_memory_exporter(provider)
         assert calls["endpoint"] == "https://otel.agnost.ai/v1/traces"
         assert calls["headers"] == {"X-Agnost-Project-ID": "proj-123"}
@@ -137,6 +143,55 @@ class TestAgnostProviderExport:
         assert spans["tool.search"].attributes["agnost.session_id"] == trace_obj.trace_id
         provider.shutdown()
 
+    def test_late_span_keeps_originating_conversation(self):
+        provider = AgnostProvider()
+        exporter, _ = _init_with_memory_exporter(provider, project_id="proj-123")
+        try:
+            trace = provider.start_trace("first", session_id="session-a", user_id="user-a")
+            span = provider.start_span("late")
+            provider.end_trace(trace)
+            provider.start_trace("second", session_id="session-b", user_id="user-b")
+            provider.end_span(span)
+            provider.end_trace()
+
+            exported = _finished(provider, exporter)["late"]
+            assert exported.attributes["agnost.session_id"] == "session-a"
+            assert exported.attributes["agnost.user_id"] == "user-a"
+        finally:
+            provider.shutdown()
+
+    @pytest.mark.parametrize("redact_inputs,redact_outputs", [(True, False), (False, True), (True, True)])
+    def test_redacts_automatically_captured_content(self, redact_inputs, redact_outputs):
+        from opentelemetry.trace import StatusCode
+
+        provider = AgnostProvider(ObservabilityConfig(redact_inputs=redact_inputs, redact_outputs=redact_outputs))
+        exporter, _ = _init_with_memory_exporter(provider, project_id="proj-123")
+        try:
+            input_attributes = ("input", "input.value", "gen_ai.prompt.0.content", "tool.arguments")
+            output_attributes = ("output", "output.value", "gen_ai.completion.0.content")
+            span = provider.start_span("search", SpanKind.TOOL)
+            span.attributes.update(dict.fromkeys(input_attributes, "private input"))
+            span.attributes.update(dict.fromkeys(output_attributes, "private output"))
+            span.tool_input = {"q": "private input"}
+            span.tool_output = "private output"
+            span.error_message = "private error"
+            provider.end_span(span, SpanStatus.ERROR)
+
+            exported = _finished(provider, exporter)["tool.search"]
+            expected_input = "[REDACTED]" if redact_inputs else "private input"
+            expected_output = "[REDACTED]" if redact_outputs else "private output"
+            for key in input_attributes:
+                assert exported.attributes[key] == expected_input
+            for key in (*output_attributes, "gen_ai.tool.call.result"):
+                assert exported.attributes[key] == expected_output
+            expected_arguments = "[REDACTED]" if redact_inputs else '{"q": "private input"}'
+            assert exported.attributes["gen_ai.tool.call.arguments"] == expected_arguments
+            assert exported.attributes["gen_ai.tool.name"] == "search"
+            assert exported.status.status_code == StatusCode.ERROR
+            assert exported.status.description == (None if redact_outputs else "private error")
+        finally:
+            provider.shutdown()
+
     def test_user_id_from_config(self):
         provider = AgnostProvider(ObservabilityConfig(user_id="u-cfg"))
         exporter, _ = _init_with_memory_exporter(provider, project_id="proj-123")
@@ -144,12 +199,13 @@ class TestAgnostProviderExport:
         assert _finished(provider, exporter)["tool.search"].attributes["agnost.user_id"] == "u-cfg"
         provider.shutdown()
 
-    def test_error_status(self):
+    @pytest.mark.parametrize("message", ["boom", ""])
+    def test_error_status(self, message):
         from opentelemetry.trace import StatusCode
 
         provider = AgnostProvider()
         exporter, _ = _init_with_memory_exporter(provider, project_id="proj-123")
-        provider.log_tool_call("search", {"q": "x"}, None, error=ValueError("boom"))
+        provider.log_tool_call("search", {"q": "x"}, None, error=ValueError(message))
         span = _finished(provider, exporter)["tool.search"]
         assert span.status.status_code == StatusCode.ERROR
         assert "gen_ai.tool.call.result" not in span.attributes
