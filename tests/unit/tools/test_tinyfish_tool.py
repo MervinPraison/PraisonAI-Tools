@@ -74,7 +74,9 @@ class TestImportAndSchema:
     def test_schema_generation(self):
         schema = TinyFishTool(api_key=API_KEY).get_schema()
         assert schema["function"]["name"] == "tinyfish"
-        assert "action" in schema["function"]["parameters"]["properties"]
+        props = schema["function"]["parameters"]["properties"]
+        for name in ("action", "query", "urls", "max_results", "include_domains", "exclude_domains", "location", "language", "format"):
+            assert name in props
 
     def test_key_from_env(self):
         with patch.dict(os.environ, {"TINYFISH_API_KEY": " env-key "}, clear=True):
@@ -174,6 +176,39 @@ class TestFetch:
     def test_module_function(self):
         with patch.dict(os.environ, {"TINYFISH_API_KEY": API_KEY}, clear=True), _opener(FETCH):
             assert tinyfish_fetch(["https://example.com"])[0]["text"] == "# Example"
+
+
+class TestReviewFixes:
+    def test_commas_inside_urls_are_kept(self):
+        captured = {}
+        with _opener(FETCH, captured=captured):
+            TinyFishTool(api_key=API_KEY).fetch("https://a.com/?q=one,two\nhttps://b.com/x, https://c.com/")
+        assert captured["body"]["urls"] == ["https://a.com/?q=one,two", "https://b.com/x", "https://c.com/"]
+
+    def test_malformed_fetch_response_is_an_error(self):
+        for payload in ({}, {"results": None}, {"results": [], "errors": "oops"}):
+            with _opener(payload):
+                out = TinyFishTool(api_key=API_KEY).fetch(["https://a.com"])
+            assert out == [{"error": "TinyFish returned an invalid response shape"}]
+
+    def test_unreadable_error_body_keeps_the_status(self):
+        err = HTTPError(TINYFISH_SEARCH_URL, 502, "Bad Gateway", {}, io.BytesIO(b""))
+        err.read = MagicMock(side_effect=TimeoutError("read timed out"))
+        with _opener(side_effect=err):
+            assert TinyFishTool(api_key=API_KEY).search("q") == [{"error": "TinyFish API error (502)"}]
+
+    def test_key_with_control_characters_is_refused_without_a_request(self):
+        with patch("urllib.request.build_opener") as build:
+            tool = TinyFishTool(api_key="abc\ndef")
+            for out in (tool.search("q"), tool.fetch(["https://a.com"])):
+                assert "control characters" in out[0]["error"]
+                assert "abc" not in out[0]["error"]
+        build.assert_not_called()
+
+    def test_unexpected_errors_report_only_the_type(self):
+        with _opener(side_effect=ValueError(f"bad header {API_KEY}")):
+            out = TinyFishTool(api_key=API_KEY).search("q")
+        assert out == [{"error": "TinyFish request failed: ValueError"}]
 
 
 def test_redirects_are_refused():

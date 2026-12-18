@@ -17,6 +17,7 @@ Environment Variables:
 import json
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler
@@ -34,6 +35,9 @@ TINYFISH_MAX_RESPONSE_BYTES = 20_000_000
 TINYFISH_MAX_SEARCH_RESULTS = 10
 TINYFISH_MAX_FETCH_URLS = 10
 TINYFISH_FETCH_FORMATS = ("markdown", "html", "json")
+# A comma separates URLs only when another http(s) URL follows it.
+_URL_SEPARATOR = re.compile(r"\s*\n\s*|,\s*(?=https?://)", re.IGNORECASE)
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -90,21 +94,37 @@ class TinyFishTool(BaseTool):
         query: Optional[str] = None,
         urls: Optional[Union[str, List[str]]] = None,
         max_results: int = 5,
-        **kwargs,
+        include_domains: Optional[Union[str, List[str]]] = None,
+        exclude_domains: Optional[Union[str, List[str]]] = None,
+        location: Optional[str] = None,
+        language: Optional[str] = None,
+        format: str = "markdown",
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
-        """Dispatch a TinyFish action: ``search`` or ``fetch``."""
+        """Dispatch a TinyFish action: ``search`` or ``fetch``.
+
+        Args:
+            action: ``search`` (needs ``query``) or ``fetch`` (needs ``urls``).
+            query: Search query string.
+            urls: Up to 10 http(s) URLs to read, as a list or one per line.
+            max_results: Maximum search results to return (up to 10).
+            include_domains: Only return search results from these domains.
+            exclude_domains: Leave out search results from these domains.
+            location: Country code for localized search results, such as ``US``.
+            language: Language code for search results, such as ``en``.
+            format: Fetch output format: ``markdown``, ``html`` or ``json``.
+        """
         action = action.lower().replace("-", "_")
         if action == "search":
             return self.search(
                 query=query,
                 max_results=max_results,
-                include_domains=kwargs.get("include_domains"),
-                exclude_domains=kwargs.get("exclude_domains"),
-                location=kwargs.get("location"),
-                language=kwargs.get("language"),
+                include_domains=include_domains,
+                exclude_domains=exclude_domains,
+                location=location,
+                language=language,
             )
         if action == "fetch":
-            return self.fetch(urls=urls, format=kwargs.get("format", "markdown"))
+            return self.fetch(urls=urls, format=format)
         return {"error": f"Unknown action: {action}"}
 
     def _request(self, request, timeout: int) -> Union[Dict[str, Any], str]:
@@ -117,13 +137,19 @@ class TinyFishTool(BaseTool):
             with opener.open(request, timeout=timeout) as response:
                 raw = response.read(TINYFISH_MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
-            detail = _error_detail(exc.read(4096) if exc.fp else b"")
             message = f"TinyFish API error ({exc.code})"
+            try:
+                detail = _error_detail(exc.read(4096) if exc.fp else b"")
+            except Exception:
+                detail = ""
+            finally:
+                exc.close()
             return f"{message}: {detail}" if detail else message
         except URLError as exc:
             return f"Could not reach TinyFish: {exc.reason}"
         except Exception as exc:
-            return f"TinyFish request failed: {exc}"
+            # Only the type: some exceptions echo header values, including the key.
+            return f"TinyFish request failed: {type(exc).__name__}"
 
         if len(raw) > TINYFISH_MAX_RESPONSE_BYTES:
             return "TinyFish returned an oversized response"
@@ -134,6 +160,13 @@ class TinyFishTool(BaseTool):
         if not isinstance(payload, dict):
             return "TinyFish returned an invalid response shape"
         return payload
+
+    def _key_error(self) -> Optional[str]:
+        if not self.api_key:
+            return "TINYFISH_API_KEY is not set; create a key at https://agent.tinyfish.ai/api-keys"
+        if _CONTROL_CHARS.search(self.api_key):
+            return "TINYFISH_API_KEY contains control characters; check the configured key"
+        return None
 
     def _headers(self) -> Dict[str, str]:
         return {
@@ -168,8 +201,9 @@ class TinyFishTool(BaseTool):
         """
         if not query:
             return [{"error": "query is required"}]
-        if not self.api_key:
-            return [{"error": "TINYFISH_API_KEY is not set; create a key at https://agent.tinyfish.ai/api-keys"}]
+        key_error = self._key_error()
+        if key_error:
+            return [{"error": key_error}]
         result_limit = max(0, min(int(max_results), TINYFISH_MAX_SEARCH_RESULTS))
         if result_limit == 0:
             return []
@@ -211,7 +245,8 @@ class TinyFishTool(BaseTool):
         """Read up to 10 pages with TinyFish Fetch.
 
         Args:
-            urls: One URL, a comma-separated string, or a list of http(s) URLs.
+            urls: A list of http(s) URLs, or a string with one URL per line
+                (commas also separate URLs; commas inside a URL are kept).
             format: ``markdown`` (default), ``html`` or ``json``.
 
         Returns:
@@ -219,7 +254,7 @@ class TinyFishTool(BaseTool):
             read, or ``url`` and ``error`` for one that could not be.
         """
         if isinstance(urls, str):
-            urls = urls.split(",")
+            urls = _URL_SEPARATOR.split(urls)
         cleaned = list(dict.fromkeys(str(u).strip() for u in urls or [] if str(u).strip()))
         if not cleaned:
             return [{"error": "urls is required"}]
@@ -235,8 +270,9 @@ class TinyFishTool(BaseTool):
                 return [{"error": f"not an http(s) URL: {url}"}]
         if format not in TINYFISH_FETCH_FORMATS:
             return [{"error": f"format must be one of {', '.join(TINYFISH_FETCH_FORMATS)}"}]
-        if not self.api_key:
-            return [{"error": "TINYFISH_API_KEY is not set; create a key at https://agent.tinyfish.ai/api-keys"}]
+        key_error = self._key_error()
+        if key_error:
+            return [{"error": key_error}]
 
         from urllib.request import Request
 
@@ -250,8 +286,13 @@ class TinyFishTool(BaseTool):
             logger.error(f"TinyFish fetch error: {payload}")
             return [{"error": payload}]
 
+        results = payload.get("results")
+        errors = payload.get("errors") or []
+        if not isinstance(results, list) or not isinstance(errors, list):
+            return [{"error": "TinyFish returned an invalid response shape"}]
+
         pages = []
-        for item in payload.get("results") or []:
+        for item in results:
             if isinstance(item, dict):
                 pages.append({
                     "url": item.get("url"),
@@ -260,7 +301,7 @@ class TinyFishTool(BaseTool):
                     "provider": "tinyfish",
                 })
         # A URL TinyFish could not read is listed in ``errors``; the others still return.
-        for item in payload.get("errors") or []:
+        for item in errors:
             if isinstance(item, dict):
                 pages.append({"url": item.get("url"), "error": str(item.get("error") or ""), "provider": "tinyfish"})
         return pages
