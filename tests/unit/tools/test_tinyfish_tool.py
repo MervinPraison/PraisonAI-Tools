@@ -171,7 +171,7 @@ class TestFetch:
         with _opener(FETCH):
             out = TinyFishTool(api_key=API_KEY).run(action="fetch", urls=["https://example.com"], format="html")
         assert out[0]["title"] == "Example"
-        assert TinyFishTool(api_key=API_KEY).run(action="nope") == {"error": "Unknown action: nope"}
+        assert TinyFishTool(api_key=API_KEY).run(action="nope") == [{"error": "Unknown action: nope"}]
 
     def test_module_function(self):
         with patch.dict(os.environ, {"TINYFISH_API_KEY": API_KEY}, clear=True), _opener(FETCH):
@@ -211,5 +211,19 @@ class TestReviewFixes:
         assert out == [{"error": "TinyFish request failed: ValueError"}]
 
 
-def test_redirects_are_refused():
+def test_bad_action_and_max_results_are_error_rows():
+    tool = TinyFishTool(api_key=API_KEY)
+    with _opener(SEARCH) as build:
+        assert tool.run(action=None, query="q") == [{"error": "Unknown action: "}]
+        for value in ("five", None, float("inf")):
+            assert tool.run(query="q", max_results=value) == [{"error": "max_results must be an integer"}]
+    build.assert_not_called()
+
+
+def test_requests_refuse_redirects():
     assert _NoRedirect().redirect_request() is None
+    tool = TinyFishTool(api_key=API_KEY)
+    for call, payload in ((lambda: tool.search("q"), SEARCH), (lambda: tool.fetch(["https://a.com"]), FETCH)):
+        with _opener(payload) as build:
+            call()
+        build.assert_called_once_with(_NoRedirect)

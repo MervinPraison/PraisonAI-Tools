@@ -99,7 +99,7 @@ class TinyFishTool(BaseTool):
         location: Optional[str] = None,
         language: Optional[str] = None,
         format: str = "markdown",
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+    ) -> List[Dict[str, Any]]:
         """Dispatch a TinyFish action: ``search`` or ``fetch``.
 
         Args:
@@ -113,7 +113,7 @@ class TinyFishTool(BaseTool):
             language: Language code for search results, such as ``en``.
             format: Fetch output format: ``markdown``, ``html`` or ``json``.
         """
-        action = action.lower().replace("-", "_")
+        action = str(action or "").strip().lower()
         if action == "search":
             return self.search(
                 query=query,
@@ -125,7 +125,7 @@ class TinyFishTool(BaseTool):
             )
         if action == "fetch":
             return self.fetch(urls=urls, format=format)
-        return {"error": f"Unknown action: {action}"}
+        return [{"error": f"Unknown action: {action}"}]
 
     def _request(self, request, timeout: int) -> Union[Dict[str, Any], str]:
         """Send ``request`` and return the JSON object, or an error string."""
@@ -204,7 +204,10 @@ class TinyFishTool(BaseTool):
         key_error = self._key_error()
         if key_error:
             return [{"error": key_error}]
-        result_limit = max(0, min(int(max_results), TINYFISH_MAX_SEARCH_RESULTS))
+        try:
+            result_limit = max(0, min(int(max_results), TINYFISH_MAX_SEARCH_RESULTS))
+        except (TypeError, ValueError, OverflowError):
+            return [{"error": "max_results must be an integer"}]
         if result_limit == 0:
             return []
 
@@ -251,7 +254,8 @@ class TinyFishTool(BaseTool):
 
         Returns:
             One dict per URL: ``url``, ``title`` and ``text`` for a page that was
-            read, or ``url`` and ``error`` for one that could not be.
+            read, or ``url`` and ``error`` for one that could not be. ``text`` is
+            an object when ``format`` is ``json``.
         """
         if isinstance(urls, str):
             urls = _URL_SEPARATOR.split(urls)
