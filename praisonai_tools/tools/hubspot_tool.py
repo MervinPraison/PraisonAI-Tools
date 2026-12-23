@@ -1,4 +1,4 @@
-"""HubSpot CRM contacts tool (create / get / search). Uses HUBSPOT_ACCESS_TOKEN."""
+"""HubSpot CRM contacts tool (get / search). Uses HUBSPOT_ACCESS_TOKEN."""
 
 import os
 import time
@@ -9,13 +9,14 @@ from praisonai_tools.tools.base import BaseTool
 
 BASE_URL = "https://api.hubapi.com"
 MAX_RETRY_DELAY_SECONDS = 60
+MAX_SEARCH_LIMIT = 200  # HubSpot rejects larger search pages
 
 
 class HubSpotTool(BaseTool):
-    """Tool for managing HubSpot CRM contacts."""
+    """Tool for looking up HubSpot CRM contacts."""
 
     name = "hubspot"
-    description = "Manage HubSpot CRM contacts — create, get, search."
+    description = "Look up HubSpot CRM contacts — get, search."
 
     def __init__(self, access_token: Optional[str] = None, max_retries: int = 3):
         self.access_token = access_token or os.getenv("HUBSPOT_ACCESS_TOKEN")
@@ -28,7 +29,7 @@ class HubSpotTool(BaseTool):
         try:
             import requests
         except ImportError:
-            return {"error": "requests not installed. Install with: pip install requests"}
+            return {"error": "requests not installed. Install with: pip install praisonai-tools[hubspot]"}
         if not self.access_token:
             return {"error": "HUBSPOT_ACCESS_TOKEN required"}
         def mask(s):
@@ -56,20 +57,16 @@ class HubSpotTool(BaseTool):
             return data if data is not None else {"error": "Invalid JSON response"}
         return {"error": "Rate limited (429) after retries", "status_code": 429}
 
-    def run(self, action: str = "search_contacts", **kwargs) -> Union[Dict, List[Dict]]:
-        fn = {"create_contact": self.create_contact, "get_contact": self.get_contact,
-              "search_contacts": self.search_contacts}.get(action.lower().replace("-", "_"))
-        return fn(**kwargs) if fn else {"error": f"Unknown action: {action}"}
-
-    def create_contact(self, email: str, firstname: Optional[str] = None,
-                       lastname: Optional[str] = None, phone: Optional[str] = None,
-                       company: Optional[str] = None) -> Dict[str, Any]:
-        """Create a contact. Returns the created object (with id) directly."""
-        if not email:
-            return {"error": "email required"}
-        props = {k: v for k, v in {"email": email, "firstname": firstname, "lastname": lastname,
-                                   "phone": phone, "company": company}.items() if v is not None}
-        return self._request("POST", "/crm/v3/objects/contacts", {"properties": props})
+    def run(self, action: str = "search_contacts", contact_id: Optional[str] = None,
+            query: Optional[str] = None, limit: int = 20,
+            properties: Optional[List[str]] = None) -> Union[Dict, List[Dict]]:
+        """Run "search_contacts" (query, limit) or "get_contact" (contact_id, properties)."""
+        name = action.lower().replace("-", "_")
+        if name == "get_contact":
+            return self.get_contact(contact_id=contact_id, properties=properties)
+        if name == "search_contacts":
+            return self.search_contacts(query=query, limit=limit)
+        return {"error": f"Unknown action: {action}"}
 
     def get_contact(self, contact_id: str, properties: Optional[List[str]] = None) -> Dict[str, Any]:
         """Get a contact by ID, optionally with selected properties."""
@@ -79,17 +76,29 @@ class HubSpotTool(BaseTool):
         return self._request("GET", f"/crm/v3/objects/contacts/{quote(str(contact_id), safe='')}", params=params)
 
     def search_contacts(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:
-        """Search contacts by free-text query."""
+        """Search contacts by free-text query. ``limit`` is kept between 1 and 200."""
+        if not query:
+            return [{"error": "query required"}]
+        limit = max(1, min(limit, MAX_SEARCH_LIMIT))
         result = self._request("POST", "/crm/v3/objects/contacts/search", {"query": query, "limit": limit})
         return [result] if "error" in result else result.get("results", [])
 
 
-def hubspot_create_contact(email: str, firstname: Optional[str] = None, lastname: Optional[str] = None,
-                           company: Optional[str] = None) -> Dict[str, Any]:
-    """Create a HubSpot contact."""
-    return HubSpotTool().create_contact(email=email, firstname=firstname, lastname=lastname, company=company)
+def hubspot_get_contact(contact_id: str, properties: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Get a HubSpot contact by ID.
+
+    Args:
+        contact_id: HubSpot contact ID
+        properties: Contact properties to return, e.g. ["email", "phone"]
+    """
+    return HubSpotTool().get_contact(contact_id=contact_id, properties=properties)
 
 
-def hubspot_search_contacts(query: str) -> List[Dict[str, Any]]:
-    """Search HubSpot contacts."""
-    return HubSpotTool().search_contacts(query=query)
+def hubspot_search_contacts(query: str, limit: int = 20) -> List[Dict[str, Any]]:
+    """Search HubSpot contacts by free text.
+
+    Args:
+        query: Text to look for, such as a name, email or company
+        limit: Maximum number of contacts to return (1 to 200)
+    """
+    return HubSpotTool().search_contacts(query=query, limit=limit)

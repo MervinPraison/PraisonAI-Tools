@@ -3,9 +3,12 @@
 import os
 from unittest.mock import MagicMock, patch
 
+import pytest
+from praisonaiagents import Agent
+
 from praisonai_tools.tools.hubspot_tool import (
     HubSpotTool,
-    hubspot_create_contact,
+    hubspot_get_contact,
     hubspot_search_contacts,
 )
 
@@ -26,6 +29,11 @@ class TestRequest:
         with patch.dict(os.environ, {}, clear=True):
             tool = HubSpotTool()
             assert tool._request("GET", "/x") == {"error": "HUBSPOT_ACCESS_TOKEN required"}
+
+    def test_missing_requests_names_the_extra(self):
+        with patch.dict("sys.modules", {"requests": None}):
+            result = HubSpotTool(access_token="x")._request("GET", "/x")
+        assert "praisonai-tools[hubspot]" in result["error"]
 
     def test_sends_bearer_header(self):
         tool = HubSpotTool(access_token="pat-123")
@@ -114,19 +122,6 @@ class TestRequest:
 
 # ── Contacts ────────────────────────────────────────────────────────
 class TestContacts:
-    def test_create_contact_requires_email(self):
-        tool = HubSpotTool(access_token="x")
-        assert tool.create_contact(email="") == {"error": "email required"}
-
-    def test_create_contact_builds_properties(self):
-        tool = HubSpotTool(access_token="x")
-        with patch("requests.request", return_value=_mock_response({"id": "1"})) as req:
-            tool.create_contact(email="a@b.com", firstname="Al", company="Acme")
-        body = req.call_args.kwargs["json"]
-        assert body["properties"]["email"] == "a@b.com"
-        assert body["properties"]["firstname"] == "Al"
-        assert body["properties"]["company"] == "Acme"
-
     def test_get_contact_requires_id_and_passes_properties(self):
         tool = HubSpotTool(access_token="x")
         assert tool.get_contact(contact_id="") == {"error": "contact_id required"}
@@ -143,12 +138,6 @@ class TestContacts:
             url = req.call_args.args[1]
             assert url == "https://api.hubapi.com/crm/v3/objects/contacts/..%2F..%2F..%2Foauth%2Fv1%2Fx%3Fa%3D1"
 
-    def test_create_contact_omits_unset_fields(self):
-        tool = HubSpotTool(access_token="x")
-        with patch("requests.request", return_value=_mock_response({"id": "1"})) as req:
-            assert tool.create_contact(email="a@b.com") == {"id": "1"}
-        assert req.call_args.kwargs["json"] == {"properties": {"email": "a@b.com"}}
-
     def test_search_contacts_surfaces_error(self):
         tool = HubSpotTool(access_token="x")
         with patch("requests.request", return_value=_mock_response({"message": "bad"}, status_code=400)):
@@ -161,6 +150,13 @@ class TestContacts:
             out = tool.search_contacts(query="alice")
         assert len(out) == 2
 
+    @pytest.mark.parametrize("asked, sent", [(-1, 1), (0, 1), (20, 20), (5000, 200)])
+    def test_search_limit_is_bounded(self, asked, sent):
+        tool = HubSpotTool(access_token="x")
+        with patch("requests.request", return_value=_mock_response({"results": []})) as req:
+            tool.search_contacts(query="alice", limit=asked)
+        assert req.call_args.kwargs["json"] == {"query": "alice", "limit": sent}
+
 
 # ── run() dispatcher ────────────────────────────────────────────────
 class TestRunDispatcher:
@@ -168,21 +164,58 @@ class TestRunDispatcher:
         tool = HubSpotTool(access_token="x")
         assert tool.run(action="bogus") == {"error": "Unknown action: bogus"}
 
-    def test_routes_create_contact(self):
+    def test_routes_get_contact(self):
         tool = HubSpotTool(access_token="x")
-        with patch.object(tool, "create_contact", return_value={"ok": True}) as m:
-            tool.run(action="create-contact", email="a@b.com")
-        m.assert_called_once_with(email="a@b.com")
+        with patch.object(tool, "get_contact", return_value={"id": "7"}) as m:
+            assert tool.run(action="get-contact", contact_id="7", properties=["email"]) == {"id": "7"}
+        m.assert_called_once_with(contact_id="7", properties=["email"])
+
+    def test_routes_search_contacts(self):
+        tool = HubSpotTool(access_token="x")
+        with patch.object(tool, "search_contacts", return_value=[]) as m:
+            assert tool.run(query="alice", limit=5) == []
+        m.assert_called_once_with(query="alice", limit=5)
+
+    def test_missing_arguments_are_errors(self):
+        tool = HubSpotTool(access_token="x")
+        with patch("requests.request") as req:
+            assert tool.run(action="get_contact") == {"error": "contact_id required"}
+            assert tool.run(action="search_contacts") == [{"error": "query required"}]
+        req.assert_not_called()
 
 
 # ── Standalone helpers ──────────────────────────────────────────────
 class TestStandaloneHelpers:
     def test_search_contacts_helper(self):
         with patch.object(HubSpotTool, "search_contacts", return_value=["x"]) as m:
-            assert hubspot_search_contacts(query="a") == ["x"]
-        m.assert_called_once_with(query="a")
+            assert hubspot_search_contacts(query="a", limit=3) == ["x"]
+        m.assert_called_once_with(query="a", limit=3)
 
-    def test_create_contact_helper(self):
-        with patch.object(HubSpotTool, "create_contact", return_value={"id": "1"}) as m:
-            hubspot_create_contact(email="a@b.com", firstname="Al")
-        m.assert_called_once_with(email="a@b.com", firstname="Al", lastname=None, company=None)
+    def test_get_contact_helper(self):
+        with patch.object(HubSpotTool, "get_contact", return_value={"id": "1"}) as m:
+            assert hubspot_get_contact("1") == {"id": "1"}
+        m.assert_called_once_with(contact_id="1", properties=None)
+
+
+# ── What the model sees ─────────────────────────────────────────────
+class TestToolSchemas:
+    def test_helper_schemas_through_agent(self):
+        agent = Agent(instructions="CRM", tools=[hubspot_get_contact, hubspot_search_contacts])
+        tools = {t["function"]["name"]: t["function"]["parameters"]
+                 for t in agent._format_tools_for_completion()}
+        assert set(tools) == {"hubspot_get_contact", "hubspot_search_contacts"}
+
+        get = tools["hubspot_get_contact"]
+        assert set(get["properties"]) == {"contact_id", "properties"}
+        assert get["properties"]["contact_id"]["type"] == "string"
+        assert get["required"] == ["contact_id"]
+
+        search = tools["hubspot_search_contacts"]
+        assert set(search["properties"]) == {"query", "limit"}
+        assert search["properties"]["query"]["type"] == "string"
+        assert search["properties"]["limit"]["type"] == "integer"
+        assert search["required"] == ["query"]
+
+    def test_tool_schema_names_every_argument(self):
+        params = HubSpotTool(access_token="x").get_schema()["function"]["parameters"]
+        assert set(params["properties"]) == {"action", "contact_id", "query", "limit", "properties"}
