@@ -1,7 +1,10 @@
-"""Tests for Jira sprint operations (list, active, move issues)."""
+"""Tests for Jira sprint operations (list, active)."""
 
 import os
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+import pytest
+from praisonaiagents import Agent
 
 ENV = {
     "JIRA_URL": "https://test.atlassian.net",
@@ -88,37 +91,6 @@ class TestSprintOperations:
         with patch.object(jira, "_agile_request", return_value={"values": []}):
             assert jira.get_active_sprint(board_id=5) == {"error": "no active sprint"}
 
-    @patch.dict(os.environ, ENV)
-    def test_move_issues_to_sprint(self):
-        from praisonai_tools import JiraTool
-
-        jira = JiraTool()
-        with patch.object(jira, "_agile_request") as mock_req:
-            mock_req.return_value = {"success": True}
-            result = jira.move_issues_to_sprint(sprint_id=42, issue_keys=["P-1", "P-2"])
-            assert result == {"success": True, "sprint_id": 42, "moved": 2}
-            call = mock_req.call_args
-            assert call[0][0] == "/sprint/42/issue"
-            assert call[1]["method"] == "POST"
-            assert call[1]["data"] == {"issues": ["P-1", "P-2"]}
-
-    @patch.dict(os.environ, ENV)
-    def test_move_issues_to_sprint_requires_keys(self):
-        from praisonai_tools import JiraTool
-
-        jira = JiraTool()
-        with patch.object(jira, "_agile_request") as mock_req:
-            assert "error" in jira.move_issues_to_sprint(sprint_id=42, issue_keys=[])
-            mock_req.assert_not_called()
-
-    @patch.dict(os.environ, ENV)
-    def test_move_issues_to_sprint_propagates_error(self):
-        from praisonai_tools import JiraTool
-
-        jira = JiraTool()
-        with patch.object(jira, "_agile_request", return_value={"error": "403"}):
-            assert jira.move_issues_to_sprint(sprint_id=42, issue_keys=["P-1"]) == {"error": "403"}
-
 
 class TestRunRouting:
     @patch.dict(os.environ, ENV)
@@ -139,25 +111,60 @@ class TestRunRouting:
             jira.run(action="get_active_sprint", board_id=5)
             m.assert_called_once_with(board_id=5)
 
+
+class TestRequestBounds:
     @patch.dict(os.environ, ENV)
-    def test_run_move_issues_to_sprint(self):
+    @pytest.mark.parametrize("method", ["GET", "POST", "PUT"])
+    def test_agile_requests_have_a_timeout(self, method):
         from praisonai_tools import JiraTool
 
         jira = JiraTool()
-        with patch.object(jira, "move_issues_to_sprint", return_value={}) as m:
-            jira.run(action="move-issues-to-sprint", sprint_id=42, issue_keys=["P-1"])
-            m.assert_called_once_with(sprint_id=42, issue_keys=["P-1"])
+        jira._session = MagicMock()
+        jira._agile_request("/board/5/sprint", method=method)
+        assert getattr(jira._session, method.lower()).call_args.kwargs["timeout"] == 30
 
-
-class TestMoveIssuesStringInput:
     @patch.dict(os.environ, ENV)
-    def test_move_issues_accepts_comma_string(self):
+    def test_list_sprints_page_limit(self, monkeypatch):
+        from praisonai_tools.tools import jira_tool
+
+        monkeypatch.setattr(jira_tool, "MAX_SPRINT_PAGES", 3)
+        jira = jira_tool.JiraTool()
+        # Four answers only: without a limit the fifth request raises StopIteration.
+        pages = [{"values": [{"id": i}], "isLast": False} for i in range(4)]
+        with patch.object(jira, "_agile_request", side_effect=pages) as mock_req:
+            sprints = jira.list_sprints(board_id=5, state="closed")
+        assert mock_req.call_count == 3
+        assert [s["id"] for s in sprints] == [0, 1, 2]
+
+
+class TestHelpers:
+    @patch.dict(os.environ, ENV)
+    def test_helpers_forward_arguments(self):
+        from praisonai_tools import JiraTool, jira_get_active_sprint, jira_list_sprints
+
+        page = {"values": [{"id": 42, "name": "Sprint 3"}], "isLast": True}
+        with patch.object(JiraTool, "_agile_request", return_value=page) as mock_req:
+            assert jira_list_sprints(board_id=5, state="closed")[0]["id"] == 42
+            assert mock_req.call_args[1]["params"]["state"] == "closed"
+            assert jira_get_active_sprint(board_id=5)["id"] == 42
+            assert mock_req.call_args[1]["params"]["state"] == "active"
+
+    def test_helper_schemas_through_agent(self):
+        from praisonai_tools import jira_get_active_sprint, jira_list_sprints
+
+        agent = Agent(instructions="Sprints", tools=[jira_list_sprints, jira_get_active_sprint])
+        tools = {t["function"]["name"]: t["function"]["parameters"]
+                 for t in agent._format_tools_for_completion()}
+        assert set(tools) == {"jira_list_sprints", "jira_get_active_sprint"}
+        assert set(tools["jira_list_sprints"]["properties"]) == {"board_id", "state"}
+        assert tools["jira_list_sprints"]["properties"]["state"]["type"] == "string"
+        assert set(tools["jira_get_active_sprint"]["properties"]) == {"board_id"}
+        for params in tools.values():
+            assert params["properties"]["board_id"]["type"] == "integer"
+            assert params["required"] == ["board_id"]
+
+    def test_tool_schema_lists_state(self):
         from praisonai_tools import JiraTool
 
-        jira = JiraTool()
-        with patch.object(jira, "_agile_request") as mock_req:
-            mock_req.return_value = {"success": True}
-            result = jira.move_issues_to_sprint(sprint_id=42, issue_keys="PROJ-1, PROJ-2")
-
-            assert result == {"success": True, "sprint_id": 42, "moved": 2}
-            assert mock_req.call_args[1]["data"] == {"issues": ["PROJ-1", "PROJ-2"]}
+        params = JiraTool().get_schema()["function"]["parameters"]
+        assert {"board_id", "state"} <= set(params["properties"])
