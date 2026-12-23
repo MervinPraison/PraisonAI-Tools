@@ -142,3 +142,23 @@ def test_offline_handoff(tmp_path, transport):
         "output": {"trials": 100000, "stockouts": 49415, "shortfall": 1319085},
     }
     transport.assert_not_called()
+
+
+def test_interrupted_write_can_be_retried(tmp_path, transport):
+    example = Path(__file__).resolve().parents[3] / "examples" / "primitive_run_example.py"
+    demo = runpy.run_path(str(example))["demo"]
+    folder = tmp_path / "forecast"
+    demo("approve-local", folder, "shop")
+
+    def interrupt(run, file):
+        file.write("{")
+        file.flush()
+        assert demo("check", folder, "shop") == {"status": "queued"}
+        raise OSError("Interrupted")
+
+    with patch.object(json, "dump", side_effect=interrupt), pytest.raises(OSError, match="Interrupted"):
+        demo("work", folder, "shop")
+    assert not (folder / "result.json").exists()
+    demo("work", folder, "shop")
+    assert demo("check", folder, "shop")["status"] == "succeeded"
+    transport.assert_not_called()

@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from secrets import token_hex
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from praisonai_tools import PrimitiveRunTool
@@ -52,8 +53,12 @@ def demo(action: str, folder: Path, owner: str) -> dict:
         run.update(
             status="succeeded", output=simulate(), finishedAt=datetime.now(timezone.utc).isoformat()
         )
-        with result.open("x", encoding="utf-8") as file:
-            json.dump(run, file)
+        # Publish a closed file in one step. A second worker cannot replace it.
+        with TemporaryDirectory(dir=folder) as staging:
+            pending = Path(staging) / "result.json"
+            with pending.open("x", encoding="utf-8") as file:
+                json.dump(run, file)
+            result.hardlink_to(pending)
         return {"saved": True}
 
     # Stand in for GET /v1/me and GET /v1/runs/{id} in this offline example.
