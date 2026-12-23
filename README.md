@@ -689,6 +689,35 @@ forecast = weather.get_forecast("New York", days=5)
 air = weather.get_air_quality("Tokyo")
 ```
 
+### Check a saved Primitive run
+
+A shop approves a stock simulation and closes the chat. In a later turn, the agent can check the same run without permission to start another one.
+
+Try the [offline example](examples/primitive_run_example.py) from a checkout with the package installed. Run these commands in order with a new directory. Each starts a fresh Python process. The local worker simulates 100,000 months of demand for 300 units of stock. No API key, network or model is needed.
+
+```bash
+python -m examples.primitive_run_example approve-local ./forecast
+python -m examples.primitive_run_example check ./forecast   # queued
+python -m examples.primitive_run_example work ./forecast
+python -m examples.primitive_run_example check ./forecast   # succeeded, 49,415 stockouts
+```
+
+For a real job, the app handles approval and submission separately and saves the run ID, version ID and project ID with the owner. Load that receipt for the signed-in user before giving the tool to an agent.
+
+```python
+from praisonai_tools import PrimitiveRunTool
+
+tool = PrimitiveRunTool(
+    api_key=read_key,  # server-side project key with only the read scope
+    project_id=receipt["project_id"],
+    run_id=receipt["run_id"],
+    version_id=receipt["version_id"],
+    result_fields=("trials", "stockouts"),
+)
+```
+
+Pass `tools=[tool]` when creating the agent. The tool takes no arguments and checks once per call. Omit `result_fields` for status only. Selected top-level numbers are returned only after success and may be stored in the agent journal. Keep each journal scoped to one owner and receipt, and recheck access before showing results. A durable replay can reuse a completed call's earlier status. Make a new call to refresh it.
+
 ### Environment Variables
 
 | Tool | Required Environment Variable |
