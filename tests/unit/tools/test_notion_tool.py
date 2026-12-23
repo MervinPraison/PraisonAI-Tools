@@ -104,6 +104,32 @@ def test_nested_blocks_are_marked_not_read():
     )
 
 
+def test_later_lines_stay_in_their_block():
+    md = notion_tool._blocks_to_markdown([
+        _block("quote", "one\n\ntwo"),
+        _block("bulleted_list_item", "one\ntwo"),
+        _block("numbered_list_item", "one\ntwo"),
+        _block("to_do", "one\ntwo", checked=True),
+        _block("heading_1", "one\ntwo"),
+    ])
+    assert md == (
+        "> one\n> \n> two\n\n- one\n  two\n\n1. one\n   two\n\n- [x] one\n  two\n\n# one two"
+    )
+
+
+def test_code_fence_is_longer_than_fences_inside():
+    md = notion_tool._blocks_to_markdown([_block("code", "```\nx\n```", language="markdown")])
+    assert md == "````markdown\n```\nx\n```\n````"
+
+
+def test_child_pages_are_named():
+    md = notion_tool._blocks_to_markdown([
+        {"type": "child_page", "child_page": {"title": "Plans"}, "has_children": True},
+        {"type": "child_database", "child_database": {"title": "Tasks"}},
+    ])
+    assert md == "[child page: Plans]\n\n[child database: Tasks]"
+
+
 def test_helper_reads_page(monkeypatch):
     monkeypatch.setenv("NOTION_API_KEY", "x")
     payload = {"results": [_block("paragraph", "body")], "has_more": False}

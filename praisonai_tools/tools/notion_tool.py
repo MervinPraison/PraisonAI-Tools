@@ -21,6 +21,7 @@ Environment Variables:
 """
 
 import os
+import re
 import logging
 from typing import Any, Dict, List, Optional, Union
 
@@ -42,6 +43,12 @@ _MD_PREFIX = {
 }
 
 
+def _with_marker(marker: str, text: str) -> str:
+    """Prefix *text* so that its later lines stay inside the same block."""
+    rest = marker if marker == "> " else " " * len(marker)
+    return marker + text.replace("\n", "\n" + rest)
+
+
 def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
     """Convert Notion block dicts to a markdown string."""
     lines: List[str] = []
@@ -50,13 +57,21 @@ def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
         data = block.get(btype) or {}
         text = "".join(rt.get("plain_text", "") for rt in data.get("rich_text", []))
         if btype == "to_do":
-            lines.append(f"- [{'x' if data.get('checked') else ' '}] {text}")
+            box = f"[{'x' if data.get('checked') else ' '}] "
+            lines.append(_with_marker("- ", box + text))
         elif btype == "code":
-            lines.append(f"```{data.get('language', '')}\n{text}\n```")
+            # Longer than any backtick run inside, so the code cannot end it.
+            fence = "`" * max([3, *(len(run) + 1 for run in re.findall("`{3,}", text))])
+            lines.append(f"{fence}{data.get('language', '')}\n{text}\n{fence}")
         elif btype == "divider":
             lines.append("---")
+        elif btype in ("child_page", "child_database"):
+            lines.append(f"[{btype.replace('_', ' ')}: {data.get('title', '')}]")
+            continue
         elif btype in _MD_PREFIX:
-            lines.append(_MD_PREFIX[btype] + text)
+            if btype.startswith("heading"):
+                text = text.replace("\n", " ")
+            lines.append(_with_marker(_MD_PREFIX[btype], text))
         elif text:
             lines.append(text)
         if block.get("has_children"):
