@@ -2,7 +2,10 @@
 
 from unittest.mock import MagicMock, patch
 
-from praisonai_tools.tools.notion_tool import NotionTool
+from praisonaiagents import Agent
+
+from praisonai_tools.tools import notion_tool
+from praisonai_tools.tools.notion_tool import NotionTool, get_notion_page_content
 
 
 def _resp(payload, status_code=200):
@@ -60,3 +63,59 @@ def test_run_dispatches_get_page_content():
     with patch.object(tool, "get_page_content", return_value="md") as m:
         assert tool.run(action="get_page_content", page_id="p") == "md"
     m.assert_called_once_with(page_id="p")
+
+
+def test_stops_on_repeated_cursor():
+    page = {"results": [_block("paragraph", "x")], "has_more": True, "next_cursor": "same"}
+    # Two answers only: a third request would raise StopIteration into the result.
+    with patch("requests.get", side_effect=[_resp(page), _resp(page)]) as get:
+        md = NotionTool(api_key="x").get_page_content("p")
+    assert get.call_count == 2
+    assert md == "x\n\nx\n\n[page content truncated]"
+
+
+def test_number_of_requests_is_capped(monkeypatch):
+    monkeypatch.setattr(notion_tool, "_MAX_CONTENT_REQUESTS", 3)
+    pages = [
+        _resp({"results": [_block("paragraph", str(i))], "has_more": True, "next_cursor": f"c{i}"})
+        for i in range(5)
+    ]
+    with patch("requests.get", side_effect=pages) as get:
+        md = NotionTool(api_key="x").get_page_content("p")
+    assert get.call_count == 3
+    assert md == "0\n\n1\n\n2\n\n[page content truncated]"
+
+
+def test_nested_blocks_are_marked_not_read():
+    payload = {
+        "results": [
+            {**_block("toggle", "Details"), "has_children": True},
+            {"type": "column_list", "column_list": {}, "has_children": True},
+            _block("paragraph", "after"),
+        ],
+        "has_more": False,
+    }
+    with patch("requests.get", return_value=_resp(payload)) as get:
+        md = NotionTool(api_key="x").get_page_content("p")
+    assert get.call_count == 1
+    assert md == (
+        "Details\n\n[nested toggle content not shown]\n\n"
+        "[nested column_list content not shown]\n\nafter"
+    )
+
+
+def test_helper_reads_page(monkeypatch):
+    monkeypatch.setenv("NOTION_API_KEY", "x")
+    payload = {"results": [_block("paragraph", "body")], "has_more": False}
+    with patch("requests.get", return_value=_resp(payload)):
+        assert get_notion_page_content("p") == "body"
+
+
+def test_helper_schema_through_agent():
+    agent = Agent(instructions="Read notes", tools=[get_notion_page_content])
+    (tool,) = agent._format_tools_for_completion()
+    assert tool["function"]["name"] == "get_notion_page_content"
+    params = tool["function"]["parameters"]
+    assert set(params["properties"]) == {"page_id"}
+    assert params["properties"]["page_id"]["type"] == "string"
+    assert params["required"] == ["page_id"]

@@ -10,6 +10,9 @@ Usage:
     # Search pages
     results = notion.search("meeting notes")
     
+    # Read a page as markdown
+    text = notion.get_page_content(page_id="...")
+
     # Create a page
     notion.create_page(parent_id="...", title="New Page", content="Hello!")
 
@@ -25,6 +28,9 @@ from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
 
+
+# 100 blocks per request, so at most 5,000 top-level blocks per page.
+_MAX_CONTENT_REQUESTS = 50
 
 _MD_PREFIX = {
     "heading_1": "# ",
@@ -53,6 +59,8 @@ def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
             lines.append(_MD_PREFIX[btype] + text)
         elif text:
             lines.append(text)
+        if block.get("has_children"):
+            lines.append(f"[nested {btype} content not shown]")
     return "\n\n".join(lines)
 
 
@@ -235,6 +243,12 @@ class NotionTool(BaseTool):
     def get_page_content(self, page_id: str) -> Union[str, Dict[str, Any]]:
         """Read a page's top-level blocks and return them as markdown.
 
+        Nested blocks (toggle contents, sub-lists, columns, table rows, child
+        pages) are not read: a block that has them is followed by a
+        "[nested ... content not shown]" line. Blocks without text, such as
+        images, are left out. Very long pages end with a
+        "[page content truncated]" line.
+
         Args:
             page_id: Page ID
 
@@ -245,18 +259,23 @@ class NotionTool(BaseTool):
             return {"error": "page_id is required"}
 
         blocks: List[Dict[str, Any]] = []
-        endpoint = f"blocks/{page_id}/children?page_size=100"
-        while True:
+        first_page = f"blocks/{page_id}/children?page_size=100"
+        endpoint = first_page
+        seen_cursors = set()
+        while len(seen_cursors) < _MAX_CONTENT_REQUESTS:
             result = self._request("GET", endpoint)
             if "error" in result:
                 return result
             blocks.extend(result.get("results", []))
+            if not result.get("has_more"):
+                return _blocks_to_markdown(blocks)
             cursor = result.get("next_cursor")
-            if not result.get("has_more") or not cursor:
+            if not cursor or cursor in seen_cursors:
                 break
-            endpoint = f"blocks/{page_id}/children?page_size=100&start_cursor={cursor}"
+            seen_cursors.add(cursor)
+            endpoint = f"{first_page}&start_cursor={cursor}"
 
-        return _blocks_to_markdown(blocks)
+        return f"{_blocks_to_markdown(blocks)}\n\n[page content truncated]"
 
     def create_page(
         self,
@@ -422,6 +441,17 @@ class NotionTool(BaseTool):
 def search_notion(query: str) -> List[Dict[str, Any]]:
     """Search Notion workspace."""
     return NotionTool().search(query=query)
+
+
+def get_notion_page_content(page_id: str) -> Union[str, Dict[str, Any]]:
+    """Read a Notion page and return its top-level content as markdown.
+
+    Nested content (toggles, sub-lists, columns, child pages) is marked but not included.
+
+    Args:
+        page_id: Notion page ID, as returned by search_notion
+    """
+    return NotionTool().get_page_content(page_id=page_id)
 
 
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:
