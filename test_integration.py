@@ -87,7 +87,8 @@ if tavily_key:
             for r in result.get('results', [])[:2]:
                 print(f"   - {r.get('title', 'No title')[:50]}...")
         else:
-            print(f"⚠️ Tavily returned error: {result.get('error')}")
+            print(f"❌ Tavily returned error: {result.get('error')}")
+            failed = True
     except Exception as e:
         print(f"❌ Tavily search failed: {e}")
         failed = True
@@ -117,4 +118,5 @@ else:
 print("\n" + "=" * 60)
 print("Integration test failed!" if failed else "Integration test completed!")
 print("=" * 60)
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    sys.exit(1 if failed else 0)
