@@ -2,6 +2,7 @@
 
 import os
 import time
+from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import quote
 
@@ -10,6 +11,17 @@ from praisonai_tools.tools.base import BaseTool
 BASE_URL = "https://api.hubapi.com"
 MAX_RETRY_DELAY_SECONDS = 60
 MAX_SEARCH_LIMIT = 200  # HubSpot rejects larger search pages
+
+
+def _retry_delay(retry_after: Optional[str], attempt: int) -> float:
+    """Seconds to wait from a Retry-After header (seconds or HTTP-date); else backoff."""
+    ra = (retry_after or "").strip()
+    if ra.replace(".", "", 1).isdigit():
+        return float(ra)
+    try:
+        return max(0.0, parsedate_to_datetime(ra).timestamp() - time.time())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return 2 ** attempt
 
 
 class HubSpotTool(BaseTool):
@@ -42,9 +54,8 @@ class HubSpotTool(BaseTool):
             except Exception as e:
                 return {"error": mask(str(e))}
             if resp.status_code == 429 and attempt < self.max_retries:
-                ra = resp.headers.get("Retry-After") or ""  # may be an HTTP-date or negative
-                delay = float(ra) if ra.replace(".", "", 1).isdigit() else 2 ** attempt
-                time.sleep(min(delay, MAX_RETRY_DELAY_SECONDS))
+                time.sleep(min(_retry_delay(resp.headers.get("Retry-After"), attempt),
+                               MAX_RETRY_DELAY_SECONDS))
                 continue
             try:
                 data = resp.json() if resp.content else {}
@@ -52,9 +63,10 @@ class HubSpotTool(BaseTool):
                 data = None  # malformed JSON
             if resp.status_code >= 400:
                 msg = data.get("message") if isinstance(data, dict) else None
+                msg = msg if isinstance(msg, str) else None
                 return {"error": mask(msg or f"HTTP {resp.status_code}"),
                         "status_code": resp.status_code}
-            return data if data is not None else {"error": "Invalid JSON response"}
+            return data if isinstance(data, dict) else {"error": "Invalid JSON response"}
         return {"error": "Rate limited (429) after retries", "status_code": 429}
 
     def run(self, action: str = "search_contacts", contact_id: Optional[str] = None,
@@ -72,7 +84,10 @@ class HubSpotTool(BaseTool):
         """Get a contact by ID, optionally with selected properties."""
         if not contact_id:
             return {"error": "contact_id required"}
-        params = {"properties": ",".join(properties)} if properties else None
+        if isinstance(properties, str):
+            properties = properties.split(",")
+        names = [p.strip() for p in properties or [] if p and p.strip()]
+        params = {"properties": ",".join(names)} if names else None
         return self._request("GET", f"/crm/v3/objects/contacts/{quote(str(contact_id), safe='')}", params=params)
 
     def search_contacts(self, query: str, limit: int = 20) -> List[Dict[str, Any]]:

@@ -60,20 +60,32 @@ class TestRequest:
             result = tool._request("GET", "/x")
         assert result == {"ok": True}
 
-    def test_retry_after_http_date_falls_back_to_backoff(self):
-        # A non-numeric Retry-After (HTTP-date form) must not crash the request.
+    def test_retry_after_http_date_is_honoured(self):
+        # Retry-After may be an HTTP-date; wait until then (capped at 60s).
         tool = HubSpotTool(access_token="x", max_retries=1)
         responses = [
             _mock_response(
                 None,
                 status_code=429,
-                headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"},
+                headers={"Retry-After": "Wed, 21 Oct 2026 07:28:10 GMT"},
             ),
             _mock_response({"ok": True}),
         ]
-        with patch("requests.request", side_effect=responses), patch("time.sleep") as slp:
+        now = 1792567680.0  # Wed, 21 Oct 2026 07:28:00 GMT
+        with patch("requests.request", side_effect=responses), patch("time.sleep") as slp, \
+                patch("time.time", return_value=now):
             result = tool._request("GET", "/x")
         assert result == {"ok": True}
+        assert slp.call_args.args[0] == pytest.approx(10)
+
+    def test_unparseable_retry_after_falls_back_to_backoff(self):
+        tool = HubSpotTool(access_token="x", max_retries=1)
+        responses = [
+            _mock_response(None, status_code=429, headers={"Retry-After": "soon"}),
+            _mock_response({"ok": True}),
+        ]
+        with patch("requests.request", side_effect=responses), patch("time.sleep") as slp:
+            assert tool._request("GET", "/x") == {"ok": True}
         assert slp.call_args.args[0] == 1  # 2 ** attempt(0)
 
     def test_negative_retry_after_is_clamped(self):
@@ -120,6 +132,18 @@ class TestRequest:
         assert result["status_code"] == 400
 
 
+    def test_non_string_error_message_uses_status(self):
+        tool = HubSpotTool(access_token="x")
+        resp = _mock_response({"message": ["invalid input"]}, status_code=400)
+        with patch("requests.request", return_value=resp):
+            assert tool._request("GET", "/x") == {"error": "HTTP 400", "status_code": 400}
+
+    def test_non_object_json_on_success_is_error(self):
+        tool = HubSpotTool(access_token="x")
+        with patch("requests.request", return_value=_mock_response([])):
+            assert tool.search_contacts("a") == [{"error": "Invalid JSON response"}]
+
+
 # ── Contacts ────────────────────────────────────────────────────────
 class TestContacts:
     def test_get_contact_requires_id_and_passes_properties(self):
@@ -128,6 +152,12 @@ class TestContacts:
         with patch("requests.request", return_value=_mock_response({"id": "7"})) as req:
             assert tool.get_contact(contact_id="7", properties=["email", "phone"]) == {"id": "7"}
         assert req.call_args.args[1].endswith("/crm/v3/objects/contacts/7")
+        assert req.call_args.kwargs["params"] == {"properties": "email,phone"}
+
+    def test_get_contact_accepts_comma_separated_properties(self):
+        tool = HubSpotTool(access_token="x")
+        with patch("requests.request", return_value=_mock_response({"id": "7"})) as req:
+            tool.get_contact(contact_id="7", properties="email, phone")
         assert req.call_args.kwargs["params"] == {"properties": "email,phone"}
 
     def test_get_contact_escapes_id_in_path(self):
