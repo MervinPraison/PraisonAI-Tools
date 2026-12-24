@@ -11,15 +11,15 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-httpx = pytest.importorskip("httpx")
-openai = pytest.importorskip("openai")
-
 from praisonai_tools import _transcription
 from praisonai_tools._transcription import is_model_retired, is_openai_url
 from praisonai_tools.recipe_tools.whisper_tool import WhisperTool
 from praisonai_tools.video import __main__ as video_cli
 from praisonai_tools.video import pipeline
 from praisonai_tools.video import transcribe as video
+
+httpx = pytest.importorskip("httpx")
+openai = pytest.importorskip("openai")
 
 GONE = {
     "error": {
