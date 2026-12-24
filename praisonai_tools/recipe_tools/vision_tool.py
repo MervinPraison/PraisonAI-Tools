@@ -20,7 +20,10 @@ try:
     from .._openai_params import chat_params
 except ImportError:
     from base import RecipeToolBase, RecipeToolResult
-    from praisonai_tools._openai_params import chat_params
+    import os.path as _path
+    import sys
+    sys.path.append(_path.dirname(_path.dirname(_path.abspath(__file__))))
+    from _openai_params import chat_params
 
 logger = logging.getLogger(__name__)
 

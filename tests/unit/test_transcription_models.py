@@ -217,6 +217,12 @@ def test_named_model_is_sent(server, media):
     ]
 
 
+def test_diarize_model_keeps_its_format(server, media):
+    WhisperTool(model="gpt-4o-transcribe-diarize").transcribe(media, response_format="json")
+    assert not _transcription.is_text_only_model("gpt-4o-transcribe-diarize")
+    assert server.requests[0]["response_format"] == ["json"]
+
+
 def test_named_text_model_refuses_timestamps(server, media):
     tool = WhisperTool(model="gpt-transcribe")
     assert tool.transcribe(media).text == "hello world"

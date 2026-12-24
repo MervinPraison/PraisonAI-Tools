@@ -17,7 +17,10 @@ try:
     from .._openai_params import chat_params, is_gpt6_luna
 except ImportError:
     from base import RecipeToolBase, RecipeToolResult
-    from praisonai_tools._openai_params import chat_params, is_gpt6_luna
+    import os.path as _path
+    import sys
+    sys.path.append(_path.dirname(_path.dirname(_path.abspath(__file__))))
+    from _openai_params import chat_params, is_gpt6_luna
 
 logger = logging.getLogger(__name__)
 

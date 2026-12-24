@@ -47,12 +47,13 @@ def test_cli_default_model_request(client, tmp_path):
     assert _request(client)["model"] == "gpt-6-luna"
 
 
-def test_older_model_request_is_unchanged(client, tmp_path):
+@pytest.mark.parametrize("model", ["gpt-4o", "gpt-5.4"])
+def test_other_model_request_is_unchanged(client, tmp_path, model):
     clip = tmp_path / "a.mov"
     clip.touch()
-    prompting.generate_edit_intent("join", [str(clip)], model="gpt-4o")
+    prompting.generate_edit_intent("join", [str(clip)], model=model)
     assert _request(client) == {
-        "model": "gpt-4o",
+        "model": model,
         "response_format": {"type": "json_object"},
         "temperature": 0.1,
     }

@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from pydantic import ValidationError
 
-from praisonai_tools._openai_params import chat_params
+from praisonai_tools._openai_params import chat_params, is_gpt6_luna
 
 from .intent import (
     Asset,
@@ -205,7 +205,7 @@ def generate_edit_intent(
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={"type": "json_object"},
-                **chat_params(model, temperature=0.1),
+                **(chat_params(model, temperature=0.1) if is_gpt6_luna(model) else {"temperature": 0.1}),
             )
 
             content = response.choices[0].message.content

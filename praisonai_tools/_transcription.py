@@ -61,6 +61,8 @@ def is_text_only_model(model: str, base_url: Optional[str] = None) -> bool:
     name = model.rsplit("/", 1)[-1]
     if name.startswith(TEXT_MODEL):
         return True
+    if "diarize" in name:  # returns speaker labels and times as diarized_json
+        return False
     return is_openai_url(base_url) and name.startswith(
         ("gpt-4o-transcribe", "gpt-4o-mini-transcribe")
     )
