@@ -94,6 +94,9 @@ serply = [
 stripe = [
     "requests>=2.28.0",
 ]
+hubspot = [
+    "requests>=2.28.0",
+]
 
 [project.urls]
 Homepage = "https://docs.praison.ai"

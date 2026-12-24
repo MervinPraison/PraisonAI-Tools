@@ -58,6 +58,7 @@ _MODULE_EXTRAS = {
     "composio_tool": ("composio",),
     "serply_tool": ("serply",),
     "stripe_tool": ("stripe",),
+    "hubspot_tool": ("hubspot",),
 }
 
 
