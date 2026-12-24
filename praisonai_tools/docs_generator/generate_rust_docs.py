@@ -518,6 +518,10 @@ def main():
     
     rust_path = Path(args.rust_path)
     docs_root = Path(args.docs_root)
+    if not (rust_path / "Cargo.toml").exists():
+        print(f"Error: Rust workspace not found: {rust_path}")
+        print("Hint: pass --rust-path pointing at the praisonai-rust workspace.")
+        return
     output_dir = docs_root / 'docs/sdk/reference/rust'
     
     # Ensure directories exist
@@ -564,8 +568,8 @@ def main():
     
     print(f"\n=== Generated {len(generated_files)} files ===")
     
-    # Update docs.json
-    if not args.dry_run:
+    # Update docs.json (never overwrite existing Rust navigation with nothing)
+    if not args.dry_run and generated_files:
         update_docs_json(docs_root / 'docs.json', generated_files)
 
 

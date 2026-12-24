@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Don't write files")
     parser.add_argument("--docs-root", default=".",
                         help="Root directory of the documentation repository (default: current directory)")
+    parser.add_argument("--source-root",
+                        help="Root of the PraisonAI source checkout (default: current directory)")
     parser.add_argument("--layout", choices=["legacy", "granular"], default="granular",
                         help="Documentation layout type")
     parser.add_argument("--rust-path", default="src/praisonai-rust",
@@ -53,7 +55,7 @@ def main():
         return 1
     
     layout = LayoutType.LEGACY if args.layout == "legacy" else LayoutType.GRANULAR
-    generator = ReferenceDocsGenerator(docs_root=args.docs_root, layout=layout)
+    generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
     
     if args.package == "all":
         generator.generate_all(dry_run=args.dry_run)

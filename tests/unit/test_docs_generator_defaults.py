@@ -33,3 +33,32 @@ def test_no_maintainer_paths_in_defaults():
 
     for mod in (cli, dg_main, generate_rust_docs, generator_mod):
         assert "/Users/praison" not in inspect.getsource(mod)
+
+
+def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from praisonai_tools.docs_generator import generate_rust_docs
+
+    docs_json = tmp_path / "docs.json"
+    original = {"navigation": {"tabs": [{"tab": "SDK", "groups": [
+        {"group": "Reference", "pages": [{"group": "rust", "pages": ["keep"]}]}]}]}}
+    docs_json.write_text(json.dumps(original))
+    monkeypatch.setattr(sys, "argv", [
+        "generate_rust_docs.py", "--rust-path", str(tmp_path / "missing"), "--docs-root", str(tmp_path)])
+    generate_rust_docs.main()
+    assert json.loads(docs_json.read_text()) == original
+    assert "--rust-path" in capsys.readouterr().out
+
+
+def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    monkeypatch.setattr(sys, "argv", [
+        "docs_generator", "--package", "praisonai", "--dry-run",
+        "--docs-root", str(tmp_path), "--source-root", str(tmp_path)])
+    assert dg_main.main() == 0
+    assert str(tmp_path / "src/praisonai/praisonai") in capsys.readouterr().out
