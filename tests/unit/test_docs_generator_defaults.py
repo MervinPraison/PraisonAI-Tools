@@ -1,0 +1,64 @@
+"""Regression tests for issue #131: no maintainer-specific default paths."""
+
+import inspect
+from pathlib import Path
+
+import pytest
+
+generator_mod = pytest.importorskip("praisonai_tools.docs_generator.generator")
+
+
+def test_default_roots_are_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    gen = generator_mod.ReferenceDocsGenerator()
+    assert gen.docs_root == Path(".")
+    assert gen.paths["praisonaiagents"]["source"] == tmp_path / "src/praisonai-agents/praisonaiagents"
+
+
+def test_custom_source_root_honoured(tmp_path):
+    gen = generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(tmp_path))
+    assert gen.paths["praisonai"]["source"] == tmp_path / "src/praisonai/praisonai"
+
+
+def test_missing_source_prints_hint(tmp_path, capsys):
+    gen = generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(tmp_path))
+    gen.generate_package("praisonaiagents", dry_run=True)
+    out = capsys.readouterr().out
+    assert "Source not found" in out and "--source-root" in out
+
+
+def test_no_maintainer_paths_in_defaults():
+    import praisonai_tools.cli as cli
+    from praisonai_tools.docs_generator import __main__ as dg_main, generate_rust_docs
+
+    for mod in (cli, dg_main, generate_rust_docs, generator_mod):
+        assert "/Users/praison" not in inspect.getsource(mod)
+
+
+def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from praisonai_tools.docs_generator import generate_rust_docs
+
+    docs_json = tmp_path / "docs.json"
+    original = {"navigation": {"tabs": [{"tab": "SDK", "groups": [
+        {"group": "Reference", "pages": [{"group": "rust", "pages": ["keep"]}]}]}]}}
+    docs_json.write_text(json.dumps(original))
+    monkeypatch.setattr(sys, "argv", [
+        "generate_rust_docs.py", "--rust-path", str(tmp_path / "missing"), "--docs-root", str(tmp_path)])
+    generate_rust_docs.main()
+    assert json.loads(docs_json.read_text()) == original
+    assert "--rust-path" in capsys.readouterr().out
+
+
+def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    monkeypatch.setattr(sys, "argv", [
+        "docs_generator", "--package", "praisonai", "--dry-run",
+        "--docs-root", str(tmp_path), "--source-root", str(tmp_path)])
+    assert dg_main.main() == 0
+    assert str(tmp_path / "src/praisonai/praisonai") in capsys.readouterr().out
