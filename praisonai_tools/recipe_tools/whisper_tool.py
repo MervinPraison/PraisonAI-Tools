@@ -65,15 +65,16 @@ class TranscriptResult:
     language: str
     duration: float
     segments: List[TranscriptSegment] = field(default_factory=list)
+    text_only: bool = False  # the model reports no duration or segments
     
     def to_dict(self) -> Dict:
-        """Convert to dictionary."""
+        """Convert to dictionary; duration and segment count are None if unknown."""
         return {
             "path": self.path,
             "text": self.text,
             "language": self.language,
-            "duration": self.duration,
-            "segment_count": len(self.segments),
+            "duration": None if self.text_only else self.duration,
+            "segment_count": None if self.text_only else len(self.segments),
         }
     
     def to_srt(self) -> str:
@@ -123,7 +124,9 @@ class WhisperTool(RecipeToolBase):
     Provides transcription with word-level timestamps.
     
     With no model named, whisper-1 is used where timestamps are possible and
-    gpt-transcribe where only text is asked for. A named model is always used.
+    gpt-transcribe where only text is asked for. A named model is always used,
+    except that whisper-1 runs locally with faster-whisper, if that is installed,
+    once OpenAI no longer serves it.
     """
     
     name = "whisper_tool"
@@ -314,6 +317,7 @@ class WhisperTool(RecipeToolBase):
             text=response.text,
             language=_models.detected_language(response, default="unknown"),
             duration=0,
+            text_only=True,
         )
     
     def _transcribe_local(

@@ -85,7 +85,7 @@ composio = [
     "composio>=0.5.0",
 ]
 meeting = [
-    "openai>=1.12.0",
+    "openai>=1.68.2",
     "chromadb>=0.4.0",
 ]
 serply = [

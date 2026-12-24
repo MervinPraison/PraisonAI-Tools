@@ -4,6 +4,7 @@ The real OpenAI client runs against a fake HTTP server, so these check the bytes
 on the wire. Nothing leaves the machine.
 """
 
+import json
 import logging
 import re
 import sys
@@ -260,7 +261,7 @@ def test_gone_uses_local_whisper(server, media, local_whisper):
     assert local_whisper == [{
         "model": "base", "language": "en", "word_timestamps": True, "initial_prompt": "names",
     }]
-    srt = WhisperTool().transcribe(media, response_format="srt")
+    srt = WhisperTool(model="whisper-1").transcribe(media, response_format="srt")
     assert srt.text.startswith("1\n00:00:00,000 --> 00:00:00,500\nhi")
 
 
@@ -273,6 +274,13 @@ def test_transcribe_to_file(server, media, tmp_path):
     with pytest.raises(RuntimeError, match="no longer serves"):
         WhisperTool().transcribe_to_file(media, tmp_path / "gone.srt", format="srt")
     assert not (tmp_path / "gone.srt").exists()
+
+    # gpt-transcribe reports neither, so the file must not claim zero.
+    WhisperTool().transcribe_to_file(media, tmp_path / "gone.json", format="json")
+    saved = json.loads((tmp_path / "gone.json").read_text())
+    assert saved["text"] == "hello world"
+    assert saved["duration"] is None and saved["segment_count"] is None
+    assert json.loads((tmp_path / "out.json").read_text())["segment_count"] == 1
 
 
 # -- video ------------------------------------------------------------------
