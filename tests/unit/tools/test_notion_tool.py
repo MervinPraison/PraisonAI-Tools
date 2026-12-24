@@ -122,6 +122,25 @@ def test_code_fence_is_longer_than_fences_inside():
     assert md == "````markdown\n```\nx\n```\n````"
 
 
+def test_equation_text_is_kept():
+    md = notion_tool._blocks_to_markdown([
+        {"type": "equation", "equation": {"expression": "E = mc^2"}},
+    ])
+    assert md == "$$\nE = mc^2\n$$"
+
+
+def test_nested_notice_stays_in_its_list_item():
+    md = notion_tool._blocks_to_markdown([
+        {**_block("numbered_list_item", "one"), "has_children": True},
+        _block("numbered_list_item", "two"),
+        {**_block("to_do", "three"), "has_children": True},
+    ])
+    assert md == (
+        "1. one\n\n   [nested numbered_list_item content not shown]\n\n1. two\n\n"
+        "- [ ] three\n\n  [nested to_do content not shown]"
+    )
+
+
 def test_child_pages_are_named():
     md = notion_tool._blocks_to_markdown([
         {"type": "child_page", "child_page": {"title": "Plans"}, "has_children": True},

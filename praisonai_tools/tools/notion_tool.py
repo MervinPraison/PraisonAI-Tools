@@ -63,6 +63,8 @@ def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
             # Longer than any backtick run inside, so the code cannot end it.
             fence = "`" * max([3, *(len(run) + 1 for run in re.findall("`{3,}", text))])
             lines.append(f"{fence}{data.get('language', '')}\n{text}\n{fence}")
+        elif btype == "equation":
+            lines.append(f"$$\n{data.get('expression', '')}\n$$")
         elif btype == "divider":
             lines.append("---")
         elif btype in ("child_page", "child_database"):
@@ -75,7 +77,9 @@ def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
         elif text:
             lines.append(text)
         if block.get("has_children"):
-            lines.append(f"[nested {btype} content not shown]")
+            # Indented under a list item, so a numbered list keeps counting.
+            indent = {"numbered_list_item": 3, "bulleted_list_item": 2, "to_do": 2}.get(btype, 0)
+            lines.append(" " * indent + f"[nested {btype} content not shown]")
     return "\n\n".join(lines)
 
 
@@ -258,11 +262,11 @@ class NotionTool(BaseTool):
     def get_page_content(self, page_id: str) -> Union[str, Dict[str, Any]]:
         """Read a page's top-level blocks and return them as markdown.
 
-        Nested blocks (toggle contents, sub-lists, columns, table rows, child
-        pages) are not read: a block that has them is followed by a
-        "[nested ... content not shown]" line. Blocks without text, such as
-        images, are left out. Very long pages end with a
-        "[page content truncated]" line.
+        Nested blocks (toggle contents, sub-lists, columns, table rows) are
+        not read: a block that has them is followed by a
+        "[nested ... content not shown]" line. Child pages and databases are
+        shown by title only. Blocks without text, such as images, are left
+        out. Very long pages end with a "[page content truncated]" line.
 
         Args:
             page_id: Page ID
