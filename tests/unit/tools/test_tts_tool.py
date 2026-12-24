@@ -123,5 +123,5 @@ def test_elevenlabs_is_not_sent_an_openai_model(tmp_path, monkeypatch):
         return Reply()
 
     monkeypatch.setattr(requests, "post", post)
-    TTSTool(provider="elevenlabs", api_key="k").speak("Hi", output_path=str(tmp_path / "o"))
-    assert sent["model_id"] == "eleven_monolingual_v1"
+    result = TTSTool(provider="elevenlabs", api_key="k").speak("Hi", output_path=str(tmp_path / "o"))
+    assert sent["model_id"] == result["model"] == "eleven_monolingual_v1"

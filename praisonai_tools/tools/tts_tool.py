@@ -259,6 +259,8 @@ class TTSTool(BaseTool):
         except ImportError:
             return {"error": "requests not installed"}
         
+        model = model or "eleven_monolingual_v1"
+        
         # Generate output path if not provided
         if not output_path:
             import hashlib
@@ -277,7 +279,7 @@ class TTSTool(BaseTool):
             
             data = {
                 "text": text,
-                "model_id": model or "eleven_monolingual_v1",
+                "model_id": model,
                 "voice_settings": {
                     "stability": 0.5,
                     "similarity_boost": 0.5,
