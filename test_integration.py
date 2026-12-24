@@ -14,6 +14,8 @@ Usage:
 import os
 import sys
 
+failed = False
+
 print("=" * 60)
 print("PraisonAI Tools Integration Test")
 print("=" * 60)
@@ -85,9 +87,11 @@ if tavily_key:
             for r in result.get('results', [])[:2]:
                 print(f"   - {r.get('title', 'No title')[:50]}...")
         else:
-            print(f"⚠️ Tavily returned error: {result.get('error')}")
+            print(f"❌ Tavily returned error: {result.get('error')}")
+            failed = True
     except Exception as e:
         print(f"❌ Tavily search failed: {e}")
+        failed = True
 else:
     print("\n[Test 7] Skipped - TAVILY_API_KEY not set")
 
@@ -99,7 +103,6 @@ if openai_key:
         agent = Agent(
             instructions="You are a helpful assistant",
             tools=[tavily_search, my_calculator],
-            verbose=False
         )
         print(f"✅ Agent created with {len(agent.tools)} tools:")
         for t in agent.tools:
@@ -107,10 +110,13 @@ if openai_key:
             print(f"   - {name}")
     except Exception as e:
         print(f"❌ Agent creation failed: {e}")
+        failed = True
 else:
     print("⚠️ Skipped Agent creation - OPENAI_API_KEY not set")
     print("   To test full integration, set OPENAI_API_KEY")
 
 print("\n" + "=" * 60)
-print("Integration test completed!")
+print("Integration test failed!" if failed else "Integration test completed!")
 print("=" * 60)
+if __name__ == "__main__":
+    sys.exit(1 if failed else 0)
