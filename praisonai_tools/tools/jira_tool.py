@@ -13,6 +13,9 @@ Usage:
     issues = jira.get_board_issues(board_id=2)
     jira.move_issue(issue_key="KAN-1", status="In Progress")
 
+    # Sprints (Scrum boards)
+    sprint = jira.get_active_sprint(board_id=2)
+
 Environment Variables:
     JIRA_URL: Jira instance URL
     JIRA_EMAIL: Jira user email
@@ -27,12 +30,15 @@ from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
 
+REQUEST_TIMEOUT = 30  # seconds, for Agile API calls
+MAX_SPRINT_PAGES = 20  # 50 sprints per page
+
 
 class JiraTool(BaseTool):
     """Tool for managing Jira issues and Kanban boards."""
     
     name = "jira"
-    description = "Create, search, and manage Jira issues. Manage Kanban boards and transitions."
+    description = "Create, search, and manage Jira issues. Manage Kanban boards and transitions. List sprints."
     
     def __init__(
         self,
@@ -81,11 +87,11 @@ class JiraTool(BaseTool):
         
         try:
             if method == "GET":
-                response = self.session.get(url, params=params)
+                response = self.session.get(url, params=params, timeout=REQUEST_TIMEOUT)
             elif method == "POST":
-                response = self.session.post(url, json=data, params=params)
+                response = self.session.post(url, json=data, params=params, timeout=REQUEST_TIMEOUT)
             elif method == "PUT":
-                response = self.session.put(url, json=data, params=params)
+                response = self.session.put(url, json=data, params=params, timeout=REQUEST_TIMEOUT)
             else:
                 return {"error": f"Unsupported method: {method}"}
             
@@ -120,6 +126,7 @@ class JiraTool(BaseTool):
         project: Optional[str] = None,
         summary: Optional[str] = None,
         board_id: Optional[int] = None,
+        state: str = "active",
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         action = action.lower().replace("-", "_")
@@ -158,6 +165,11 @@ class JiraTool(BaseTool):
             )
         elif action == "move_issue":
             return self.move_issue(issue_key=issue_key, status=kwargs.get("status"))
+        # Sprint actions
+        elif action == "list_sprints":
+            return self.list_sprints(board_id=board_id, state=state)
+        elif action == "get_active_sprint":
+            return self.get_active_sprint(board_id=board_id)
         else:
             return {"error": f"Unknown action: {action}"}
     
@@ -595,6 +607,55 @@ class JiraTool(BaseTool):
             return {"error": str(e)}
 
 
+    # ==================== Sprint Operations ====================
+
+    def list_sprints(self, board_id: int, state: str = "active") -> List[Dict[str, Any]]:
+        """List sprints on a Scrum board, at most 1,000.
+
+        Args:
+            board_id: The board ID
+            state: 'active', 'future' or 'closed'; empty for every state
+
+        Returns:
+            List of sprints
+        """
+        if not board_id:
+            return [{"error": "board_id is required"}]
+
+        params = {"maxResults": 50, "startAt": 0}
+        if state:
+            params["state"] = state
+        sprints: List[Dict[str, Any]] = []
+        for _ in range(MAX_SPRINT_PAGES):
+            result = self._agile_request(f"/board/{board_id}/sprint", params=params)
+            if "error" in result:
+                return [result]
+            page = result.get("values", [])
+            sprints.extend(page)
+            if not page or result.get("isLast", True):
+                break
+            params["startAt"] += len(page)
+        else:
+            logger.warning(f"Jira list_sprints stopped after {MAX_SPRINT_PAGES} pages")
+
+        return [
+            {
+                "id": s.get("id"),
+                "name": s.get("name"),
+                "state": s.get("state"),
+                "startDate": s.get("startDate"),
+                "endDate": s.get("endDate"),
+                "goal": s.get("goal"),
+            }
+            for s in sprints
+        ]
+
+    def get_active_sprint(self, board_id: int) -> Dict[str, Any]:
+        """Get the (first) active sprint on a board, or an error dict if none."""
+        sprints = self.list_sprints(board_id=board_id, state="active")
+        return sprints[0] if sprints else {"error": "no active sprint"}
+
+
 # ==================== Standalone Tool Functions ====================
 
 def jira_search(jql: str) -> List[Dict[str, Any]]:
@@ -649,6 +710,31 @@ def jira_get_backlog(board_id: int) -> List[Dict[str, Any]]:
         List of backlog issues
     """
     return JiraTool().get_backlog(board_id=board_id)
+
+
+def jira_list_sprints(board_id: int, state: str = "active") -> List[Dict[str, Any]]:
+    """List sprints on a Jira Scrum board.
+    
+    Args:
+        board_id: The board ID
+        state: 'active', 'future' or 'closed'; empty for every state
+    
+    Returns:
+        List of sprints
+    """
+    return JiraTool().list_sprints(board_id=board_id, state=state)
+
+
+def jira_get_active_sprint(board_id: int) -> Dict[str, Any]:
+    """Get the active sprint on a Jira Scrum board (the first one, if several are active).
+    
+    Args:
+        board_id: The board ID
+    
+    Returns:
+        Sprint details, or an error if no sprint is active
+    """
+    return JiraTool().get_active_sprint(board_id=board_id)
 
 
 def jira_get_transitions(issue_key: str) -> List[Dict[str, Any]]:
