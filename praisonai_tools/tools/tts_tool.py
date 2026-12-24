@@ -59,22 +59,25 @@ def _chat_speech(client, text, voice, model, speed, response_format):
         prompt += f" Speak at about {speed:g} times your normal pace."
     response = client.chat.completions.create(
         model=model,
-        modalities=["text", "audio"],
-        audio={"voice": voice, "format": "pcm16" if response_format == "pcm" else response_format},
         messages=[{"role": "system", "content": prompt}, {"role": "user", "content": f"<read>{text}</read>"}],
-        store=False,
+        # openai before 1.52 has no arguments for these, and returns the audio as a plain dict.
+        extra_body={
+            "modalities": ["text", "audio"],
+            "audio": {"voice": voice, "format": "pcm16" if response_format == "pcm" else response_format},
+            "store": False,
+        },
     )
     choice = response.choices[0]
-    audio = choice.message.audio
+    data = (choice.message.model_dump().get("audio") or {}).get("data")
     # These errors leave the reply out: it can repeat the text, and they are logged.
-    if audio is None or not audio.data:
+    if not data:
         raise RuntimeError(f"The model returned no audio (finish reason: {choice.finish_reason}).")
     if choice.finish_reason != "stop":
         raise RuntimeError(
             f"The speech was cut short (finish reason: {choice.finish_reason}). "
             "Send a long text in shorter parts."
         )
-    return base64.b64decode(audio.data)
+    return base64.b64decode(data)
 
 
 class TTSTool(BaseTool):
