@@ -569,8 +569,12 @@ def main():
     print(f"\n=== Generated {len(generated_files)} files ===")
     
     # Update docs.json (never overwrite existing Rust navigation with nothing)
+    # Same lookup as ReferenceDocsGenerator: docs/docs.json first, then docs.json
+    docs_json_path = docs_root / 'docs/docs.json'
+    if not docs_json_path.exists():
+        docs_json_path = docs_root / 'docs.json'
     if not args.dry_run and generated_files:
-        update_docs_json(docs_root / 'docs.json', generated_files)
+        update_docs_json(docs_json_path, generated_files)
 
 
 if __name__ == "__main__":

@@ -102,3 +102,23 @@ def test_generator_script_accepts_both_roots(tmp_path):
         cwd=script.parent, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert (docs / "docs/sdk/reference/rust/functions/hello.mdx").exists()
+
+
+def test_rust_updates_nested_docs_json(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    from praisonai_tools.docs_generator import generate_rust_docs
+
+    crate = tmp_path / "rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    nested = tmp_path / "docs/docs.json"
+    nested.parent.mkdir()
+    nested.write_text(json.dumps({"navigation": {"tabs": [{"tab": "SDK", "groups": [
+        {"group": "Reference", "pages": []}]}]}}))
+    monkeypatch.setattr(sys, "argv", [
+        "generate_rust_docs.py", "--rust-path", str(crate), "--docs-root", str(tmp_path)])
+    generate_rust_docs.main()
+    assert "rust" in nested.read_text() and "hello" in nested.read_text()
