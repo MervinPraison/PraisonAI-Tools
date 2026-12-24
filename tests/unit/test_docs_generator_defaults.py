@@ -86,6 +86,7 @@ def test_module_cli_rust_uses_source_root(tmp_path, monkeypatch, capsys, extra, 
 
 
 def test_generator_script_accepts_both_roots(tmp_path):
+    """Runs with -S (no site-packages): the script needs only the standard library."""
     import subprocess
     import sys
 
@@ -97,7 +98,7 @@ def test_generator_script_accepts_both_roots(tmp_path):
     docs.mkdir()
     script = Path(generator_mod.__file__)
     result = subprocess.run(
-        [sys.executable, script.name, "--source-root", str(source), "--docs-root", str(docs)],
+        [sys.executable, "-S", script.name, "--source-root", str(source), "--docs-root", str(docs)],
         cwd=script.parent, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert (docs / "docs/sdk/reference/rust/functions/hello.mdx").exists()
