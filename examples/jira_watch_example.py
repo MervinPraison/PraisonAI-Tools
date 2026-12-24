@@ -31,7 +31,7 @@ def main():
             "jira_watch_project, jira_get_issue_info, and jira_search_issues."
         ),
         tools=jira_tools(),
-        llm="gpt-4o-mini",
+        llm="gpt-6-luna",
     )
 
     print("JIRA watch tools ready. Example prompts:")

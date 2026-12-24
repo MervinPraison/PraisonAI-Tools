@@ -1,5 +1,6 @@
 """Audio transcription with word-level timestamps."""
 
+import logging
 import os
 import subprocess
 import tempfile
@@ -7,6 +8,18 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Dict, Any, Optional
+
+try:
+    from .. import _transcription as _models
+except ImportError:  # run as a script, see __main__.py
+    import sys
+    sys.path.append(str(Path(__file__).resolve().parent.parent))
+    import _transcription as _models
+
+logger = logging.getLogger(__name__)
+
+# faster-whisper model size used when the caller names none.
+DEFAULT_LOCAL_MODEL = "base"
 
 
 @dataclass
@@ -126,8 +139,9 @@ def _extract_audio(video_path: str, output_path: str) -> None:
 def transcribe_video(
     video_path: str,
     use_local: bool = False,
-    model: str = "whisper-1",
+    model: Optional[str] = None,
     language: Optional[str] = None,
+    timestamps: bool = True,
 ) -> TranscriptResult:
     """
     Transcribe audio from a video file.
@@ -135,15 +149,20 @@ def transcribe_video(
     Args:
         video_path: Path to the video file
         use_local: If True, use local faster-whisper instead of OpenAI API
-        model: Model to use (whisper-1 for OpenAI, or local model name)
+        model: OpenAI model or, with use_local, faster-whisper model name.
+            Default: "base" locally; whisper-1 on the API, the only OpenAI model
+            with timestamps, or gpt-transcribe if timestamps is False
         language: Optional language code (e.g., "en")
+        timestamps: If False, only the text is needed and words may be empty
         
     Returns:
         TranscriptResult with full text and word-level timestamps
         
     Raises:
         FileNotFoundError: If video file not found
-        RuntimeError: If transcription fails
+        ValueError: If timestamps are needed from a model that has none
+        RuntimeError: If transcription fails, or OpenAI no longer serves
+            whisper-1 and faster-whisper is not installed to replace it
     """
     path = Path(video_path)
     if not path.exists():
@@ -157,9 +176,9 @@ def transcribe_video(
         _extract_audio(str(path), audio_path)
         
         if use_local:
-            return _transcribe_local(audio_path, model, language)
+            return _transcribe_local(audio_path, model or DEFAULT_LOCAL_MODEL, language)
         else:
-            return _transcribe_openai(audio_path, model, language)
+            return _transcribe_openai(audio_path, model, language, timestamps)
     finally:
         # Clean up temp file
         if os.path.exists(audio_path):
@@ -168,10 +187,29 @@ def transcribe_video(
 
 def _transcribe_openai(
     audio_path: str,
-    model: str = "whisper-1",
+    model: Optional[str] = None,
     language: Optional[str] = None,
+    timestamps: bool = True,
 ) -> TranscriptResult:
-    """Transcribe using OpenAI Whisper API."""
+    """Transcribe using the OpenAI transcription API."""
+    base_url = os.environ.get("OPENAI_BASE_URL")  # read by the OpenAI client too
+    on_openai = _models.is_openai_url(base_url)
+    if not model:
+        text_is_enough = on_openai and not timestamps
+        model = _models.TEXT_MODEL if text_is_enough else _models.WHISPER_MODEL
+    
+    if _models.is_text_only_model(model, base_url):
+        if timestamps:
+            raise _models.no_timestamps_error(model)
+        request = _models.text_request(model, language)
+    else:
+        request = {
+            "model": model,
+            "response_format": "verbose_json",
+            "timestamp_granularities": ["word"],
+            "language": language,
+        }
+    
     try:
         from openai import OpenAI
     except ImportError:
@@ -183,14 +221,21 @@ def _transcribe_openai(
     
     client = OpenAI(api_key=api_key)
     
-    with open(audio_path, "rb") as audio_file:
-        response = client.audio.transcriptions.create(
-            model=model,
-            file=audio_file,
-            response_format="verbose_json",
-            timestamp_granularities=["word"],
-            language=language,
+    try:
+        with open(audio_path, "rb") as audio_file:
+            response = client.audio.transcriptions.create(file=audio_file, **request)
+    except Exception as exc:
+        whisper_gone = (
+            on_openai and model == _models.WHISPER_MODEL and _models.is_model_retired(exc)
         )
+        if not whisper_gone:
+            raise
+        if not _models.has_local_whisper():
+            raise _models.whisper_retired_error() from exc
+        logger.warning(
+            "OpenAI no longer serves whisper-1; transcribing locally with faster-whisper."
+        )
+        return _transcribe_local(audio_path, DEFAULT_LOCAL_MODEL, language)
     
     # Parse response
     words = []
@@ -206,17 +251,18 @@ def _transcribe_openai(
     return TranscriptResult(
         text=response.text,
         words=words,
-        language=response.language if hasattr(response, 'language') else "en",
+        language=_models.detected_language(response, default="en"),
         duration=response.duration if hasattr(response, 'duration') else 0.0,
     )
 
 
-def _transcribe_local(
+def run_faster_whisper(
     audio_path: str,
-    model: str = "base",
+    model: str = DEFAULT_LOCAL_MODEL,
     language: Optional[str] = None,
-) -> TranscriptResult:
-    """Transcribe using local faster-whisper."""
+    **options: Any,
+):
+    """Run faster-whisper; returns its segments (with words) and its info."""
     try:
         from faster_whisper import WhisperModel
     except ImportError:
@@ -224,11 +270,21 @@ def _transcribe_local(
     
     whisper_model = WhisperModel(model, device="auto", compute_type="auto")
     
-    segments, info = whisper_model.transcribe(
+    return whisper_model.transcribe(
         audio_path,
         language=language,
         word_timestamps=True,
+        **options,
     )
+
+
+def _transcribe_local(
+    audio_path: str,
+    model: str = DEFAULT_LOCAL_MODEL,
+    language: Optional[str] = None,
+) -> TranscriptResult:
+    """Transcribe using local faster-whisper."""
+    segments, info = run_faster_whisper(audio_path, model, language)
     
     words = []
     full_text = []

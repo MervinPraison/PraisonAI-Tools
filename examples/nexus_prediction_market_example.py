@@ -106,7 +106,7 @@ def example_prediction_market_agent():
         Be thorough in your analysis and cite specific data points.""",
         
         tools=[get_prediction_market_data, check_prediction_market_arbitrage],
-        llm="gpt-4o-mini"
+        llm="gpt-6-luna"
     )
     
     # Example queries

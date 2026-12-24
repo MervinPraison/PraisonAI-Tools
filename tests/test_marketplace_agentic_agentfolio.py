@@ -28,7 +28,7 @@ def test_agentfolio_agentic():
         2. Use the comprehensive delegation safety check
         3. Provide clear recommendations based on the results""",
         tools=[check_behavioral_trust, verify_task_delegation_safety],
-        llm="gpt-4o-mini"
+        llm="gpt-6-luna"
     )
     
     # Test with a real prompt that should trigger tool usage

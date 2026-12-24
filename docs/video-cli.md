@@ -125,7 +125,7 @@ python -m praisonai_tools.video edit input.mp4 --output edited.mp4 --no-llm
 ```
 
 ```bash
-python -m praisonai_tools.video edit input.mp4 --output edited.mp4 --model gpt-4o
+python -m praisonai_tools.video edit input.mp4 --output edited.mp4 --model gpt-6-luna
 ```
 
 ```bash

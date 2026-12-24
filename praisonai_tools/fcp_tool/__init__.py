@@ -107,7 +107,7 @@ def fcp_autoedit(
     fcpxml_content: str = None,
     watch_folder: str = None,
     dry_run: bool = False,
-    model: str = "gpt-4o",
+    model: str = "gpt-6-luna",
 ) -> dict:
     """
     FCP AutoEdit tool for generating and injecting FCPXML.

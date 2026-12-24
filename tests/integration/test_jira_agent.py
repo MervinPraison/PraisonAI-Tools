@@ -54,7 +54,7 @@ Report the results of each step clearly.""",
             jira_get_transitions,
             jira_move_issue,
         ],
-        llm="gpt-4o-mini",
+        llm="gpt-6-luna",
     )
     
     result = agent.start(

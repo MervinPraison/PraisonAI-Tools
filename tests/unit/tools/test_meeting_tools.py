@@ -90,6 +90,123 @@ class TestTranscribeFile:
         assert result["error"] == "No speech detected in recording"
 
 
+# ── transcribe_file once whisper-1 is gone ──────────────────────────
+
+
+class _APIError(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(f"Error code: {status} - {message}")
+        self.status_code = status
+        self.code = code
+        self.body = {"code": code, "message": message}
+
+
+def _retired(model="whisper-1"):
+    return _APIError(404, "model_not_found", f"The model `{model}` does not exist")
+
+
+class TestWhisperRetired:
+    @pytest.fixture(autouse=True)
+    def _audio(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+        self.audio = tmp_path / "a.mp3"
+        self.audio.write_bytes(b"fake")
+
+    def _run(self, *outcomes):
+        client = MagicMock()
+        create = client.audio.transcriptions.create
+        create.side_effect = list(outcomes)
+        with patch.object(mt, "_get_openai_client", return_value=client):
+            result = mt.transcribe_file.__wrapped__(str(self.audio))
+        requests = [dict(call.kwargs) for call in create.call_args_list]
+        for request in requests:
+            del request["file"]
+        return result, requests
+
+    TIMED = {
+        "model": "whisper-1",
+        "response_format": "verbose_json",
+        "timestamp_granularities": ["segment"],
+    }
+    TEXT_ONLY = {"model": "gpt-transcribe", "response_format": "json"}
+
+    def _text_response(self):
+        return SimpleNamespace(
+            text="All about apple pie", languages=[SimpleNamespace(code="en")]
+        )
+
+    def test_whisper_is_still_used_while_it_answers(self):
+        response = SimpleNamespace(
+            text="Hi",
+            duration=1.0,
+            language="english",
+            segments=[SimpleNamespace(start=0.0, end=1.0, text="Hi")],
+        )
+        result, requests = self._run(response)
+        assert requests == [self.TIMED]
+        assert "warning" not in result
+        assert len(result["segments"]) == 1
+
+    def test_falls_back_to_text_with_warning(self):
+        result, requests = self._run(_retired(), self._text_response())
+        assert requests == [self.TIMED, self.TEXT_ONLY]
+        assert result["text"] == "All about apple pie"
+        assert result["segments"] == []
+        assert result["language"] == "en"
+        for hint in ("timestamps", "faster-whisper", "OPENAI_BASE_URL"):
+            assert hint in result["warning"]
+
+    def test_fallback_failure_is_reported_without_looping(self):
+        result, requests = self._run(_retired(), _retired("gpt-transcribe"))
+        assert requests == [self.TIMED, self.TEXT_ONLY]
+        assert "gpt-transcribe" in result["error"]
+
+    def test_compatible_server_is_not_asked_for_another_model(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:8000/v1")
+        result, requests = self._run(_retired())
+        assert requests == [self.TIMED]
+        assert "whisper-1" in result["error"]
+
+    def test_other_404_does_not_fall_back(self):
+        result, requests = self._run(_APIError(404, None, "Not Found"))
+        assert requests == [self.TIMED]
+        assert "error" in result
+
+    def test_text_alone_can_be_indexed_and_searched(self):
+        transcribed, _ = self._run(_retired(), self._text_response())
+        coll = _FakeCollection()
+        meta = {
+            "transcript": transcribed["text"],
+            "segments": transcribed["segments"],
+        }
+        mid = mt.save_meeting.__wrapped__(title="M", metadata=meta)["meeting_id"]
+        with patch.object(mt, "_get_vector_collection", return_value=coll), patch.object(
+            mt, "_embed", side_effect=lambda texts: [[1.0, 0.0] for _ in texts]
+        ):
+            assert mt.index_meeting.__wrapped__(mid) == {"chunks_indexed": 1}
+            hit = mt.search_meetings.__wrapped__("apple", limit=1)[0]
+        assert hit["snippet"] == "All about apple pie"
+        assert (hit["timestamp_start"], hit["timestamp_end"]) == (0.0, 0.0)
+
+
+# ── chat request ────────────────────────────────────────────────────
+
+
+def test_chat_request_uses_parameters_the_model_accepts():
+    client = MagicMock()
+    message = SimpleNamespace(content='{"action_items": []}')
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[SimpleNamespace(message=message)]
+    )
+    with patch.object(mt, "_get_openai_client", return_value=client):
+        assert mt.extract_action_items.__wrapped__("hello") == {"action_items": []}
+    request = client.chat.completions.create.call_args.kwargs
+    assert request["model"] == "gpt-6-luna"
+    assert request["reasoning_effort"] == "none"
+    assert request["temperature"] == 0
+    assert request["response_format"] == {"type": "json_object"}
+
+
 # ── Meetings CRUD ───────────────────────────────────────────────────
 
 

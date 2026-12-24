@@ -46,7 +46,7 @@ def main(args: Optional[list[str]] = None) -> int:
         "--format", type=str, default="1080p25", help="Format preset"
     )
     autoedit_parser.add_argument(
-        "--model", type=str, default="gpt-4o", help="OpenAI model"
+        "--model", type=str, default="gpt-6-luna", help="OpenAI model"
     )
     autoedit_parser.add_argument(
         "--dry-run", action="store_true", help="Generate without injecting"

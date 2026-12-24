@@ -14,8 +14,13 @@ from typing import Optional, List, Dict, Any, Generator
 
 try:
     from .base import RecipeToolBase, RecipeToolResult, DependencyError
+    from .._openai_params import chat_params, is_gpt6_luna
 except ImportError:
     from base import RecipeToolBase, RecipeToolResult
+    import os.path as _path
+    import sys
+    sys.path.append(_path.dirname(_path.dirname(_path.abspath(__file__))))
+    from _openai_params import chat_params, is_gpt6_luna
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +68,12 @@ class LLMTool(RecipeToolBase):
     def _default_model(self) -> str:
         """Get default model for provider."""
         defaults = {
-            "openai": "gpt-4o-mini",
+            "openai": "gpt-6-luna",
             "anthropic": "claude-haiku-4-5-20251001",
             "google": "gemini-3.8-flash",
             "ollama": "llama3.2",
         }
-        return defaults.get(self.provider, "gpt-4o-mini")
+        return defaults.get(self.provider, "gpt-6-luna")
     
     def _get_api_key(self) -> Optional[str]:
         """Get API key from environment."""
@@ -185,6 +190,14 @@ class LLMTool(RecipeToolBase):
         else:
             raise ValueError(f"Unsupported provider: {self.provider}")
     
+    def _chat_params(self, temperature: float, max_tokens: int) -> Dict[str, Any]:
+        """Output limit and temperature for the OpenAI-compatible chat API."""
+        custom_server = self.base_url or self.provider == "ollama"
+        if custom_server and not is_gpt6_luna(self.model):
+            # The name says nothing certain about the model behind another server.
+            return {"temperature": temperature, "max_tokens": max_tokens}
+        return chat_params(self.model, max_tokens=max_tokens, temperature=temperature)
+    
     def _complete_openai(
         self,
         client,
@@ -198,8 +211,7 @@ class LLMTool(RecipeToolBase):
         kwargs = {
             "model": self.model,
             "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            **self._chat_params(temperature, max_tokens),
         }
         
         if seed is not None:
@@ -313,9 +325,8 @@ class LLMTool(RecipeToolBase):
             response = client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                temperature=temp,
-                max_tokens=max_tok,
                 stream=True,
+                **self._chat_params(temp, max_tok),
             )
             for chunk in response:
                 if chunk.choices[0].delta.content:
