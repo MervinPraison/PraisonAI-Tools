@@ -10,6 +10,9 @@ Usage:
     # Search pages
     results = notion.search("meeting notes")
     
+    # Read a page as markdown
+    text = notion.get_page_content(page_id="...")
+
     # Create a page
     notion.create_page(parent_id="...", title="New Page", content="Hello!")
 
@@ -18,6 +21,7 @@ Environment Variables:
 """
 
 import os
+import re
 import logging
 from typing import Any, Dict, List, Optional, Union
 
@@ -26,11 +30,64 @@ from praisonai_tools.tools.base import BaseTool
 logger = logging.getLogger(__name__)
 
 
+# 100 blocks per request, so at most 5,000 top-level blocks per page.
+_MAX_CONTENT_REQUESTS = 50
+
+_MD_PREFIX = {
+    "heading_1": "# ",
+    "heading_2": "## ",
+    "heading_3": "### ",
+    "bulleted_list_item": "- ",
+    "numbered_list_item": "1. ",
+    "quote": "> ",
+}
+
+
+def _with_marker(marker: str, text: str) -> str:
+    """Prefix *text* so that its later lines stay inside the same block."""
+    rest = marker if marker == "> " else " " * len(marker)
+    return marker + text.replace("\n", "\n" + rest)
+
+
+def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
+    """Convert Notion block dicts to a markdown string."""
+    lines: List[str] = []
+    for block in blocks:
+        btype = block.get("type", "")
+        data = block.get(btype) or {}
+        text = "".join(rt.get("plain_text", "") for rt in data.get("rich_text", []))
+        if btype == "to_do":
+            box = f"[{'x' if data.get('checked') else ' '}] "
+            lines.append(_with_marker("- ", box + text))
+        elif btype == "code":
+            # Longer than any backtick run inside, so the code cannot end it.
+            fence = "`" * max([3, *(len(run) + 1 for run in re.findall("`{3,}", text))])
+            lines.append(f"{fence}{data.get('language', '')}\n{text}\n{fence}")
+        elif btype == "equation":
+            lines.append(f"$$\n{data.get('expression', '')}\n$$")
+        elif btype == "divider":
+            lines.append("---")
+        elif btype in ("child_page", "child_database"):
+            lines.append(f"[{btype.replace('_', ' ')}: {data.get('title', '')}]")
+            continue
+        elif btype in _MD_PREFIX:
+            if btype.startswith("heading"):
+                text = text.replace("\n", " ")
+            lines.append(_with_marker(_MD_PREFIX[btype], text))
+        elif text:
+            lines.append(text)
+        if block.get("has_children"):
+            # Indented under a list item, so a numbered list keeps counting.
+            indent = {"numbered_list_item": 3, "bulleted_list_item": 2, "to_do": 2}.get(btype, 0)
+            lines.append(" " * indent + f"[nested {btype} content not shown]")
+    return "\n\n".join(lines)
+
+
 class NotionTool(BaseTool):
     """Tool for interacting with Notion."""
     
     name = "notion"
-    description = "Interact with Notion - search, create pages, query databases."
+    description = "Interact with Notion - search, read page content, create pages, query databases."
     
     def __init__(
         self,
@@ -101,6 +158,8 @@ class NotionTool(BaseTool):
             return self.search(query=query)
         elif action == "get_page":
             return self.get_page(page_id=page_id)
+        elif action == "get_page_content":
+            return self.get_page_content(page_id=page_id)
         elif action == "create_page":
             return self.create_page(parent_id=parent_id, title=title, content=content)
         elif action == "query_database":
@@ -200,6 +259,43 @@ class NotionTool(BaseTool):
             "properties": props,
         }
     
+    def get_page_content(self, page_id: str) -> Union[str, Dict[str, Any]]:
+        """Read a page's top-level blocks and return them as markdown.
+
+        Nested blocks (toggle contents, sub-lists, columns, table rows) are
+        not read: a block that has them is followed by a
+        "[nested ... content not shown]" line. Child pages and databases are
+        shown by title only. Blocks without text, such as images, are left
+        out. Very long pages end with a "[page content truncated]" line.
+
+        Args:
+            page_id: Page ID
+
+        Returns:
+            Markdown string, or an error dict
+        """
+        if not page_id:
+            return {"error": "page_id is required"}
+
+        blocks: List[Dict[str, Any]] = []
+        first_page = f"blocks/{page_id}/children?page_size=100"
+        endpoint = first_page
+        seen_cursors = set()
+        while len(seen_cursors) < _MAX_CONTENT_REQUESTS:
+            result = self._request("GET", endpoint)
+            if "error" in result:
+                return result
+            blocks.extend(result.get("results", []))
+            if not result.get("has_more"):
+                return _blocks_to_markdown(blocks)
+            cursor = result.get("next_cursor")
+            if not cursor or cursor in seen_cursors:
+                break
+            seen_cursors.add(cursor)
+            endpoint = f"{first_page}&start_cursor={cursor}"
+
+        return f"{_blocks_to_markdown(blocks)}\n\n[page content truncated]"
+
     def create_page(
         self,
         parent_id: str,
@@ -364,6 +460,17 @@ class NotionTool(BaseTool):
 def search_notion(query: str) -> List[Dict[str, Any]]:
     """Search Notion workspace."""
     return NotionTool().search(query=query)
+
+
+def get_notion_page_content(page_id: str) -> Union[str, Dict[str, Any]]:
+    """Read a Notion page and return its top-level content as markdown.
+
+    Nested content (toggles, sub-lists, columns, child pages) is marked but not included.
+
+    Args:
+        page_id: Notion page ID, as returned by search_notion
+    """
+    return NotionTool().get_page_content(page_id=page_id)
 
 
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:
