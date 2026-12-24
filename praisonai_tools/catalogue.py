@@ -46,6 +46,7 @@ _TOOLS_DIR = os.path.join(os.path.dirname(__file__), "tools")
 # base dependencies). Keep this aligned with ``[project.optional-dependencies]``
 # in ``pyproject.toml``.
 _MODULE_EXTRAS = {
+    "adanos_tool": ("adanos",),
     "wordpress_tool": ("wordpress",),
     "pinchwork_tool": ("pinchwork", "marketplace"),
     "agentid_tool": ("agentid", "marketplace"),
@@ -55,6 +56,7 @@ _MODULE_EXTRAS = {
     "langextract_tool": ("langextract",),
     "swarmscore_tool": ("swarmscore",),
     "composio_tool": ("composio",),
+    "serply_tool": ("serply",),
     "stripe_tool": ("stripe",),
     "hubspot_tool": ("hubspot",),
 }
