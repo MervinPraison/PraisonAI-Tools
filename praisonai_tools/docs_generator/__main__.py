@@ -14,12 +14,14 @@ def main():
     parser.add_argument("--package", choices=["praisonaiagents", "praisonai", "typescript", "rust", "all"], 
                         default="all", help="Package to generate docs for")
     parser.add_argument("--dry-run", action="store_true", help="Don't write files")
-    parser.add_argument("--docs-root", default="/Users/praison/PraisonAIDocs", 
-                        help="Root directory of the documentation repository")
+    parser.add_argument("--docs-root", default=".",
+                        help="Root directory of the documentation repository (default: current directory)")
+    parser.add_argument("--source-root",
+                        help="Root of the PraisonAI source checkout (default: current directory)")
     parser.add_argument("--layout", choices=["legacy", "granular"], default="granular",
                         help="Documentation layout type")
-    parser.add_argument("--rust-path", default="/Users/praison/praisonai-package/src/praisonai-rust",
-                        help="Path to Rust SDK workspace")
+    parser.add_argument("--rust-path",
+                        help="Path to Rust SDK workspace (default: src/praisonai-rust in the source root)")
     
     args = parser.parse_args()
     
@@ -34,7 +36,7 @@ def main():
         # Patch sys.argv for the rust script
         sys.argv = [
             'generate_rust_docs.py',
-            '--rust-path', args.rust_path,
+            '--rust-path', args.rust_path or str(Path(args.source_root or ".") / "src/praisonai-rust"),
             '--docs-root', args.docs_root,
         ]
         if args.dry_run:
@@ -53,7 +55,7 @@ def main():
         return 1
     
     layout = LayoutType.LEGACY if args.layout == "legacy" else LayoutType.GRANULAR
-    generator = ReferenceDocsGenerator(docs_root=args.docs_root, layout=layout)
+    generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
     
     if args.package == "all":
         generator.generate_all(dry_run=args.dry_run)

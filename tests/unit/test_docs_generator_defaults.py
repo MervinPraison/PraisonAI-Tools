@@ -1,0 +1,124 @@
+"""Regression tests for issue #131: no maintainer-specific default paths."""
+
+import inspect
+from pathlib import Path
+
+import pytest
+
+generator_mod = pytest.importorskip("praisonai_tools.docs_generator.generator")
+
+
+def test_default_roots_are_cwd(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    gen = generator_mod.ReferenceDocsGenerator()
+    assert gen.docs_root == Path(".")
+    assert gen.paths["praisonaiagents"]["source"] == tmp_path / "src/praisonai-agents/praisonaiagents"
+
+
+def test_custom_source_root_honoured(tmp_path):
+    gen = generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(tmp_path))
+    assert gen.paths["praisonai"]["source"] == tmp_path / "src/praisonai/praisonai"
+
+
+def test_missing_source_prints_hint(tmp_path, capsys):
+    gen = generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(tmp_path))
+    gen.generate_package("praisonaiagents", dry_run=True)
+    out = capsys.readouterr().out
+    assert "Source not found" in out and "--source-root" in out
+
+
+def test_no_maintainer_paths_in_defaults():
+    import praisonai_tools.cli as cli
+    from praisonai_tools.docs_generator import __main__ as dg_main, generate_rust_docs
+
+    for mod in (cli, dg_main, generate_rust_docs, generator_mod):
+        assert "/Users/praison" not in inspect.getsource(mod)
+
+
+def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+
+    from praisonai_tools.docs_generator import generate_rust_docs
+
+    docs_json = tmp_path / "docs.json"
+    original = {"navigation": {"tabs": [{"tab": "SDK", "groups": [
+        {"group": "Reference", "pages": [{"group": "rust", "pages": ["keep"]}]}]}]}}
+    docs_json.write_text(json.dumps(original))
+    monkeypatch.setattr(sys, "argv", [
+        "generate_rust_docs.py", "--rust-path", str(tmp_path / "missing"), "--docs-root", str(tmp_path)])
+    generate_rust_docs.main()
+    assert json.loads(docs_json.read_text()) == original
+    assert "--rust-path" in capsys.readouterr().out
+
+
+def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    monkeypatch.setattr(sys, "argv", [
+        "docs_generator", "--package", "praisonai", "--dry-run",
+        "--docs-root", str(tmp_path), "--source-root", str(tmp_path)])
+    assert dg_main.main() == 0
+    assert str(tmp_path / "src/praisonai/praisonai") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra, expected", [
+    ([], "checkout/src/praisonai-rust"),
+    (["--rust-path", "elsewhere"], "elsewhere"),
+])
+def test_module_cli_rust_uses_source_root(tmp_path, monkeypatch, capsys, extra, expected):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    crate = tmp_path / expected
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(sys, "argv", [
+        "docs_generator", "--package", "rust", "--dry-run", "--source-root", "checkout", *extra])
+    assert dg_main.main() == 0
+    assert "functions/hello.mdx" in capsys.readouterr().out
+
+
+def test_generator_script_accepts_both_roots(tmp_path):
+    """Runs with -S (no site-packages): the script needs only the standard library."""
+    import subprocess
+    import sys
+
+    source, docs = tmp_path / "checkout", tmp_path / "docs-repo"
+    crate = source / "src/praisonai-rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    docs.mkdir()
+    script = Path(generator_mod.__file__)
+    result = subprocess.run(
+        [sys.executable, "-S", script.name, "--source-root", str(source), "--docs-root", str(docs)],
+        cwd=script.parent, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert (docs / "docs/sdk/reference/rust/functions/hello.mdx").exists()
+
+
+def test_rust_updates_nested_docs_json(tmp_path, monkeypatch):
+    import json
+    import sys
+
+    from praisonai_tools.docs_generator import generate_rust_docs
+
+    crate = tmp_path / "rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    nested = tmp_path / "docs/docs.json"
+    nested.parent.mkdir()
+    nested.write_text(json.dumps({"navigation": {"tabs": [{"tab": "SDK", "groups": [
+        {"group": "Reference", "pages": []}]}]}}))
+    monkeypatch.setattr(sys, "argv", [
+        "generate_rust_docs.py", "--rust-path", str(crate), "--docs-root", str(tmp_path)])
+    generate_rust_docs.main()
+    assert "rust" in nested.read_text() and "hello" in nested.read_text()

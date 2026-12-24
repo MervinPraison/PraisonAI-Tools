@@ -509,15 +509,19 @@ def update_docs_json(docs_json_path: Path, generated_files: list):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Rust SDK documentation")
-    parser.add_argument("--rust-path", default="/Users/praison/praisonai-package/src/praisonai-rust",
+    parser.add_argument("--rust-path", default="src/praisonai-rust",
                         help="Path to Rust SDK workspace")
-    parser.add_argument("--docs-root", default="/Users/praison/PraisonAIDocs",
-                        help="Root directory of documentation")
+    parser.add_argument("--docs-root", default=".",
+                        help="Root directory of documentation (default: current directory)")
     parser.add_argument("--dry-run", action="store_true", help="Don't write files")
     args = parser.parse_args()
     
     rust_path = Path(args.rust_path)
     docs_root = Path(args.docs_root)
+    if not (rust_path / "Cargo.toml").exists():
+        print(f"Error: Rust workspace not found: {rust_path}")
+        print("Hint: pass --rust-path pointing at the praisonai-rust workspace.")
+        return
     output_dir = docs_root / 'docs/sdk/reference/rust'
     
     # Ensure directories exist
@@ -564,9 +568,13 @@ def main():
     
     print(f"\n=== Generated {len(generated_files)} files ===")
     
-    # Update docs.json
-    if not args.dry_run:
-        update_docs_json(docs_root / 'docs.json', generated_files)
+    # Update docs.json (never overwrite existing Rust navigation with nothing)
+    # Same lookup as ReferenceDocsGenerator: docs/docs.json first, then docs.json
+    docs_json_path = docs_root / 'docs/docs.json'
+    if not docs_json_path.exists():
+        docs_json_path = docs_root / 'docs.json'
+    if not args.dry_run and generated_files:
+        update_docs_json(docs_json_path, generated_files)
 
 
 if __name__ == "__main__":

@@ -17,13 +17,13 @@ The Rust documentation generator works without dependencies:
 ```bash
 # Direct execution (recommended for Rust)
 cd praisonai_tools/docs_generator
-python3 __main__.py --package rust
+python3 __main__.py --package rust --source-root /path/to/PraisonAI --docs-root /path/to/PraisonAIDocs
 
 # Or use the standalone script
-python3 generate_rust_docs.py --rust-path /path/to/praisonai-rust
+python3 generate_rust_docs.py --rust-path /path/to/PraisonAI/src/praisonai-rust --docs-root /path/to/PraisonAIDocs
 
 # Dry run
-python3 __main__.py --package rust --dry-run
+python3 __main__.py --package rust --source-root /path/to/PraisonAI --dry-run
 ```
 
 ### Generate All SDK Documentation
@@ -32,40 +32,38 @@ For Python/TypeScript docs, install the full package first:
 
 ```bash
 pip install praisonaiagents
-python -m praisonai_tools.docs_generator --package all
+python -m praisonai_tools.docs_generator --package all --source-root /path/to/PraisonAI --docs-root /path/to/PraisonAIDocs
 ```
 
 ### Using CLI
 
 ```bash
-# Generate documentation with default settings
+# Read the source and write the pages under the current directory
 praisonai-tools docs-generate
 
-# Generate with granular layout (separate pages for classes/functions)
-praisonai-tools docs-generate --layout granular
-
-# Specify custom output directory
-praisonai-tools docs-generate --output /path/to/docs
+# Name both checkouts
+praisonai-tools docs-generate --source-root /path/to/PraisonAI --docs-root /path/to/PraisonAIDocs
 ```
 
 ### Direct Script Execution
 
 ```bash
-python generator.py --layout granular
+python generator.py --layout granular --source-root /path/to/PraisonAI --docs-root /path/to/PraisonAIDocs
 ```
 
 ## Options
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--layout` | Documentation layout: `compact` or `granular` | `granular` |
-| `--package` | Package to generate: `praisonaiagents`, `praisonai`, `typescript`, `rust`, `all` | `all` |
-| `--docs-root` | Root directory of the documentation repository | Auto-detected |
+| `--layout` | Documentation layout: `legacy` or `granular` (not in `praisonai-tools docs-generate`) | `granular` |
+| `--package` | Package to generate: `praisonaiagents`, `praisonai`, `typescript`, `rust` (not in `praisonai-tools docs-generate`), `all` | `all` |
+| `--docs-root` | Root directory of the documentation repository | Current directory |
+| `--source-root` | Root of the PraisonAI source checkout | Current directory |
 | `--dry-run` | Show what would be generated without writing files | `false` |
 
 ## Layouts
 
-### Compact Layout
+### Legacy Layout
 - Single page per module
 - Classes and functions inline
 
