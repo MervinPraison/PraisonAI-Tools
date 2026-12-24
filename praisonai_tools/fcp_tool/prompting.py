@@ -12,6 +12,8 @@ from typing import Any, Optional
 
 from pydantic import ValidationError
 
+from praisonai_tools._openai_params import chat_params
+
 from .intent import (
     Asset,
     AudioRole,
@@ -128,7 +130,7 @@ def generate_edit_intent(
     width: Optional[int] = None,
     height: Optional[int] = None,
     fps: Optional[float] = None,
-    model: str = "gpt-4o",
+    model: str = "gpt-6-luna",
     max_retries: int = 3,
     agent_id: Optional[str] = None,
     run_id: Optional[str] = None,
@@ -203,7 +205,7 @@ def generate_edit_intent(
                     {"role": "user", "content": user_prompt},
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.1,
+                **chat_params(model, temperature=0.1),
             )
 
             content = response.choices[0].message.content

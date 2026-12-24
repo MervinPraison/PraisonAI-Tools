@@ -1,10 +1,14 @@
 """
-Whisper Tool - Audio transcription via OpenAI Whisper API.
+Whisper Tool - Audio transcription via the OpenAI transcription API.
 
 Provides:
 - Transcribing audio files
 - Word-level timestamps
 - Multiple output formats (txt, srt, vtt, json)
+
+Timestamps, srt and vtt need whisper-1, which OpenAI stops on Feb 26, 2027. After
+that they need faster-whisper installed, or a compatible server set as base_url.
+Text alone comes from gpt-transcribe.
 """
 
 import json
@@ -12,6 +16,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Dict, List, Optional, Union
 
 import sys
@@ -24,6 +29,12 @@ try:
     from .base import RecipeToolBase
 except ImportError:
     from base import RecipeToolBase
+
+try:
+    from .. import _transcription as _models
+except ImportError:
+    sys.path.append(_os.path.dirname(_dir))
+    import _transcription as _models
 
 logger = logging.getLogger(__name__)
 
@@ -107,25 +118,29 @@ class TranscriptResult:
 
 class WhisperTool(RecipeToolBase):
     """
-    Audio transcription tool using OpenAI Whisper API.
+    Audio transcription tool using the OpenAI transcription API.
     
     Provides transcription with word-level timestamps.
+    
+    With no model named, whisper-1 is used where timestamps are possible and
+    gpt-transcribe where only text is asked for. A named model is always used.
     """
     
     name = "whisper_tool"
-    description = "Audio transcription via OpenAI Whisper API"
+    description = "Audio transcription via the OpenAI API"
     
     def __init__(
         self,
         verbose: bool = False,
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
-        model: str = "whisper-1",
+        model: Optional[str] = None,
     ):
         super().__init__(verbose)
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY")
         self.base_url = base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
-        self.model = model
+        self.model = model or _models.WHISPER_MODEL
+        self._model_named = bool(model)
         self._client = None
     
     def check_dependencies(self) -> Dict[str, bool]:
@@ -166,7 +181,7 @@ class WhisperTool(RecipeToolBase):
         path: Union[str, Path],
         language: Optional[str] = None,
         prompt: Optional[str] = None,
-        response_format: str = "verbose_json",
+        response_format: Optional[str] = None,
         timestamp_granularities: Optional[List[str]] = None,
     ) -> TranscriptResult:
         """
@@ -176,16 +191,38 @@ class WhisperTool(RecipeToolBase):
             path: Path to audio file
             language: Language code (e.g., "en", "es")
             prompt: Optional prompt to guide transcription
-            response_format: Response format (json, text, srt, vtt, verbose_json)
+            response_format: Response format (json, text, srt, vtt, verbose_json).
+                Default: verbose_json, or text with no segments if the model
+                has no timestamps
             timestamp_granularities: Timestamp detail level (word, segment)
             
         Returns:
             TranscriptResult with transcription
+            
+        Raises:
+            ValueError: If timestamps, srt or vtt are asked of a model without them
+            RuntimeError: If they need whisper-1 and OpenAI no longer serves it
         """
         path = Path(path)
         
         if not path.exists():
             raise FileNotFoundError(f"Audio file not found: {path}")
+        
+        # The plain default call takes timestamps if it can get them
+        timestamps_asked = (
+            response_format in ("verbose_json", "srt", "vtt")
+            or (response_format is None and timestamp_granularities is not None)
+        )
+        response_format = response_format or "verbose_json"
+        
+        model = self.model
+        if response_format in ("json", "text") and self._can_choose_model():
+            model = _models.TEXT_MODEL
+        
+        if _models.is_text_only_model(model, self.base_url):
+            if timestamps_asked:
+                raise _models.no_timestamps_error(model)
+            return self._transcribe_text(path, model, language, prompt)
         
         client = self._get_client()
         
@@ -196,7 +233,7 @@ class WhisperTool(RecipeToolBase):
         # Open and transcribe
         with open(path, "rb") as audio_file:
             kwargs = {
-                "model": self.model,
+                "model": model,
                 "file": audio_file,
                 "response_format": response_format,
             }
@@ -208,7 +245,26 @@ class WhisperTool(RecipeToolBase):
             if response_format == "verbose_json":
                 kwargs["timestamp_granularities"] = timestamp_granularities
             
-            response = client.audio.transcriptions.create(**kwargs)
+            try:
+                response = client.audio.transcriptions.create(**kwargs)
+            except Exception as exc:
+                whisper_gone = (
+                    model == _models.WHISPER_MODEL
+                    and _models.is_openai_url(self.base_url)
+                    and _models.is_model_retired(exc)
+                )
+                if not whisper_gone:
+                    raise
+                if _models.has_local_whisper():
+                    return self._transcribe_local(path, language, prompt, response_format)
+                if timestamps_asked or not self._can_choose_model():
+                    raise _models.whisper_retired_error() from exc
+                logger.warning(
+                    "OpenAI no longer serves whisper-1; using %s, which returns no "
+                    "segments or timestamps. Install faster-whisper to get them.",
+                    _models.TEXT_MODEL,
+                )
+                return self._transcribe_text(path, _models.TEXT_MODEL, language, prompt)
         
         # Parse response
         if response_format == "verbose_json":
@@ -229,13 +285,77 @@ class WhisperTool(RecipeToolBase):
                 duration=0,
             )
     
+    def _can_choose_model(self) -> bool:
+        """True if the caller named no model and requests go to OpenAI itself."""
+        return (
+            not self._model_named
+            and self.model == _models.WHISPER_MODEL
+            and _models.is_openai_url(self.base_url)
+        )
+    
+    def _transcribe_text(
+        self,
+        path: Path,
+        model: str,
+        language: Optional[str],
+        prompt: Optional[str],
+    ) -> TranscriptResult:
+        """Transcribe with a model that returns text only."""
+        request = _models.text_request(model, language)
+        if prompt:
+            request["prompt"] = prompt
+        
+        client = self._get_client()
+        with open(path, "rb") as audio_file:
+            response = client.audio.transcriptions.create(file=audio_file, **request)
+        
+        return TranscriptResult(
+            path=str(path),
+            text=response.text,
+            language=_models.detected_language(response, default="unknown"),
+            duration=0,
+        )
+    
+    def _transcribe_local(
+        self,
+        path: Path,
+        language: Optional[str],
+        prompt: Optional[str],
+        response_format: str,
+    ) -> TranscriptResult:
+        """Transcribe with faster-whisper, now that whisper-1 is gone."""
+        try:
+            from ..video.transcribe import run_faster_whisper
+        except ImportError:
+            from video.transcribe import run_faster_whisper
+        
+        logger.warning(
+            "OpenAI no longer serves whisper-1; transcribing locally with faster-whisper."
+        )
+        options = {"initial_prompt": prompt} if prompt else {}
+        segments, info = run_faster_whisper(str(path), language=language, **options)
+        segments = list(segments)
+        
+        # Its segments and words have the same fields as those of verbose_json
+        result = self._parse_verbose_response(path, SimpleNamespace(
+            text="".join(seg.text for seg in segments).strip(),
+            segments=segments,
+            language=info.language,
+            duration=info.duration,
+        ))
+        if response_format == "srt":
+            result.text = result.to_srt()
+        elif response_format == "vtt":
+            result.text = result.to_vtt()
+        return result
+    
     def _parse_verbose_response(self, path: Path, response) -> TranscriptResult:
         """Parse verbose JSON response."""
         segments = []
         
         for i, seg in enumerate(getattr(response, "segments", [])):
             words = []
-            for w in getattr(seg, "words", []):
+            for w in getattr(seg, "words", None) or []:
                 words.append(WordTimestamp(
                     word=w.word,
                     start=w.start,
@@ -285,8 +405,15 @@ class WhisperTool(RecipeToolBase):
             output_path = Path(output_path)
             self._ensure_output_dir(output_path.parent)
         
-        # Transcribe
-        result = self.transcribe(input_path, language=language)
+        # Transcribe, asking for no more than the file needs
+        response_format = None
+        if format in ("srt", "vtt"):
+            response_format = "verbose_json"
+        elif format == "txt" and self._can_choose_model():
+            response_format = "json"
+        result = self.transcribe(
+            input_path, language=language, response_format=response_format
+        )
         
         # Write output
         if format == "txt":

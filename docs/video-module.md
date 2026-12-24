@@ -55,6 +55,26 @@ result = edit_video(
 )
 ```
 
+## Transcription models
+
+Cuts and subtitles need word timestamps. On the OpenAI API only `whisper-1` has them, and OpenAI stops it on
+February 26, 2027. Its replacement, `gpt-transcribe`, returns text only. With no `model` given:
+
+| You need | Used |
+|----------|------|
+| Text only (`timestamps=False`, `transcribe --format txt`) | `gpt-transcribe` |
+| Timestamps, `srt`, `plan`, `edit` | `whisper-1`; once OpenAI has stopped it, faster-whisper if installed, otherwise an error |
+| `use_local=True`, `--local` | faster-whisper, model `base` |
+| `OPENAI_BASE_URL` set to another server | `whisper-1` on that server |
+
+To keep timestamps after that date, run `pip install faster-whisper`, or set `OPENAI_BASE_URL` to an
+OpenAI-compatible server that serves Whisper.
+
+```python
+text = transcribe_video("input.mp4", timestamps=False).text
+transcript = transcribe_video("input.mp4", use_local=True, model="large-v3")
+```
+
 ## Classes
 
 ### VideoProbeResult

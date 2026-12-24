@@ -107,7 +107,7 @@ def example_agent_with_n8n_tools():
         Always explain what you're doing and ask for workflow IDs when needed.
         """,
         tools=[n8n_workflow, n8n_list_workflows],
-        llm="gpt-4o-mini",  # Use a lightweight model for demo
+        llm="gpt-6-luna",  # Use a lightweight model for demo
     )
     
     print("✅ Agent created with n8n tools!")

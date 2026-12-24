@@ -17,8 +17,10 @@ from pathlib import Path
 
 try:
     from .base import RecipeToolBase, RecipeToolResult
+    from .._openai_params import chat_params
 except ImportError:
     from base import RecipeToolBase, RecipeToolResult
+    from praisonai_tools._openai_params import chat_params
 
 logger = logging.getLogger(__name__)
 
@@ -57,11 +59,11 @@ class VisionTool(RecipeToolBase):
     def _default_model(self) -> str:
         """Get default vision model for provider."""
         defaults = {
-            "openai": "gpt-4o-mini",
+            "openai": "gpt-6-luna",
             "anthropic": "claude-haiku-4-5-20251001",
             "google": "gemini-3.8-flash",
         }
-        return defaults.get(self.provider, "gpt-4o-mini")
+        return defaults.get(self.provider, "gpt-6-luna")
     
     def _get_api_key(self) -> Optional[str]:
         """Get API key from environment."""
@@ -218,7 +220,7 @@ class VisionTool(RecipeToolBase):
                     ]
                 }
             ],
-            max_tokens=1000,
+            **chat_params(self.model, max_tokens=1000),
         )
         
         content = response.choices[0].message.content
