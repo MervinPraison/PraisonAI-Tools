@@ -3349,10 +3349,20 @@ class ReferenceDocsGenerator:
 
 if __name__ == "__main__":
     import argparse
+    import sys
+
+    # The Rust parser needs this module as part of its package.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from praisonai_tools.docs_generator.generator import LayoutType, ReferenceDocsGenerator
+
     parser = argparse.ArgumentParser(description="PaisonAI Reference Documentation Generator")
     parser.add_argument("--layout", type=str, choices=["legacy", "granular"], default="granular", help="Documentation layout type")
+    parser.add_argument("--docs-root", default=".",
+                        help="Root directory of the documentation repository (default: current directory)")
+    parser.add_argument("--source-root",
+                        help="Root of the PraisonAI source checkout (default: current directory)")
     args = parser.parse_args()
     
     layout = LayoutType.LEGACY if args.layout == "legacy" else LayoutType.GRANULAR
-    generator = ReferenceDocsGenerator(layout=layout)
+    generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
     generator.generate_all()

@@ -83,3 +83,21 @@ def test_module_cli_rust_uses_source_root(tmp_path, monkeypatch, capsys, extra, 
         "docs_generator", "--package", "rust", "--dry-run", "--source-root", "checkout", *extra])
     assert dg_main.main() == 0
     assert "functions/hello.mdx" in capsys.readouterr().out
+
+
+def test_generator_script_accepts_both_roots(tmp_path):
+    import subprocess
+    import sys
+
+    source, docs = tmp_path / "checkout", tmp_path / "docs-repo"
+    crate = source / "src/praisonai-rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    docs.mkdir()
+    script = Path(generator_mod.__file__)
+    result = subprocess.run(
+        [sys.executable, script.name, "--source-root", str(source), "--docs-root", str(docs)],
+        cwd=script.parent, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert (docs / "docs/sdk/reference/rust/functions/hello.mdx").exists()
