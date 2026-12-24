@@ -20,8 +20,8 @@ def main():
                         help="Root of the PraisonAI source checkout (default: current directory)")
     parser.add_argument("--layout", choices=["legacy", "granular"], default="granular",
                         help="Documentation layout type")
-    parser.add_argument("--rust-path", default="src/praisonai-rust",
-                        help="Path to Rust SDK workspace")
+    parser.add_argument("--rust-path",
+                        help="Path to Rust SDK workspace (default: src/praisonai-rust in the source root)")
     
     args = parser.parse_args()
     
@@ -36,7 +36,7 @@ def main():
         # Patch sys.argv for the rust script
         sys.argv = [
             'generate_rust_docs.py',
-            '--rust-path', args.rust_path,
+            '--rust-path', args.rust_path or str(Path(args.source_root or ".") / "src/praisonai-rust"),
             '--docs-root', args.docs_root,
         ]
         if args.dry_run:

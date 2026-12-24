@@ -62,3 +62,24 @@ def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
         "--docs-root", str(tmp_path), "--source-root", str(tmp_path)])
     assert dg_main.main() == 0
     assert str(tmp_path / "src/praisonai/praisonai") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra, expected", [
+    ([], "checkout/src/praisonai-rust"),
+    (["--rust-path", "elsewhere"], "elsewhere"),
+])
+def test_module_cli_rust_uses_source_root(tmp_path, monkeypatch, capsys, extra, expected):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    crate = tmp_path / expected
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(sys, "argv", [
+        "docs_generator", "--package", "rust", "--dry-run", "--source-root", "checkout", *extra])
+    assert dg_main.main() == 0
+    assert "functions/hello.mdx" in capsys.readouterr().out

@@ -17,13 +17,13 @@ The Rust documentation generator works without dependencies:
 ```bash
 # Direct execution (recommended for Rust)
 cd praisonai_tools/docs_generator
-python3 __main__.py --package rust
+python3 __main__.py --package rust --source-root /path/to/PraisonAI --docs-root /path/to/PraisonAIDocs
 
 # Or use the standalone script
 python3 generate_rust_docs.py --rust-path /path/to/praisonai-rust
 
 # Dry run
-python3 __main__.py --package rust --dry-run
+python3 __main__.py --package rust --source-root /path/to/PraisonAI --dry-run
 ```
 
 ### Generate All SDK Documentation
@@ -60,7 +60,8 @@ python generator.py --layout granular
 |--------|-------------|---------|
 | `--layout` | Documentation layout: `compact` or `granular` | `granular` |
 | `--package` | Package to generate: `praisonaiagents`, `praisonai`, `typescript`, `rust`, `all` | `all` |
-| `--docs-root` | Root directory of the documentation repository | Auto-detected |
+| `--docs-root` | Root directory of the documentation repository | Current directory |
+| `--source-root` | Root of the PraisonAI source checkout | Current directory |
 | `--dry-run` | Show what would be generated without writing files | `false` |
 
 ## Layouts
