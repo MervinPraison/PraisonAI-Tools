@@ -42,9 +42,10 @@ def main():
         parser.add_argument("--package", choices=["praisonaiagents", "praisonai", "typescript", "all"], 
                             default="all", help="Package to generate docs for")
         parser.add_argument("--dry-run", action="store_true", help="Don't write files")
-        parser.add_argument("--docs-root", default="/Users/praison/PraisonAIDocs", 
-                            help="Root directory of the documentation repository")
-        parser.add_argument("--source-root", help="Root directory of the source code")
+        parser.add_argument("--docs-root", default=".",
+                            help="Root directory of the documentation repository (default: current directory)")
+        parser.add_argument("--source-root",
+                            help="Root of the PraisonAI source checkout (default: current directory)")
         
         args = parser.parse_args(tool_args)
         from .docs_generator.generator import ReferenceDocsGenerator

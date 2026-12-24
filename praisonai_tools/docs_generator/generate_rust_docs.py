@@ -509,10 +509,10 @@ def update_docs_json(docs_json_path: Path, generated_files: list):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate Rust SDK documentation")
-    parser.add_argument("--rust-path", default="/Users/praison/praisonai-package/src/praisonai-rust",
+    parser.add_argument("--rust-path", default="src/praisonai-rust",
                         help="Path to Rust SDK workspace")
-    parser.add_argument("--docs-root", default="/Users/praison/PraisonAIDocs",
-                        help="Root directory of documentation")
+    parser.add_argument("--docs-root", default=".",
+                        help="Root directory of documentation (default: current directory)")
     parser.add_argument("--dry-run", action="store_true", help="Don't write files")
     args = parser.parse_args()
     

@@ -3120,7 +3120,7 @@ class ReferenceDocsGenerator:
     
     def __init__(
         self, 
-        docs_root: str = "/Users/praison/PraisonAIDocs", 
+        docs_root: str = ".",
         source_root: Optional[str] = None,
         layout: LayoutType = LayoutType.GRANULAR
     ):
@@ -3136,8 +3136,8 @@ class ReferenceDocsGenerator:
             self.docs_json_path = docs_json_in_docs
         self.layout = layout
         
-        # Base source root - default to local development path if not provided
-        base_src = Path(source_root) if source_root else Path("/Users/praison/praisonai-package")
+        # Base source root (PraisonAI monorepo checkout) - defaults to current directory
+        base_src = Path(source_root) if source_root else Path.cwd()
         
         # Output sub-folders for Granular mode
         self.ref_base = self.docs_root / "docs/sdk/reference"
@@ -3201,6 +3201,7 @@ class ReferenceDocsGenerator:
         
         if not config["source"].exists():
             print(f"Error: Source not found: {config['source']}")
+            print("Hint: pass --source-root pointing at a PraisonAI source checkout.")
             return
         
         if package_name == "typescript":

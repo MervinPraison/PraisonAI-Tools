@@ -14,11 +14,11 @@ def main():
     parser.add_argument("--package", choices=["praisonaiagents", "praisonai", "typescript", "rust", "all"], 
                         default="all", help="Package to generate docs for")
     parser.add_argument("--dry-run", action="store_true", help="Don't write files")
-    parser.add_argument("--docs-root", default="/Users/praison/PraisonAIDocs", 
-                        help="Root directory of the documentation repository")
+    parser.add_argument("--docs-root", default=".",
+                        help="Root directory of the documentation repository (default: current directory)")
     parser.add_argument("--layout", choices=["legacy", "granular"], default="granular",
                         help="Documentation layout type")
-    parser.add_argument("--rust-path", default="/Users/praison/praisonai-package/src/praisonai-rust",
+    parser.add_argument("--rust-path", default="src/praisonai-rust",
                         help="Path to Rust SDK workspace")
     
     args = parser.parse_args()
