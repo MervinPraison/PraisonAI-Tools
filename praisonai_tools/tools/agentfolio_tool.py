@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text, hide
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ class AgentFolioTool(BaseTool):
                 }
                 
         except httpx.RequestError as e:
-            logger.error(f"AgentFolio request error: {e}")
+            logger.error(f"AgentFolio request error: {error_text(e)}")
             return {
                 "agent_name": agent_name,
                 "task_class": task_class,
@@ -157,7 +158,7 @@ class AgentFolioTool(BaseTool):
                 "organizations": [],
                 "reputation_trend": "unknown",
                 "blockchain_verified": False,
-                "error": f"Connection error: {e}"
+                "error": f"Connection error: {error_text(e)}"
             }
         except httpx.HTTPStatusError as e:
             logger.error(f"AgentFolio API error: {e.response.status_code}")
@@ -172,10 +173,10 @@ class AgentFolioTool(BaseTool):
                 "organizations": [],
                 "reputation_trend": "unknown",
                 "blockchain_verified": False,
-                "error": f"API error ({e.response.status_code}): {e.response.text}"
+                "error": f"API error ({e.response.status_code}): {hide(e.response.text, self.api_key)}"
             }
         except Exception as e:
-            logger.error(f"AgentFolio unexpected error: {e}")
+            logger.error(f"AgentFolio unexpected error: {error_text(e)}")
             return {
                 "agent_name": agent_name,
                 "task_class": task_class,
@@ -187,7 +188,7 @@ class AgentFolioTool(BaseTool):
                 "organizations": [],
                 "reputation_trend": "unknown",
                 "blockchain_verified": False,
-                "error": f"Unexpected error: {e}"
+                "error": f"Unexpected error: {error_text(e)}"
             }
     
     def verify_delegation_safety(

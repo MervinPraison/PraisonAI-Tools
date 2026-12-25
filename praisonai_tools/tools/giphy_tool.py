@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +73,8 @@ class GiphyTool(BaseTool):
                 })
             return gifs
         except Exception as e:
-            logger.error(f"Giphy search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Giphy search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def trending(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Get trending GIFs."""
@@ -100,8 +101,8 @@ class GiphyTool(BaseTool):
                 })
             return gifs
         except Exception as e:
-            logger.error(f"Giphy trending error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Giphy trending error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def random(self, tag: str = None) -> Dict[str, Any]:
         """Get random GIF."""
@@ -127,8 +128,8 @@ class GiphyTool(BaseTool):
                 "gif_url": data.get("images", {}).get("original", {}).get("url"),
             }
         except Exception as e:
-            logger.error(f"Giphy random error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Giphy random error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def giphy_search(query: str, limit: int = 10) -> List[Dict[str, Any]]:

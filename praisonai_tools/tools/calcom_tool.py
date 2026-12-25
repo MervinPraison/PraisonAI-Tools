@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text, hide
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +50,9 @@ class CalComTool(BaseTool):
                 resp = requests.post(url, json=data, timeout=10)
             else:
                 return {"error": f"Unknown method: {method}"}
-            return resp.json()
+            return hide(resp.json(), self.api_key)
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def run(
         self,

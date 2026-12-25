@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text, hide
 
 logger = logging.getLogger(__name__)
 
@@ -101,13 +102,13 @@ class AgentIDTool(BaseTool):
                 }
                 
         except httpx.RequestError as e:
-            logger.error(f"AgentID request error: {e}")
+            logger.error(f"AgentID request error: {error_text(e)}")
             return {
                 "verified": False,
                 "trust_score": 0.0,
                 "certificate": {},
                 "agent_url": agent_url,
-                "error": f"Connection error: {e}"
+                "error": f"Connection error: {error_text(e)}"
             }
         except httpx.HTTPStatusError as e:
             logger.error(f"AgentID API error: {e.response.status_code}")
@@ -116,16 +117,16 @@ class AgentIDTool(BaseTool):
                 "trust_score": 0.0,
                 "certificate": {},
                 "agent_url": agent_url,
-                "error": f"API error ({e.response.status_code}): {e.response.text}"
+                "error": f"API error ({e.response.status_code}): {hide(e.response.text, self.api_key)}"
             }
         except Exception as e:
-            logger.error(f"AgentID unexpected error: {e}")
+            logger.error(f"AgentID unexpected error: {error_text(e)}")
             return {
                 "verified": False,
                 "trust_score": 0.0,
                 "certificate": {},
                 "agent_url": agent_url,
-                "error": f"Unexpected error: {e}"
+                "error": f"Unexpected error: {error_text(e)}"
             }
 
 
