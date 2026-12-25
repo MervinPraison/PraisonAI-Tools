@@ -48,6 +48,10 @@ _MD_PREFIX = {
 _TEXT_CHARS = 1000
 
 
+# Columns of these types have always been returned under their own name.
+_PLAIN_TYPES = ("title", "rich_text", "number", "select", "multi_select", "checkbox", "date")
+
+
 def _plain_text(rich_text: Optional[List[Dict[str, Any]]]) -> str:
     """Join rich text: Notion splits it wherever the formatting changes."""
     return "".join(part.get("plain_text", "") for part in rich_text or [])
@@ -61,7 +65,8 @@ def _property_value(prop: Dict[str, Any]) -> Any:
     if prop.get("type") in ("select", "status"):
         return value.get("name") if value else None
     if prop.get("type") in ("multi_select", "people"):
-        return [item.get("name") for item in value or []]
+        # Notion leaves out names that the integration may not see.
+        return [item.get("name") or item.get("id") for item in value or []]
     if prop.get("type") == "date":
         return value.get("start") if value else None
     return value
@@ -397,7 +402,9 @@ class NotionTool(BaseTool):
             
         Returns:
             List of database entries. Properties of a type without a simple
-            value (relations, formulas) are returned as Notion sends them.
+            value (relations, formulas) are returned as Notion sends them. A
+            link column named "url" is returned as "userDefined:url", because
+            "url" is the link of the row itself.
         """
         if not database_id:
             return [{"error": "database_id is required"}]
@@ -418,6 +425,10 @@ class NotionTool(BaseTool):
             for item in result.get("results", []):
                 extracted = {"id": item.get("id"), "url": item.get("url")}
                 for name, prop in item.get("properties", {}).items():
+                    if name in ("id", "url") and prop.get("type") not in _PLAIN_TYPES:
+                        # Keep the row's own ID and link. Notion's own tools
+                        # use this prefix for such columns too.
+                        name = f"userDefined:{name}"
                     extracted[name] = _property_value(prop)
                 items.append(extracted)
             cursor = result.get("next_cursor")

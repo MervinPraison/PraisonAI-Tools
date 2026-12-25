@@ -63,6 +63,18 @@ def test_query_returns_whole_text_and_every_property(notion):
     }]
 
 
+def test_a_link_column_named_url_does_not_hide_the_row_link(notion):
+    props = {"url": {"type": "url", "url": "https://example.com"}, "id": {"type": "number", "number": 7}}
+    notion.replies = [{"results": [{"id": "r", "url": "row", "properties": props}]}]
+    assert notion.query_database("db") == [{"id": 7, "url": "row", "userDefined:url": "https://example.com"}]
+
+
+def test_people_without_a_visible_name_keep_their_id(notion):
+    props = {"Owner": {"type": "people", "people": [{"object": "user", "id": "u1"}]}}
+    notion.replies = [{"results": [{"id": "r", "url": "u", "properties": props}]}]
+    assert notion.query_database("db")[0]["Owner"] == ["u1"]
+
+
 def test_search_returns_the_whole_title(notion):
     notion.replies = [{"results": [
         {"object": "page", "id": "p", "properties": {"title": {"type": "title", "title": SPLIT}}},
