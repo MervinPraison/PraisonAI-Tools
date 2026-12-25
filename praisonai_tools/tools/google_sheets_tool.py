@@ -37,8 +37,10 @@ class GoogleSheetsTool(BaseTool):
     ):
         self.credentials_path = credentials_path or os.getenv("GOOGLE_SHEETS_CREDENTIALS", "credentials.json")
         self.token_path = token_path or os.getenv("GOOGLE_SHEETS_TOKEN", "sheets_token.json")
-        # A sign-in file passed here wins over GOOGLE_SERVICE_ACCOUNT_FILE.
-        self._use_service_account = credentials_path is None and token_path is None
+        # Sign-in files chosen for this tool win over GOOGLE_SERVICE_ACCOUNT_FILE.
+        self._use_service_account = not (
+            credentials_path or token_path or os.getenv("GOOGLE_SHEETS_CREDENTIALS") or os.getenv("GOOGLE_SHEETS_TOKEN")
+        )
         self._service = None
         super().__init__()
     

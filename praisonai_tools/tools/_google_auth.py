@@ -4,6 +4,7 @@ On a server, set GOOGLE_SERVICE_ACCOUNT_FILE to a service account key and no
 browser is needed. GOOGLE_SERVICE_ACCOUNT_SUBJECT optionally names the user to
 act for (needs domain-wide delegation; Gmail always needs it). Otherwise the
 tools use the browser sign-in with credentials.json and save a token file.
+A tool that has its own sign-in files set keeps using them.
 """
 
 import json

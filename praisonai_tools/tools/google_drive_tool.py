@@ -32,8 +32,10 @@ class GoogleDriveTool(BaseTool):
     
     def __init__(self, credentials_file: Optional[str] = None):
         self.credentials_file = credentials_file or os.getenv("GOOGLE_DRIVE_CREDENTIALS_FILE", "credentials.json")
-        # A sign-in file passed here wins over GOOGLE_SERVICE_ACCOUNT_FILE.
-        self._use_service_account = credentials_file is None
+        # Sign-in files chosen for this tool win over GOOGLE_SERVICE_ACCOUNT_FILE.
+        self._use_service_account = not (
+            credentials_file or os.getenv("GOOGLE_DRIVE_CREDENTIALS_FILE")
+        )
         self._service = None
         super().__init__()
     

@@ -707,7 +707,7 @@ air = weather.get_air_quality("Tokyo")
 | FirefliesTool | `FIREFLIES_API_KEY` (optional `FIREFLIES_API_URL`) |
 | SerperTool | `SERPER_API_KEY` (optional `SERPER_BASE_URL` for a Serper-compatible endpoint; base URL without `/search`, defaults to `https://google.serper.dev`) |
 | LinkUpTool | `LINKUP_API_KEY` |
-| GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool | `GOOGLE_SERVICE_ACCOUNT_FILE` on a server, or a `credentials.json` for browser sign-in. Install with `pip install "praisonai-tools[google-workspace]"` |
+| GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool | `GOOGLE_SERVICE_ACCOUNT_FILE` on a server, or a `credentials.json` for browser sign-in (files set for one tool win). Install with `pip install "praisonai-tools[google-workspace]"` |
 | SwarmScoreTool | None (uses public API) |
 
 ### Using with PraisonAI Agents

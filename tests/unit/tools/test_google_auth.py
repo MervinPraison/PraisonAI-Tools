@@ -65,7 +65,8 @@ def google(monkeypatch, tmp_path):
         monkeypatch.setitem(sys.modules, name, module)
     for var in ("GOOGLE_SERVICE_ACCOUNT_FILE", "GOOGLE_SERVICE_ACCOUNT_SUBJECT",
                 "GMAIL_CREDENTIALS_FILE", "GMAIL_TOKEN_FILE", "GOOGLE_CALENDAR_CREDENTIALS",
-                "GOOGLE_CALENDAR_TOKEN"):
+                "GOOGLE_CALENDAR_TOKEN", "GOOGLE_DOCS_CREDENTIALS", "GOOGLE_DOCS_TOKEN",
+                "GOOGLE_DRIVE_CREDENTIALS_FILE", "GOOGLE_SHEETS_CREDENTIALS", "GOOGLE_SHEETS_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "credentials.json").write_text("{}")
@@ -84,6 +85,14 @@ def test_service_account_needs_no_browser(google, monkeypatch, tool):
 def test_a_sign_in_file_passed_to_the_tool_wins(google, monkeypatch):
     monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", "key.json")
     assert GmailTool(credentials_file="credentials.json").service.kind == "browser"
+
+
+def test_sign_in_files_set_for_one_tool_win(google, monkeypatch):
+    # A personal Gmail account cannot be used through a service account.
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", "key.json")
+    monkeypatch.setenv("GMAIL_TOKEN_FILE", "gmail_token.json")
+    assert GmailTool().service.kind == "browser"
+    assert GoogleSheetsTool().service.kind == "service"
 
 
 def test_gmail_and_calendar_can_share_the_default_token_file(google):
