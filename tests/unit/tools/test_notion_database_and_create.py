@@ -1,0 +1,83 @@
+"""NotionTool database queries and page creation (requests is faked)."""
+
+import copy
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from praisonai_tools.tools.notion_tool import NotionTool
+
+SPLIT = [{"plain_text": "Launch "}, {"plain_text": "plan"}]  # "plan" is bold
+
+
+@pytest.fixture
+def notion():
+    """A tool plus ``replies`` to serve and the ``sent`` request bodies."""
+    tool = NotionTool(api_key="x")
+    tool.replies, tool.sent = [], []
+
+    def post(url, json, **_):
+        tool.sent.append(copy.deepcopy(json))
+        reply = MagicMock(status_code=200)
+        reply.json.return_value = tool.replies.pop(0)
+        return reply
+
+    with patch("requests.post", side_effect=post):
+        yield tool
+
+
+def _rows(start, count, **page):
+    return {"results": [{"id": str(i), "properties": {}} for i in range(start, start + count)], **page}
+
+
+def test_query_reads_past_the_first_100_rows(notion):
+    notion.replies = [_rows(0, 100, has_more=True, next_cursor="c1"), _rows(100, 50, has_more=True, next_cursor="c2")]
+    rows = notion.query_database("db", filter_obj={"f": 1}, limit=150)
+    assert [r["id"] for r in rows] == [str(i) for i in range(150)]
+    assert notion.sent == [
+        {"filter": {"f": 1}, "page_size": 100},
+        {"filter": {"f": 1}, "page_size": 50, "start_cursor": "c1"},
+    ]
+
+
+@pytest.mark.parametrize("cursor", [None, "same"])
+def test_query_stops_when_the_cursor_does_not_move(notion, cursor):
+    notion.replies = [_rows(0, 1, has_more=True, next_cursor=cursor) for _ in range(3)]
+    assert len(notion.query_database("db", limit=500)) == (1 if cursor is None else 2)
+
+
+def test_query_returns_whole_text_and_every_property(notion):
+    props = {
+        "Name": {"type": "title", "title": SPLIT},
+        "Stage": {"type": "status", "status": {"name": "Done"}},
+        "Tags": {"type": "multi_select", "multi_select": [{"name": "a"}, {"name": "b"}]},
+        "Owner": {"type": "people", "people": [{"name": "Ann"}]},
+        "Link": {"type": "url", "url": "https://example.com"},
+        "Due": {"type": "date", "date": {"start": "2026-12-25"}},
+        "Empty": {"type": "select", "select": None},
+    }
+    notion.replies = [{"results": [{"id": "r", "url": "u", "properties": props}]}]
+    assert notion.query_database("db") == [{
+        "id": "r", "url": "u", "Name": "Launch plan", "Stage": "Done", "Tags": ["a", "b"],
+        "Owner": ["Ann"], "Link": "https://example.com", "Due": "2026-12-25", "Empty": None,
+    }]
+
+
+def test_search_returns_the_whole_title(notion):
+    notion.replies = [{"results": [
+        {"object": "page", "id": "p", "properties": {"title": {"type": "title", "title": SPLIT}}},
+        {"object": "database", "id": "d", "title": SPLIT},
+    ]}]
+    assert [r["title"] for r in notion.search("plan")] == ["Launch plan", "Launch plan"]
+
+
+def test_create_page_splits_long_text(notion):
+    # One text object of more than 2,000 characters makes Notion refuse the page.
+    notion.replies = [{"id": "new", "url": "u"}]
+    content = "word " * 30000
+    assert notion.create_page("parent", "Title", content)["success"] is True
+    blocks = notion.sent[0]["children"]
+    texts = [[part["text"]["content"] for part in b["paragraph"]["rich_text"]] for b in blocks]
+    assert "".join("".join(t) for t in texts) == content
+    assert max(len(t) for t in texts) <= 100
+    assert max(len(part) for t in texts for part in t) <= 2000
