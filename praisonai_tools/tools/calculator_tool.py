@@ -19,6 +19,8 @@ from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
 
+MAX_FACTORIAL = 100_000  # has 456,574 digits and takes a fraction of a second
+
 
 class CalculatorTool(BaseTool):
     """Tool for mathematical calculations."""
@@ -113,11 +115,13 @@ class CalculatorTool(BaseTool):
         return {"operation": "sqrt", "n": n, "result": math.sqrt(n)}
     
     def factorial(self, n: int) -> Dict[str, Any]:
-        """Factorial of n."""
+        """Factorial of n, for n up to 100,000."""
         if n is None:
             return {"error": "n is required"}
         if n < 0:
             return {"error": "Factorial undefined for negative numbers"}
+        if n > MAX_FACTORIAL:
+            return {"error": f"n is too large, the limit is {MAX_FACTORIAL}"}
         return {"operation": "factorial", "n": n, "result": math.factorial(int(n))}
     
     def is_prime(self, n: int) -> Dict[str, Any]:

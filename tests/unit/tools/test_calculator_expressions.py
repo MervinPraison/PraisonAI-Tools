@@ -74,6 +74,15 @@ def test_every_accepted_number_can_be_printed():
     assert str(CalculatorTool().evaluate("10**4000")["result"])
 
 
+def test_factorial_has_an_upper_limit():
+    assert CalculatorTool().run(action="factorial", n=20)["result"] == math.factorial(20)
+    assert CalculatorTool().factorial(10_000)["result"] == math.factorial(10_000)
+    for n in (10**9, 10**4000, math.inf):
+        started = time.monotonic()
+        assert CalculatorTool().run(action="factorial", n=n) == {"error": "n is too large, the limit is 100000"}
+        assert time.monotonic() - started < 2
+
+
 @pytest.mark.parametrize("expression, variables, expected", [
     ("2 + 2 * 3", None, 8), ("SQRT(16) + 2", None, 6), ("2*pi", None, 2 * math.pi), ("exp(1)", None, math.e),
     ("math.floor(2.5)", None, 2), ("price * qty", {"price": 2, "Qty": 3}, 6), ("x**2", {"x": 3}, 9),
