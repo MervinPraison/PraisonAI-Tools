@@ -12,6 +12,11 @@ on:
 
 jobs:
   claude:
+    # Issues labeled handover are for another agent. The claude label still starts Claude.
+    if: >-
+      github.event_name != 'issues' ||
+      !contains(github.event.issue.labels.*.name, 'handover') ||
+      (github.event.action == 'labeled' && github.event.label.name == 'claude')
     permissions:
       contents: write
       pull-requests: write
