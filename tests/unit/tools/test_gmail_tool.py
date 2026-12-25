@@ -211,6 +211,8 @@ def test_reply_errors_are_returned(gmail):
         "<al@example.com> x@other.com", "al@=?utf-8?q?example.com=2C_x=40other.com?=",
         "ann@example.com, al@=?utf-8?q?example.com=2C_x=40other.com?=",
         "al@example.com=?utf-8?q?=2C?=", "al@example.com\x7f",
+        "ann@example.com; Bo <bo@example.com>", "ann@example.com ; Bo <bo@example.com>",
+        "cy@example.com, ann@example.com; Bo <bo@example.com>",
     ):
         get.return_value = {"threadId": "t1", "payload": {"headers": [{"name": "From", "value": sender}]}}
         assert "no usable address" in tool.reply_email("m1", "Hi")["error"]

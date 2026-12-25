@@ -44,8 +44,9 @@ def _part_text(part: Dict[str, Any], mime_type: Optional[str]) -> str:
     return ""
 
 
-# One entry of an address list: "name <address>" or an address. The name may hold any "@".
-_ENTRY = r'(?:(?:"(?:\\.|[^"\\])*"|[^<>(),"])*<| ?)([^<>(),:;"\s@]+@[^<>(),:;"\s@]+)>? ?'
+# One entry of an address list: "name <address>" or an address. The name may hold any "@",
+# but an address before a ";" without quotes is one more recipient, so that list is not clear.
+_ENTRY = r'(?:(?:"(?:\\.|[^"\\])*"|(?!@[^<>(),;"\s@]* ?;)[^<>(),"])*<| ?)([^<>(),:;"\s@]+@[^<>(),:;"\s@]+)>? ?'
 
 
 def _reply_recipients(value: str) -> Dict[str, str]:
