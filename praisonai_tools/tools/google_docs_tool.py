@@ -124,7 +124,14 @@ class GoogleDocsTool(BaseTool):
             doc = self.service.documents().create(body={"title": title}).execute()
         except Exception as e:
             logger.error(f"Google Docs create error: {e}")
-            return {"error": str(e)}
+            error = str(e)
+            if (self._use_service_account and os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE")
+                    and not os.getenv("GOOGLE_SERVICE_ACCOUNT_SUBJECT")):
+                error += (
+                    ". A service account cannot own Drive files. Set GOOGLE_SERVICE_ACCOUNT_SUBJECT to the "
+                    "user it acts for, or share an existing document with it and use append_text."
+                )
+            return {"error": error}
         created = {
             "document_id": doc["documentId"],
             "url": f"https://docs.google.com/document/d/{doc['documentId']}/edit",

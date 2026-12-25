@@ -11,8 +11,11 @@ Usage:
 Environment Variables:
     GOOGLE_CALENDAR_CREDENTIALS: Path to credentials.json
     GOOGLE_SERVICE_ACCOUNT_FILE: Service account key for servers (no browser)
-    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for. The tool
-        uses the primary calendar, so set it to reach a person's calendar.
+    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for (optional)
+    GOOGLE_CALENDAR_ID: Calendar to use (default "primary", the calendar of the
+        signed-in account). A service account without a subject has its own
+        empty primary calendar: share a calendar with its e-mail address and
+        set the ID of that calendar here.
 """
 
 import os
@@ -36,7 +39,9 @@ class GoogleCalendarTool(BaseTool):
         self,
         credentials_path: Optional[str] = None,
         token_path: Optional[str] = None,
+        calendar_id: Optional[str] = None,
     ):
+        self.calendar_id = calendar_id or os.getenv("GOOGLE_CALENDAR_ID") or "primary"
         self.credentials_path = credentials_path or os.getenv("GOOGLE_CALENDAR_CREDENTIALS", "credentials.json")
         self.token_path = token_path or os.getenv("GOOGLE_CALENDAR_TOKEN", "token.json")
         # Sign-in files chosen for this tool win over GOOGLE_SERVICE_ACCOUNT_FILE.
@@ -84,7 +89,7 @@ class GoogleCalendarTool(BaseTool):
             end_time = (datetime.utcnow() + timedelta(days=days_ahead)).isoformat() + "Z"
             
             events_result = self.service.events().list(
-                calendarId="primary",
+                calendarId=self.calendar_id,
                 timeMin=now,
                 timeMax=end_time,
                 maxResults=max_results,
@@ -136,7 +141,7 @@ class GoogleCalendarTool(BaseTool):
             if attendees:
                 event["attendees"] = [{"email": email} for email in attendees]
             
-            result = self.service.events().insert(calendarId="primary", body=event).execute()
+            result = self.service.events().insert(calendarId=self.calendar_id, body=event).execute()
             
             return {
                 "success": True,
@@ -154,7 +159,7 @@ class GoogleCalendarTool(BaseTool):
             return {"error": "event_id is required"}
         
         try:
-            event = self.service.events().get(calendarId="primary", eventId=event_id).execute()
+            event = self.service.events().get(calendarId=self.calendar_id, eventId=event_id).execute()
             return {
                 "id": event["id"],
                 "summary": event.get("summary"),
@@ -174,7 +179,7 @@ class GoogleCalendarTool(BaseTool):
             return {"error": "event_id is required"}
         
         try:
-            self.service.events().delete(calendarId="primary", eventId=event_id).execute()
+            self.service.events().delete(calendarId=self.calendar_id, eventId=event_id).execute()
             return {"success": True, "deleted": event_id}
         except Exception as e:
             logger.error(f"Google Calendar delete_event error: {e}")

@@ -60,6 +60,21 @@ def test_create_still_names_the_document_when_filling_it_fails(docs):
     assert "success" not in result
 
 
+@pytest.mark.parametrize("subject, hint", [(None, True), ("ann@example.com", False)])
+def test_create_with_a_bare_service_account_says_what_to_do(monkeypatch, subject, hint):
+    for var in ("GOOGLE_DOCS_CREDENTIALS", "GOOGLE_DOCS_TOKEN", "GOOGLE_SERVICE_ACCOUNT_SUBJECT"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_FILE", "key.json")
+    if subject:
+        monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_SUBJECT", subject)
+    tool = GoogleDocsTool()
+    tool._service = MagicMock()
+    tool._service.documents.return_value.create.return_value.execute.side_effect = RuntimeError("forbidden")
+    error = tool.create_document("Summary")["error"]
+    assert error.startswith("forbidden")
+    assert ("GOOGLE_SERVICE_ACCOUNT_SUBJECT" in error) is hint
+
+
 def test_errors_are_returned(docs):
     tool, api = docs
     api.get.return_value.execute.side_effect = RuntimeError("no access")
