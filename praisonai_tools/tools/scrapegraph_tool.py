@@ -16,6 +16,10 @@ from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
 
+_MODEL = "gpt-6-luna"
+# Page chunk size. Below the 272K input tokens above which the model costs more.
+_MODEL_TOKENS = 128000
+
 
 class ScrapeGraphTool(BaseTool):
     """Tool for ScrapeGraph AI scraping."""
@@ -40,15 +44,21 @@ class ScrapeGraphTool(BaseTool):
             return {"error": "url is required"}
         
         try:
+            from langchain_openai import ChatOpenAI  # installed with scrapegraphai
             from scrapegraphai.graphs import SmartScraperGraph
         except ImportError:
             return {"error": "scrapegraphai not installed. Install with: pip install scrapegraphai"}
         
         try:
+            # scrapegraphai does not know this model's window and would fall back to
+            # 8192 tokens, which splits a page into many calls. Releases before 2.1.5
+            # also forward "model_tokens" to OpenAI, which fails, unless the model is
+            # given as an instance.
+            llm = ChatOpenAI(model=_MODEL, reasoning_effort="none")
             graph = SmartScraperGraph(
                 prompt=prompt,
                 source=url,
-                config={"llm": {"model": "openai/gpt-4o-mini"}},
+                config={"llm": {"model_instance": llm, "model_tokens": _MODEL_TOKENS}},
             )
             result = graph.run()
             return {"url": url, "result": result}

@@ -142,17 +142,18 @@ def cmd_transcribe(args):
     except ImportError:
         from transcribe import transcribe_video
     
-    result = transcribe_video(
-        args.input,
-        use_local=args.local,
-        language=args.language,
-    )
-    
     output_format = args.format
     if args.output:
         ext = Path(args.output).suffix.lower()
         if ext in [".txt", ".srt", ".json"]:
             output_format = ext[1:]
+    
+    result = transcribe_video(
+        args.input,
+        use_local=args.local,
+        language=args.language,
+        timestamps=output_format != "txt",
+    )
     
     if output_format == "txt":
         content = result.text

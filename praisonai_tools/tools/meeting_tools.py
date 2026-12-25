@@ -48,6 +48,14 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from praisonai_tools._openai_params import chat_params
+from praisonai_tools._transcription import (
+    TEXT_MODEL,
+    detected_language,
+    is_model_retired,
+    is_openai_url,
+    text_request,
+)
 from praisonai_tools.tools.decorator import tool
 
 logger = logging.getLogger(__name__)
@@ -58,9 +66,17 @@ _CHUNK_OVERLAP_TOKENS = 50
 _SUMMARY_CHUNK_TOKENS = 6000
 _SUMMARY_OVERLAP_TOKENS = 200
 _EMBEDDING_MODEL = "text-embedding-3-small"
-_CHAT_MODEL = "gpt-4o-mini"
+_CHAT_MODEL = "gpt-6-luna"
 _WHISPER_MODEL = "whisper-1"
 _COLLECTION = "meetings"
+
+_NO_TIMESTAMPS_WARNING = (
+    f"OpenAI no longer serves {_WHISPER_MODEL}, so this transcript comes from "
+    f"{TEXT_MODEL}, which returns text only: segment timestamps and duration are "
+    "unavailable. To get timestamps, install faster-whisper and transcribe locally "
+    "with WhisperTool from praisonai_tools.recipe_tools.whisper_tool, or set "
+    "OPENAI_BASE_URL to an OpenAI-compatible server that serves Whisper."
+)
 
 # Rough token->char ratio used only for deterministic, dependency-free chunking.
 _CHARS_PER_TOKEN = 4
@@ -246,7 +262,7 @@ def _chat_json(system: str, user: str) -> Dict[str, Any]:
             {"role": "user", "content": user},
         ],
         response_format={"type": "json_object"},
-        temperature=0,
+        **chat_params(_CHAT_MODEL, temperature=0),
     )
     content = resp.choices[0].message.content or "{}"
     try:
@@ -263,15 +279,19 @@ def transcribe_file(media_path: str) -> Dict[str, Any]:
     """Transcribe an audio/video file to text with segment timestamps.
 
     Uses OpenAI Whisper (``whisper-1``) via the audio transcriptions API and
-    returns word/segment level timing.
+    returns segment level timing. Once OpenAI has stopped ``whisper-1`` (planned
+    for Feb 26, 2027), the text comes from ``gpt-transcribe``, without timing.
 
     Args:
         media_path: Path to the audio or video file to transcribe.
 
     Returns:
         Dict with ``text``, ``segments`` (start/end/text), ``duration_seconds``
-        and ``language``. On failure returns ``{"error": "..."}`` with a clear
-        message (missing file, API 403 key permissions, timeout, empty audio).
+        and ``language``. Without timing, ``segments`` is empty,
+        ``duration_seconds`` is 0 and ``warning`` says how to get timestamps; the
+        other meeting tools need only ``text``. On failure returns
+        ``{"error": "..."}`` with a clear message (missing file, API 403 key
+        permissions, timeout, empty audio).
     """
     path = Path(media_path)
     if not media_path or not path.exists():
@@ -282,17 +302,27 @@ def transcribe_file(media_path: str) -> Dict[str, Any]:
     except (ValueError, ImportError) as exc:
         return {"error": str(exc)}
 
-    def _do_transcribe():
+    def _create(**request):
         with open(path, "rb") as audio_file:
-            return client.audio.transcriptions.create(
+            return client.audio.transcriptions.create(file=audio_file, **request)
+
+    def _do_transcribe():
+        """Return the response and, if it has no timestamps, a warning."""
+        try:
+            return _create(
                 model=_WHISPER_MODEL,
-                file=audio_file,
                 response_format="verbose_json",
                 timestamp_granularities=["segment"],
-            )
+            ), None
+        except Exception as exc:  # noqa: BLE001 - only a retired model is handled
+            on_openai = is_openai_url(os.getenv("OPENAI_BASE_URL"))
+            if not (on_openai and is_model_retired(exc)):
+                raise
+        logger.warning(_NO_TIMESTAMPS_WARNING)
+        return _create(**text_request(TEXT_MODEL)), _NO_TIMESTAMPS_WARNING
 
     try:
-        response = _do_transcribe()
+        response, warning = _do_transcribe()
     except Exception as exc:  # noqa: BLE001 - map to clear messages
         message = str(exc)
         status = getattr(exc, "status_code", None)
@@ -302,7 +332,7 @@ def transcribe_file(media_path: str) -> Dict[str, Any]:
         if "timeout" in exc_name or "timeout" in message.lower():
             # Retry once, then fail with a clear message.
             try:
-                response = _do_transcribe()
+                response, warning = _do_transcribe()
             except Exception:  # noqa: BLE001
                 return {"error": "Transcription failed: request timed out after retry."}
         else:
@@ -322,12 +352,15 @@ def transcribe_file(media_path: str) -> Dict[str, Any]:
     if not text and not segments:
         return {"error": "No speech detected in recording"}
 
-    return {
+    result = {
         "duration_seconds": float(getattr(response, "duration", 0.0) or 0.0),
-        "language": getattr(response, "language", "unknown") or "unknown",
+        "language": detected_language(response, default="unknown"),
         "segments": segments,
         "text": text,
     }
+    if warning:
+        result["warning"] = warning
+    return result
 
 
 # ── 2-4. Meetings CRUD ──────────────────────────────────────────────

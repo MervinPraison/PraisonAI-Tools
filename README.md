@@ -635,8 +635,8 @@ prs = github.list_pull_requests(repo="owner/repo")
 ```python
 from praisonai_tools import ImageTool, TTSTool, YouTubeTool
 
-# Image Generation (DALL-E)
-img = ImageTool(model="dall-e-3", quality="hd")
+# Image Generation (OpenAI)
+img = ImageTool(model="gpt-image-2.5-flare", quality="high")
 result = img.generate("A sunset over mountains")
 
 # Text-to-Speech (OpenAI or ElevenLabs)
