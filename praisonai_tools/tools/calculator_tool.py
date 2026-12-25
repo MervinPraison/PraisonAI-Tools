@@ -12,6 +12,7 @@ Usage:
 
 import math
 import logging
+from decimal import Decimal
 from typing import Any, Dict, Union
 
 from praisonai_tools.tools import _expression
@@ -57,7 +58,10 @@ class CalculatorTool(BaseTool):
         elif action == "sqrt":
             return self.sqrt(n=a or n)
         elif action == "factorial":
-            return self.factorial(n=n)
+            answer = self.factorial(n=n)
+            if _expression.is_long(answer.get("result", 0)):  # an agent gets the digits as text: str(int) refuses them
+                answer["result"] = str(Decimal(answer["result"]))
+            return answer
         elif action == "is_prime":
             return self.is_prime(n=n)
         else:
@@ -115,7 +119,7 @@ class CalculatorTool(BaseTool):
         return {"operation": "sqrt", "n": n, "result": math.sqrt(n)}
     
     def factorial(self, n: int) -> Dict[str, Any]:
-        """Factorial of n, for n up to 100,000."""
+        """Factorial of n, for n up to 100,000. ``run`` gives a result of more than about 4,200 digits as text."""
         if n is None:
             return {"error": "n is required"}
         if n < 0:

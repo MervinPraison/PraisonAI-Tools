@@ -20,9 +20,11 @@ logger = logging.getLogger(__name__)
 
 # $FILE on its own, or a reader with options such as read_csv($FILE, delim='|'). Parentheses and
 # semicolons are read inside '...' only, and only where nothing else can start or end a quoted text.
+# Comments and quoted text are matched first, without a group, so that $FILE inside them is left alone.
 _FILE_SOURCE = re.compile(
-    r"""\b(?i:read|sniff)_\w+\s*\(\s*(?:\$FILE|\[\s*\$FILE\s*\])\s*(?:,(?:[^();]*|(?:'[^'\\]*'|[^();'"$\\/-])*))?\)"""
-    r"|\$FILE\b")
+    r"""--[^\n]*|/\*(?s:.*?)\*/|\b[eE]'(?:\\(?s:.)|''|[^'\\])*'|'[^']*'|"[^"]*"|\$(\w*)\$(?s:.*?)\$\1\$"""
+    r"""|(?P<source>\b(?P<reader>(?i:read|sniff)_\w+)\s*\(\s*(?:\$FILE|\[\s*\$FILE\s*\])\s*(?:,(?:[^();]*|(?:'[^'\\]*'|[^();'"$\\/-])*))?\)"""
+    r"|\$FILE\b)")
 
 
 class CSVTool(BaseTool):
@@ -116,12 +118,15 @@ def _load_file(connection: Any, file_path: str, sql: str) -> str:
     tables: Dict[str, str] = {}
 
     def table(match):
-        source = match.group(0).replace("$FILE", path)
+        if not match["source"]:
+            return match[0]
+        source = match["source"].replace("$FILE", path)
         if source not in tables:
             schema = f"csv_tool_{len(tables)}"
             connection.execute(f"CREATE SCHEMA {schema}")
-            connection.execute(f"CREATE TABLE {schema}.{name} AS SELECT * FROM {source}")
-            tables[source] = f"{schema}.{name}"
+            table_name = f'"{match["reader"]}"' if match["reader"] else name  # as in DuckDB: read_csv.age
+            connection.execute(f"CREATE TABLE {schema}.{table_name} AS SELECT * FROM {source}")
+            tables[source] = f"{schema}.{table_name}"
         return tables[source]
 
     return _FILE_SOURCE.sub(table, sql.replace(path, "$FILE"))

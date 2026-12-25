@@ -49,7 +49,8 @@ class CalculatorTools:
                 logging.error(error_msg)
                 return {"error": error_msg}
 
-            variables = {name.lower(): value for name, value in (variables or {}).items()}
+            variables = variables or {}
+            variables = {**{name.lower(): value for name, value in variables.items()}, **variables}  # x goes before X
             result = _expression.evaluate(expression.lower(), variables)
             
             # Round to specified precision

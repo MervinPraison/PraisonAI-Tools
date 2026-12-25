@@ -33,6 +33,11 @@ def _bits(*values: Any) -> int:
     return max((abs(v).bit_length() for v in values if isinstance(v, int)), default=0)
 
 
+def is_long(value: Any) -> bool:
+    """Whether a whole number may be too long for ``str()``."""
+    return _bits(value) > MAX_BITS
+
+
 def _power(base, exp, mod=None):
     if mod is not None:
         _limit(8 * _bits(base, exp, mod))
@@ -188,7 +193,7 @@ def check_equation(text: str) -> None:
         if isinstance(node, ast.Call):
             known = getattr(node.func, "id", None) in _EQUATION_FUNCTIONS and node.args and not node.keywords
         elif isinstance(node, ast.Constant):
-            known = isinstance(node.value, (int, float)) and math.isfinite(node.value)
+            known = isinstance(node.value, int) or isinstance(node.value, float) and math.isfinite(node.value)
         else:
             known = isinstance(node, (ast.BinOp, ast.operator, ast.UnaryOp, ast.unaryop, ast.Name, ast.Load))
         if not known:
@@ -206,8 +211,9 @@ def _equation_size(node: ast.AST, sizes: Dict[ast.AST, Any]) -> Any:
     so that ``2**(x - x + 10**9)`` is seen as a long number.
     """
     if isinstance(node, ast.Constant):
-        above, below = Fraction(repr(node.value)).as_integer_ratio()
-        return math.log2(above or 1) + math.log2(below) + 1, _cap(above / below)
+        number = Fraction(repr(node.value))
+        above, below = number.as_integer_ratio()
+        return math.log2(above or 1) + math.log2(below) + 1, float(_cap(number))
     if isinstance(node, ast.UnaryOp):
         return sizes[node.operand]
     if isinstance(node, ast.BinOp):
@@ -284,6 +290,9 @@ _MAX_GROWTH = 1_000  # how many times longer the replace() calls of a filter may
 def filter_rows(df: Any, expression: str) -> Any:
     """``df.query(expression)`` for columns, constants, operators and the listed methods."""
     renamed = {}
+    prefix = "quoted_column_"
+    while any(str(label).startswith(prefix) for label in (*df.columns, *df.index.names)):
+        prefix = "_" + prefix
 
     def column(match):
         if match.group(0) in "&|":  # as in pandas: `a > 1 & b < 2` is `a > 1 and b < 2`
@@ -291,7 +300,7 @@ def filter_rows(df: Any, expression: str) -> Any:
         name = match.group(1)
         if name is None or name.isidentifier() and not keyword.iskeyword(name):
             return name or match.group(0)
-        return renamed.setdefault(name, f"quoted_column_{len(renamed)}")
+        return renamed.setdefault(name, f"{prefix}{len(renamed)}")
 
     tree = ast.parse(_QUOTED.sub(column, expression.strip()), mode="eval").body
     if sum(isinstance(node, ast.BinOp) for node in ast.walk(tree)) > _MAX_OPERATIONS:

@@ -83,9 +83,20 @@ def test_factorial_has_an_upper_limit():
         assert time.monotonic() - started < 2
 
 
+def test_run_gives_a_long_factorial_as_text():
+    assert CalculatorTool().run(action="factorial", n=1000)["result"] == math.factorial(1000)
+    digits = CalculatorTool().run(action="factorial", n=5000)["result"]
+    assert len(digits) == 16326
+    value = 0
+    for start in range(0, len(digits), 1000):  # int() refuses the whole text
+        value = value * 10 ** len(digits[start:start + 1000]) + int(digits[start:start + 1000])
+    assert value == math.factorial(5000)
+
+
 @pytest.mark.parametrize("expression, variables, expected", [
     ("2 + 2 * 3", None, 8), ("SQRT(16) + 2", None, 6), ("2*pi", None, 2 * math.pi), ("exp(1)", None, math.e),
     ("math.floor(2.5)", None, 2), ("price * qty", {"price": 2, "Qty": 3}, 6), ("x**2", {"x": 3}, 9),
+    ("x + 1", {"x": 2, "X": 9}, 3),
 ])
 def test_calculator_tools_evaluate(calculator_tools, expression, variables, expected):
     assert calculator_tools.evaluate(expression, variables)["result"] == pytest.approx(expected)
@@ -101,15 +112,15 @@ def test_solve_equation_checks_the_text_before_sympy_reads_it(calculator_tools):
     sys.modules["sympy"].Symbol = MagicMock()
     sys.modules["sympy"].solve = lambda *a: [MagicMock(is_real=True, __float__=lambda self: 2.0)]
     for equation in ("x^2 - 5*x + 6 = 0", "sin(x) = 1/2", "x - 5! = 0", "2*x + ln(2)**2", "Rational(1, 3)*x = y",
-                     "1000*(1 + 0.05/365)**(365*x) = 2000", "x**2.5 = 3", "root(x, 3) = 2", "x*factorial(1000) = 1"):
+                     "1000*(1 + 0.05/365)**(365*x) = 2000", "x**2.5 = 3", "root(x, 3) = 2", "x*factorial(1000) = 1", f"{10**309}*x = {10**309}"):
         assert calculator_tools.solve_equation(equation) == {"solutions": [2.0]}
-    assert sympify.call_count == 9
+    assert sympify.call_count == 10
     for equation in ("open('x') = 0", "x.__class__", "9**9**9*x", "x - 9999999999!", "S('x')", "lambda: 1", "[x]", "exp() = x",
                      "2**(x - x + 10**9) = 1", "2**abs(10**9) = x", "factorial(0*x + 10**7) = x", "x**(10**9) = 1",
                      "floor(exp(10**9)) = x", "root(2, 1/10**9) = x", "(x + 1)**5000 * (x + 2)**5000 = 1", "1 << abs(10**9)",
-                     "2**floor(csc(1/10**9)) = x", "floor(E**E**E**E**E) = x", "floor(pi**pi**pi**pi) = x"):
+                     "2**floor(csc(1/10**9)) = x", "floor(E**E**E**E**E) = x", "floor(pi**pi**pi**pi) = x", f"2**{10**309} = x", f"x**{10**309} = 1"):
         assert "Error solving" in calculator_tools.solve_equation(equation)["error"]
-    assert sympify.call_count == 9
+    assert sympify.call_count == 10
 
 
 def test_with_sympy_and_pint():
@@ -121,7 +132,7 @@ def test_with_sympy_and_pint():
     for equation, solutions in [
         ("x^2 - 5*x + 6 = 0", [2, 3]), ("2*x + 3 = 7", [2]), ("x**2 = 2", [-math.sqrt(2), math.sqrt(2)]), ("x - 5! = 0", [120]),
         ("exp(x) = 5", [math.log(5)]), ("root(x, 3) = 2", [8]), ("1000*1.05**x = 2000", [math.log(2) / math.log(1.05)]),
-        ("x = 0.1 + 0.2", [0.3]), ("4/3*pi*x**3 = 100", [(75 / math.pi) ** (1 / 3)]),
+        ("x = 0.1 + 0.2", [0.3]), (f"{10**309}*x = {10**309}", [1]), ("4/3*pi*x**3 = 100", [(75 / math.pi) ** (1 / 3)]),
     ]:
         assert sorted(solve(equation)["solutions"]) == pytest.approx(solutions), equation
     assert solve("y*2 = 8", "y") == {"solutions": [4.0]}
@@ -146,6 +157,7 @@ def test_an_agent_gets_the_answers(asynchronous):
 
     assert "14" in call("calculator", action="evaluate", expression="2 * (3 + 4)")
     assert "Not supported" in call("calculator", action="evaluate", expression="().__class__")
+    assert "42285779" in call("calculator", action="factorial", n=5000)
 
 
 def test_the_examples_use_the_calculator():

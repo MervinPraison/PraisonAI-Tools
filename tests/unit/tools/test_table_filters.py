@@ -73,6 +73,13 @@ def test_filters_on_dates_and_on_a_named_index(people):
             _expression.filter_rows(df, expr)
 
 
+def test_a_filter_keeps_columns_with_similar_names_apart():
+    pd = pytest.importorskip("pandas")
+    df = pd.DataFrame({"home town": ["Oslo", "Rome"], "quoted_column_0": ["Rome", "Oslo"], "_quoted_column_0": ["a", "b"]})
+    pd.testing.assert_frame_equal(_expression.filter_rows(df, "`home town` == 'Oslo'"), df[:1])
+    pd.testing.assert_frame_equal(_expression.filter_rows(df, "`home town` == 'Oslo' and quoted_column_0 == 'Rome'"), df[:1])
+
+
 def test_a_comment_in_a_filter_is_ignored(people):
     pytest.importorskip("pandas")
     rows = PandasTool().query(people, "age == 25 #\u2028@json.loads('x')")
@@ -97,14 +104,18 @@ LOCKED = ["SET enable_external_access = false", "SET lock_configuration = true"]
     ("SELECT * FROM (SELECT * FROM $FILE)", "'/d/o''k.csv'", 'SELECT * FROM (SELECT * FROM csv_tool_0."o\'k")'),
     ("SELECT * FROM '/d/o''k.csv'", "'/d/o''k.csv'", 'SELECT * FROM csv_tool_0."o\'k"'),
     ("SELECT * FROM read_csv($FILE, delim='|') LIMIT 1", "read_csv('/d/o''k.csv', delim='|')",
-     'SELECT * FROM csv_tool_0."o\'k" LIMIT 1'),
+     'SELECT * FROM csv_tool_0."read_csv" LIMIT 1'),
     ("SELECT * FROM READ_CSV([$FILE], delim=';', types={'a': 'DECIMAL(10,2)'})",
-     "READ_CSV(['/d/o''k.csv'], delim=';', types={'a': 'DECIMAL(10,2)'})", 'SELECT * FROM csv_tool_0."o\'k"'),
+     "READ_CSV(['/d/o''k.csv'], delim=';', types={'a': 'DECIMAL(10,2)'})", 'SELECT * FROM csv_tool_0."READ_CSV"'),
+    *[(f"SELECT {text}, a FROM $FILE", "'/d/o''k.csv'", f'SELECT {text}, a FROM csv_tool_0."o\'k"') for text in (
+        "1 -- it's read_csv($FILE, x=1)\n", "1 /* it's $FILE\n */", "'a--b'", "'a''/*'", "e'\\'--'", '"--"', "$$ ' $$", "$q$ $$ -- $q$",
+        "'$FILE'")],
 ])
 def test_csv_query_loads_the_file_then_closes_other_access(duckdb_statements, sql, source, sent):
     CSVTool().run(action="query", file_path="/d/o'k.csv", sql=sql)
+    table = source.split("(")[0] if "(" in source else "o'k"
     assert duckdb_statements() == [
-        "CREATE SCHEMA csv_tool_0", f'CREATE TABLE csv_tool_0."o\'k" AS SELECT * FROM {source}', *LOCKED, sent]
+        "CREATE SCHEMA csv_tool_0", f'CREATE TABLE csv_tool_0."{table}" AS SELECT * FROM {source}', *LOCKED, sent]
 
 
 @pytest.mark.parametrize("sql", [
@@ -131,6 +142,8 @@ def test_csv_query_with_duckdb(people, tmp_path):
     assert query(people, f"SELECT count(*) AS n FROM '{people}'") == [{"n": 3}]
     assert query(people, "SELECT count(*) AS n FROM read_csv($FILE, delim=',', header=true)") == [{"n": 3}]
     assert query(people, "SELECT people.name FROM $FILE WHERE age > 30") == [{"name": "Cy"}]
+    assert query(people, "SELECT read_csv.name FROM read_csv($FILE) WHERE read_csv.age > 30") == [{"name": "Cy"}]
+    assert query(people, "SELECT 1 AS a -- read_csv($FILE, not_an_option=true)") == [{"a": 1}]
     assert query(people, "WITH people AS (SELECT * FROM $FILE) SELECT max(age) AS m FROM people") == [{"m": 35}]
     assert query(people, "SELECT a.name FROM $FILE a JOIN $FILE b ON a.age = b.age + 10") == [{"name": "Cy"}]
     assert query(people, "SELECT age FROM $FILE WHERE day > DATE '2022-01-01'") == [{"age": 35}]
