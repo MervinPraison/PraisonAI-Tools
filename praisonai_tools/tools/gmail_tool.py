@@ -16,6 +16,7 @@ Environment Variables:
 """
 
 import os
+import re
 import logging
 from typing import Any, Dict, List, Optional, Union
 
@@ -41,6 +42,38 @@ def _part_text(part: Dict[str, Any], mime_type: Optional[str]) -> str:
         if text:
             return text
     return ""
+
+
+# One entry of an address list: "name <address>" or an address. The name may hold any "@",
+# but an address before a ";" without quotes is one more recipient, so that list is not clear.
+_ENTRY = r'(?:(?:"(?:\\.|[^"\\])*"|(?!@[^<>(),;"\s@]* ?;)[^<>(),"])*<| ?)([^<>(),:;"\s@]+@[^<>(),:;"\s@]+)>? ?'
+
+
+def _reply_recipients(value: str) -> Dict[str, str]:
+    """Return each address in an address header with its text for "To", or {} when it is not clear."""
+    from email.errors import InvalidHeaderDefect
+    from email.policy import default
+    from email.utils import formataddr
+
+    header = default.header_factory("To", value)
+    names = {a.addr_spec: a.display_name for a in header.addresses}
+    if re.fullmatch(f"{_ENTRY}(?:,{_ENTRY})*", value):
+        # The address is the part in <>, also when a name without quotes confuses the parser.
+        addresses = dict.fromkeys(re.findall(_ENTRY, value), "")
+        if list(addresses) != list(names):
+            names = addresses
+    elif any(isinstance(d, InvalidHeaderDefect) for d in header.defects):
+        return {}
+    if not all(a.isascii() and a.isprintable() and "=?" not in a for a in names):
+        return {}
+    recipients = {}
+    for address, name in names.items():
+        # Nothing folds this text later, so a name that makes the line too long is left out.
+        name = " ".join(name.split())
+        is_plain = "=?" not in name and name.isprintable()
+        text = formataddr((name if is_plain else "", address))
+        recipients[address] = text if len(text) - len(address) <= 75 else address
+    return recipients
 
 
 class GmailTool(BaseTool):
@@ -304,6 +337,7 @@ class GmailTool(BaseTool):
         
         try:
             import base64
+            from email import message_from_bytes
             from email.message import EmailMessage
             from email.policy import default
             
@@ -326,15 +360,17 @@ class GmailTool(BaseTool):
             if not subject.lower().startswith("re:"):
                 subject = f"Re: {subject}"
             
-            # Use the parsed addresses: a name may hold an encoded comma, which must stay in the name.
-            addresses = default.header_factory("To", to).addresses
-            if not addresses or not all(a.domain and a.addr_spec.isascii() for a in addresses):
-                return {"error": "The original email has no usable address to reply to"}
+            recipients = _reply_recipients(to)
             message = EmailMessage()
-            message["To"] = addresses
             message["Subject"] = subject
             message.set_content(body)
-            content = message.as_bytes()
+            to_lines = ",\n ".join(recipients.values())
+            content = f"To: {to_lines}\n".encode("ascii") + message.as_bytes()
+            # Read the recipients back from the email itself for the result.
+            sent_to = message_from_bytes(content, policy=default)["To"]
+            if not recipients or [a.addr_spec for a in sent_to.addresses] != list(recipients):
+                logger.warning(f"Gmail reply to {message_id} not written: no usable address")
+                return {"error": "The original email has no usable address to reply to. Answer it in Gmail"}
             original_id = headers.get("message-id")
             if original_id:
                 # Python before 3.13 would encode a long Message-ID, which breaks the thread,
@@ -344,7 +380,7 @@ class GmailTool(BaseTool):
                 content = ids.encode("ascii", "replace") + content
             request = {"raw": base64.urlsafe_b64encode(content).decode("utf-8"), "threadId": thread_id}
             
-            result = {"success": True, "thread_id": thread_id, "to": str(message["To"])}
+            result = {"success": True, "thread_id": thread_id, "to": str(sent_to)}
             # Only an explicit False sends, so an odd value cannot send by accident.
             if draft is False:
                 sent = self.service.users().messages().send(userId="me", body=request).execute()
@@ -444,7 +480,7 @@ def gmail_draft_reply(message_id: str, body: str) -> Dict[str, Any]:
         body: Reply text
 
     Returns:
-        Dict with draft_id, thread_id and to
+        Dict with draft_id, thread_id and to (everyone the reply goes to), or error
     """
     return GmailTool().reply_email(message_id, body)
 
