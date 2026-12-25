@@ -25,6 +25,24 @@ from praisonai_tools.tools.base import BaseTool
 logger = logging.getLogger(__name__)
 
 
+def _part_text(part: Dict[str, Any], mime_type: Optional[str]) -> str:
+    """Return the first non-blank *mime_type* text in a message part, at any depth."""
+    data = part.get("body", {}).get("data")
+    if data and part.get("mimeType") == mime_type:
+        import base64
+        text = base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", errors="replace")
+        if text.strip():
+            return text
+    for child in part.get("parts", []):
+        # Attached files and forwarded messages are not the text of this email.
+        if child.get("filename") or child.get("mimeType") == "message/rfc822":
+            continue
+        text = _part_text(child, mime_type)
+        if text:
+            return text
+    return ""
+
+
 class GmailTool(BaseTool):
     """Tool for Gmail operations."""
     
@@ -65,13 +83,16 @@ class GmailTool(BaseTool):
             "list": lambda: self.list_emails(**kwargs),
             "get": lambda: self.get_email(message_id=kwargs.get("message_id")),
             "send": lambda: self.send_email(**kwargs),
-            "search": lambda: self.search_emails(query=kwargs.get("query"), **kwargs),
+            "search": lambda: self.search_emails(**kwargs),
             "archive": lambda: self.archive_email(message_id=kwargs.get("message_id")),
             "label": lambda: self.label_email(
                 message_id=kwargs.get("message_id"), label=kwargs.get("label")
             ),
             "mark_read": lambda: self.mark_read(message_id=kwargs.get("message_id")),
             "draft": lambda: self.draft_email(**kwargs),
+            "reply": lambda: self.reply_email(
+                message_id=kwargs.get("message_id"), body=kwargs.get("body"), draft=kwargs.get("draft", True)
+            ),
             "trash": lambda: self.trash_email(message_id=kwargs.get("message_id")),
         }
         
@@ -119,20 +140,16 @@ class GmailTool(BaseTool):
             
             headers = {h["name"]: h["value"] for h in email_data.get("payload", {}).get("headers", [])}
             
-            body = ""
             payload = email_data.get("payload", {})
-            if "body" in payload and payload["body"].get("data"):
-                import base64
-                body = base64.urlsafe_b64decode(payload["body"]["data"]).decode("utf-8")
-            elif "parts" in payload:
-                for part in payload["parts"]:
-                    if part.get("mimeType") == "text/plain" and part.get("body", {}).get("data"):
-                        import base64
-                        body = base64.urlsafe_b64decode(part["body"]["data"]).decode("utf-8")
-                        break
+            body = (
+                _part_text(payload, "text/plain")
+                or _part_text(payload, "text/html")
+                or _part_text(payload, payload.get("mimeType"))  # e.g. a bare calendar invite
+            )
             
             return {
                 "id": message_id,
+                "thread_id": email_data.get("threadId", ""),
                 "from": headers.get("From", ""),
                 "to": headers.get("To", ""),
                 "subject": headers.get("Subject", ""),
@@ -166,7 +183,7 @@ class GmailTool(BaseTool):
             logger.error(f"Gmail send error: {e}")
             return {"error": str(e)}
     
-    def search_emails(self, query: str, max_results: int = 10) -> List[Dict[str, Any]]:
+    def search_emails(self, query: Optional[str] = None, max_results: int = 10) -> List[Dict[str, Any]]:
         """Search emails using Gmail query syntax (e.g. from:, subject:, is:unread)."""
         if not query:
             return [{"error": "query is required"}]
@@ -280,6 +297,69 @@ class GmailTool(BaseTool):
             logger.error(f"Gmail draft error: {e}")
             return {"error": str(e)}
     
+    def reply_email(self, message_id: str, body: str, draft: bool = True) -> Dict[str, Any]:
+        """Answer an email inside its thread. Creates a draft; sends only with draft=False."""
+        if not message_id or not body:
+            return {"error": "message_id and body are required"}
+        
+        try:
+            import base64
+            from email.message import EmailMessage
+            from email.policy import default
+            
+            original = self.service.users().messages().get(
+                userId="me", id=message_id, format="metadata",
+                metadataHeaders=["From", "Reply-To", "To", "Subject", "Message-ID", "References"],
+            ).execute()
+            # Senders write header names differently, and long values are folded over lines.
+            headers = {
+                h["name"].lower(): " ".join(h["value"].split())
+                for h in original.get("payload", {}).get("headers", [])
+            }
+            thread_id = original["threadId"]
+            if "SENT" in original.get("labelIds", []):
+                to = headers.get("to", "")
+            else:
+                to = headers.get("reply-to") or headers.get("from", "")
+            # Decode first: an encoded subject can hide its "Re:", or hold a line break.
+            subject = " ".join(str(default.header_factory("Subject", headers.get("subject", ""))).split())
+            if not subject.lower().startswith("re:"):
+                subject = f"Re: {subject}"
+            
+            # Use the parsed addresses: a name may hold an encoded comma, which must stay in the name.
+            addresses = default.header_factory("To", to).addresses
+            if not addresses or not all(a.domain and a.addr_spec.isascii() for a in addresses):
+                return {"error": "The original email has no usable address to reply to"}
+            message = EmailMessage()
+            message["To"] = addresses
+            message["Subject"] = subject
+            message.set_content(body)
+            content = message.as_bytes()
+            original_id = headers.get("message-id")
+            if original_id:
+                # Python before 3.13 would encode a long Message-ID, which breaks the thread,
+                # so write the IDs as they are, one per line. They hold no line breaks here.
+                references = "\n ".join(f"{headers.get('references', '')} {original_id}".split())
+                ids = f"In-Reply-To: {original_id}\nReferences: {references}\n"
+                content = ids.encode("ascii", "replace") + content
+            request = {"raw": base64.urlsafe_b64encode(content).decode("utf-8"), "threadId": thread_id}
+            
+            result = {"success": True, "thread_id": thread_id, "to": str(message["To"])}
+            # Only an explicit False sends, so an odd value cannot send by accident.
+            if draft is False:
+                sent = self.service.users().messages().send(userId="me", body=request).execute()
+                result["id"] = sent.get("id")
+            else:
+                created = self.service.users().drafts().create(
+                    userId="me", body={"message": request}
+                ).execute()
+                result["draft_id"] = created.get("id")
+            logger.info(f"Gmail reply {'sent' if draft is False else 'drafted'} in thread {thread_id}")
+            return result
+        except Exception as e:
+            logger.error(f"Gmail reply error for {message_id}: {type(e).__name__}")
+            return {"error": str(e)}
+    
     def trash_email(self, message_id: str) -> Dict[str, Any]:
         """Move an email to trash."""
         if not message_id:
@@ -354,6 +434,19 @@ def gmail_draft_email(to: str, subject: str, body: str) -> Dict[str, Any]:
         Dict with draft_id
     """
     return GmailTool().draft_email(to, subject, body)
+
+
+def gmail_draft_reply(message_id: str, body: str) -> Dict[str, Any]:
+    """Create a Gmail draft that answers an email in its thread (doesn't send).
+
+    Args:
+        message_id: Gmail message ID of the email to answer
+        body: Reply text
+
+    Returns:
+        Dict with draft_id, thread_id and to
+    """
+    return GmailTool().reply_email(message_id, body)
 
 
 def gmail_trash_email(message_id: str) -> Dict[str, Any]:
