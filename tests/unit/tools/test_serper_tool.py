@@ -9,6 +9,7 @@ from praisonai_tools.tools.serper_tool import SerperTool
 def _mock_requests(response_json):
     """Return a MagicMock standing in for the lazily-imported ``requests`` module."""
     response = MagicMock()
+    response.status_code = 200
     response.json.return_value = response_json
     requests = MagicMock()
     requests.post.return_value = response
