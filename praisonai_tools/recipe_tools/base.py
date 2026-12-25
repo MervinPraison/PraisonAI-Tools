@@ -215,7 +215,7 @@ class ProviderToolBase(RecipeToolBase):
     _PROVIDERS = {
         "openai": ("OPENAI_API_KEY", "openai", "openai"),
         "anthropic": ("ANTHROPIC_API_KEY", "anthropic", "anthropic"),
-        "google": ("GOOGLE_API_KEY", "google.generativeai", "google-generativeai"),
+        "google": ("GOOGLE_API_KEY", "google.genai", "google-genai"),
     }
     base_url: Optional[str] = None
     
@@ -254,8 +254,7 @@ class ProviderToolBase(RecipeToolBase):
             import anthropic
             self._client = anthropic.Anthropic(api_key=self.api_key)
         elif self.provider == "google":
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key)
-            self._client = genai.GenerativeModel(self.model)
+            import google.genai as genai
+            self._client = genai.Client(api_key=self.api_key)
         
         return self._client

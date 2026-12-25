@@ -99,13 +99,16 @@ class LLMTool(ProviderToolBase):
             prompt: The user prompt
             system: Optional system message
             messages: Optional conversation history
-            temperature: Override default temperature
+            temperature: Override default temperature (not sent to Anthropic, which refuses it)
             max_tokens: Override default max tokens
-            json_schema: Optional JSON schema for structured output
-            seed: Optional seed for reproducibility
+            json_schema: Ask for JSON output (not sent to Anthropic)
+            seed: Optional seed for reproducibility (not sent to Anthropic)
             
         Returns:
             LLMResponse with the completion
+        
+        Raises:
+            ValueError: If Anthropic or Google returns no text, for example a blocked request
         """
         temp = temperature if temperature is not None else self.temperature
         max_tok = max_tokens if max_tokens is not None else self.max_tokens
@@ -124,11 +127,59 @@ class LLMTool(ProviderToolBase):
         if self.provider in ["openai", "ollama"]:
             return self._complete_openai(client, msg_list, temp, max_tok, json_schema, seed)
         elif self.provider == "anthropic":
-            return self._complete_anthropic(client, msg_list, temp, max_tok, system)
+            if json_schema:
+                logger.debug("json_schema is not sent to Anthropic; ask for JSON in the prompt")
+            if seed is not None:
+                logger.debug("seed is not sent to Anthropic: it has no such setting")
+            return self._complete_anthropic(client, msg_list, max_tok)
         elif self.provider == "google":
-            return self._complete_google(client, prompt, temp, max_tok)
+            return self._complete_google(client, msg_list, temp, max_tok, json_schema, seed)
         else:
             raise ValueError(f"Unsupported provider: {self.provider}")
+    
+    @staticmethod
+    def _split_system(messages: List[Dict]) -> tuple:
+        """Return the joined system texts and the other messages."""
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system" and m["content"])
+        return system, [m for m in messages if m["role"] != "system"]
+    
+    def _anthropic_request(self, messages: List[Dict], max_tokens: int) -> Dict[str, Any]:
+        """Arguments for Anthropic's ``messages.create`` and ``messages.stream``.
+        
+        There is no temperature: Anthropic's current API refuses it for every model.
+        """
+        system, messages = self._split_system(messages)
+        request = {"model": self.model, "messages": messages, "max_tokens": max_tokens}
+        if system:
+            request["system"] = system
+        return request
+    
+    def _google_request(
+        self,
+        messages: List[Dict],
+        temperature: float,
+        max_tokens: int,
+        json_schema: Optional[Dict] = None,
+        seed: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Arguments for ``models.generate_content`` and its streaming twin."""
+        system, messages = self._split_system(messages)
+        config: Dict[str, Any] = {"temperature": temperature, "max_output_tokens": max_tokens}
+        if system:
+            config["system_instruction"] = system
+        if seed is not None:
+            config["seed"] = seed
+        if json_schema:
+            config["response_mime_type"] = "application/json"
+        return {
+            "model": self.model,
+            "contents": [
+                {"role": "model" if m["role"] == "assistant" else "user",
+                 "parts": [{"text": m["content"]}]}
+                for m in messages
+            ],
+            "config": config,
+        }
     
     def _chat_params(self, temperature: float, max_tokens: int) -> Dict[str, Any]:
         """Output limit and temperature for the OpenAI-compatible chat API."""
@@ -179,29 +230,19 @@ class LLMTool(ProviderToolBase):
         self,
         client,
         messages: List[Dict],
-        temperature: float,
         max_tokens: int,
-        system: Optional[str] = None,
     ) -> LLMResponse:
         """Complete using Anthropic API."""
-        # Filter out system message and use it separately
-        filtered_messages = [m for m in messages if m["role"] != "system"]
+        response = client.messages.create(**self._anthropic_request(messages, max_tokens))
         
-        kwargs = {
-            "model": self.model,
-            "messages": filtered_messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        
-        if system:
-            kwargs["system"] = system
-        
-        response = client.messages.create(**kwargs)
+        # Newer models can put a thinking block before the text.
+        content = "".join(block.text for block in response.content if block.type == "text")
+        if not content:
+            raise ValueError(f"Anthropic returned no text (reason: {response.stop_reason})")
         
         return LLMResponse(
             success=True,
-            content=response.content[0].text,
+            content=content,
             model=response.model,
             provider=self.provider,
             usage={
@@ -212,31 +253,51 @@ class LLMTool(ProviderToolBase):
             finish_reason=response.stop_reason,
         )
     
+    @staticmethod
+    def _google_reason(response) -> str:
+        """Why Google stopped, or why it blocked the prompt; empty when it does not say."""
+        if response.candidates:
+            reason = response.candidates[0].finish_reason
+        else:  # the prompt itself was blocked
+            reason = response.prompt_feedback.block_reason if response.prompt_feedback else None
+        return reason.name.lower() if reason else ""
+    
     def _complete_google(
         self,
         client,
-        prompt: str,
+        messages: List[Dict],
         temperature: float,
         max_tokens: int,
+        json_schema: Optional[Dict] = None,
+        seed: Optional[int] = None,
     ) -> LLMResponse:
-        """Complete using Google Generative AI."""
-        generation_config = {
-            "temperature": temperature,
-            "max_output_tokens": max_tokens,
-        }
-        
-        response = client.generate_content(
-            prompt,
-            generation_config=generation_config,
+        """Complete using the Google Gen AI SDK."""
+        response = client.models.generate_content(
+            **self._google_request(messages, temperature, max_tokens, json_schema, seed)
         )
+        finish_reason = self._google_reason(response)
+        if not response.text:
+            raise ValueError(f"Google returned no text (reason: {finish_reason or 'unknown'})")
+        
+        counts = response.usage_metadata
+        usage = {}
+        if counts:
+            prompt_tokens = counts.prompt_token_count or 0
+            total_tokens = counts.total_token_count or 0
+            usage = {
+                "prompt_tokens": prompt_tokens,
+                # The hidden reasoning is billed as output, so it counts as completion.
+                "completion_tokens": (counts.candidates_token_count or 0) + (counts.thoughts_token_count or 0),
+                "total_tokens": total_tokens,
+            }
         
         return LLMResponse(
             success=True,
             content=response.text,
             model=self.model,
             provider=self.provider,
-            usage={},
-            finish_reason="stop",
+            usage=usage,
+            finish_reason=finish_reason,
         )
     
     def stream(
@@ -269,28 +330,27 @@ class LLMTool(ProviderToolBase):
                 **self._chat_params(temp, max_tok),
             )
             for chunk in response:
-                if chunk.choices[0].delta.content:
+                # Some servers send a last chunk with the token counts and no choices.
+                if chunk.choices and chunk.choices[0].delta.content:
                     yield chunk.choices[0].delta.content
         
         elif self.provider == "anthropic":
-            with client.messages.stream(
-                model=self.model,
-                messages=messages,
-                temperature=temp,
-                max_tokens=max_tok,
-            ) as stream:
+            with client.messages.stream(**self._anthropic_request(messages, max_tok)) as stream:
                 for text in stream.text_stream:
                     yield text
         
         elif self.provider == "google":
-            response = client.generate_content(
-                prompt,
-                generation_config={"temperature": temp, "max_output_tokens": max_tok},
-                stream=True,
+            response = client.models.generate_content_stream(
+                **self._google_request(messages, temp, max_tok)
             )
+            answered, reason = False, ""
             for chunk in response:
+                reason = self._google_reason(chunk) or reason
                 if chunk.text:
+                    answered = True
                     yield chunk.text
+            if not answered:
+                raise ValueError(f"Google returned no text (reason: {reason or 'unknown'})")
     
     def extract_json(
         self,

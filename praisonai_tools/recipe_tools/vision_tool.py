@@ -214,7 +214,10 @@ class VisionTool(ProviderToolBase):
             ]
         )
         
-        content = response.content[0].text
+        # Newer models can put a thinking block before the text.
+        content = "".join(block.text for block in response.content if block.type == "text")
+        if not content:
+            raise ValueError(f"Anthropic returned no text for this image (reason: {response.stop_reason})")
         
         return VisionResult(
             success=True,
@@ -232,10 +235,25 @@ class VisionTool(ProviderToolBase):
         include_text: bool,
     ) -> VisionResult:
         """Analyze using Google Vision."""
-        import PIL.Image
+        with open(image_path, "rb") as f:
+            data = f.read()
+        # The extension proves nothing: do not send a file that is no image.
+        is_webp = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        if not is_webp and not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM")):
+            raise ValueError(f"Not an image: {image_path}")
+        response = client.models.generate_content(
+            model=self.model,
+            contents=[{
+                "role": "user",
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": self._get_mime_type(image_path), "data": data}},
+                ],
+            }],
+        )
         
-        image = PIL.Image.open(image_path)
-        response = client.generate_content([prompt, image])
+        if not response.text:
+            raise ValueError("Google returned no text for this image; the request may have been blocked")
         
         return VisionResult(
             success=True,
