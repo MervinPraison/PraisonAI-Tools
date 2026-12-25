@@ -14,6 +14,7 @@ HISTORY = [
     LLMMessage(role="user", content="first"),
     LLMMessage(role="assistant", content="answer"),
 ]
+PNG = b"\x89PNG\r\n\x1a\npixels"
 
 
 class AnthropicMessages:
@@ -141,7 +142,7 @@ def test_google_blocked_is_an_error(monkeypatch, blocked, reason):
 
 def test_anthropic_refusal_is_an_error(tmp_path):
     image = tmp_path / "a.png"
-    image.write_bytes(b"pixels")
+    image.write_bytes(PNG)
     refused = NS(content=[], model="m-1", stop_reason="refusal", usage=NS(input_tokens=3, output_tokens=0))
     for cls, call in (
         (LLMTool, lambda tool: tool.complete("hi")),
@@ -178,22 +179,38 @@ def test_openai_stream_skips_chunk_without_choices():
     assert list(tool.stream("hi")) == ["ok"]
 
 
-@pytest.mark.parametrize("name,mime", [("a.png", "image/png"), ("a.jpg", "image/jpeg")])
-def test_google_vision(tmp_path, name, mime):
+@pytest.mark.parametrize("name,mime,data", [
+    ("a.png", "image/png", PNG),
+    ("a.jpg", "image/jpeg", b"\xff\xd8\xff\xe0"),
+    ("a.gif", "image/gif", b"GIF89a"),
+    ("a.webp", "image/webp", b"RIFF\x04\x00\x00\x00WEBP"),
+    ("a.bmp", "image/bmp", b"BM\x00"),
+])
+def test_google_vision(tmp_path, name, mime, data):
     image = tmp_path / name
-    image.write_bytes(b"pixels")
+    image.write_bytes(data)
     tool, api = _tool(VisionTool, "google", redact_pii=False)
     assert tool.ask(str(image), "What is this?") == "ok"
     assert api.sent["model"] == "m"
     assert api.sent["contents"] == [{"role": "user", "parts": [
         {"text": "What is this?"},
-        {"inline_data": {"mime_type": mime, "data": b"pixels"}},
+        {"inline_data": {"mime_type": mime, "data": data}},
     ]}]
+
+
+@pytest.mark.parametrize("data", [b"", b"TOKEN=secret", b"RIFF\x04\x00\x00\x00WAVE"])
+def test_google_vision_does_not_send_other_files(tmp_path, data):
+    image = tmp_path / "a.png"
+    image.write_bytes(data)
+    tool, api = _tool(VisionTool, "google")
+    with pytest.raises(ValueError, match="Not an image"):
+        tool.ask(str(image), "What is this?")
+    assert not hasattr(api, "sent")
 
 
 def test_google_vision_without_text_is_an_error(tmp_path):
     image = tmp_path / "a.png"
-    image.write_bytes(b"pixels")
+    image.write_bytes(PNG)
     tool, api = _tool(VisionTool, "google")
     api.text = None
     with pytest.raises(ValueError, match="no text"):
@@ -202,6 +219,6 @@ def test_google_vision_without_text_is_an_error(tmp_path):
 
 def test_anthropic_vision_skips_thinking(tmp_path):
     image = tmp_path / "a.png"
-    image.write_bytes(b"pixels")
+    image.write_bytes(PNG)
     tool, _ = _tool(VisionTool, "anthropic")
     assert tool.ask(str(image), "What is this?") == "ok"

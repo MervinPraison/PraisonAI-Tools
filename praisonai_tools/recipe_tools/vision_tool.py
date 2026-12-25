@@ -237,6 +237,10 @@ class VisionTool(ProviderToolBase):
         """Analyze using Google Vision."""
         with open(image_path, "rb") as f:
             data = f.read()
+        # The extension proves nothing: do not send a file that is no image.
+        is_webp = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        if not is_webp and not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM")):
+            raise ValueError(f"Not an image: {image_path}")
         response = client.models.generate_content(
             model=self.model,
             contents=[{
