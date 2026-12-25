@@ -19,6 +19,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._token_file import save_token_file
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -89,8 +90,7 @@ class OutlookTool(BaseTool):
             self._token = result["access_token"]
             # Cache the token
             if cache.has_state_changed:
-                with open(self.token_file, "w") as f:
-                    f.write(cache.serialize())
+                save_token_file(self.token_file, cache.serialize())
             return self._token
 
         raise ValueError(f"Failed to acquire token: {result.get('error_description', result)}")

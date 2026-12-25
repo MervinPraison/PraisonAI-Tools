@@ -97,6 +97,10 @@ stripe = [
 hubspot = [
     "requests>=2.28.0",
 ]
+google-workspace = [
+    "google-api-python-client>=2.140.0",
+    "google-auth-oauthlib>=1.2.0",
+]
 
 [project.urls]
 Homepage = "https://docs.praison.ai"

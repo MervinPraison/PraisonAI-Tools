@@ -43,6 +43,47 @@ _MD_PREFIX = {
 }
 
 
+# Notion takes at most 2,000 characters per text object and 100 of those per
+# block. Half of that is safe however an emoji is counted.
+_TEXT_CHARS = 1000
+
+
+# Columns of these types have always been returned under their own name.
+_PLAIN_TYPES = ("title", "rich_text", "number", "select", "multi_select", "checkbox", "date")
+
+
+def _plain_text(rich_text: Optional[List[Dict[str, Any]]]) -> str:
+    """Join rich text: Notion splits it wherever the formatting changes."""
+    return "".join(part.get("plain_text", "") for part in rich_text or [])
+
+
+def _property_value(prop: Dict[str, Any]) -> Any:
+    """Return a database property as a plain value, or None when it is empty."""
+    value = prop.get(prop.get("type"))
+    if prop.get("type") in ("title", "rich_text"):
+        return _plain_text(value)
+    if prop.get("type") in ("select", "status"):
+        return value.get("name") if value else None
+    if prop.get("type") in ("multi_select", "people"):
+        # Notion leaves out names that the integration may not see.
+        return [item.get("name") or item.get("id") for item in value or []]
+    if prop.get("type") == "date":
+        return value.get("start") if value else None
+    return value
+
+
+def _paragraphs(text: str) -> List[Dict[str, Any]]:
+    """Split plain text into paragraph blocks that Notion accepts."""
+    parts = [
+        {"type": "text", "text": {"content": text[i:i + _TEXT_CHARS]}}
+        for i in range(0, len(text), _TEXT_CHARS)
+    ]
+    return [
+        {"object": "block", "type": "paragraph", "paragraph": {"rich_text": parts[i:i + 100]}}
+        for i in range(0, len(parts), 100)
+    ]
+
+
 def _with_marker(marker: str, text: str) -> str:
     """Prefix *text* so that its later lines stay inside the same block."""
     rest = marker if marker == "> " else " " * len(marker)
@@ -55,7 +96,7 @@ def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
     for block in blocks:
         btype = block.get("type", "")
         data = block.get(btype) or {}
-        text = "".join(rt.get("plain_text", "") for rt in data.get("rich_text", []))
+        text = _plain_text(data.get("rich_text"))
         if btype == "to_do":
             box = f"[{'x' if data.get('checked') else ' '}] "
             lines.append(_with_marker("- ", box + text))
@@ -197,9 +238,7 @@ class NotionTool(BaseTool):
                 props = item.get("properties", {})
                 for prop in props.values():
                     if prop.get("type") == "title":
-                        title_arr = prop.get("title", [])
-                        if title_arr:
-                            title = title_arr[0].get("plain_text", "")
+                        title = _plain_text(prop.get("title"))
                         break
                 
                 items.append({
@@ -210,10 +249,7 @@ class NotionTool(BaseTool):
                     "created_time": item.get("created_time"),
                 })
             elif obj_type == "database":
-                title = ""
-                title_arr = item.get("title", [])
-                if title_arr:
-                    title = title_arr[0].get("plain_text", "")
+                title = _plain_text(item.get("title"))
                 
                 items.append({
                     "id": item.get("id"),
@@ -245,9 +281,7 @@ class NotionTool(BaseTool):
         props = result.get("properties", {})
         for prop in props.values():
             if prop.get("type") == "title":
-                title_arr = prop.get("title", [])
-                if title_arr:
-                    title = title_arr[0].get("plain_text", "")
+                title = _plain_text(prop.get("title"))
                 break
         
         return {
@@ -338,15 +372,7 @@ class NotionTool(BaseTool):
         
         # Add content as children blocks
         if content:
-            data["children"] = [
-                {
-                    "object": "block",
-                    "type": "paragraph",
-                    "paragraph": {
-                        "rich_text": [{"type": "text", "text": {"content": content}}]
-                    }
-                }
-            ]
+            data["children"] = _paragraphs(content)
         
         result = self._request("POST", "pages", data)
         
@@ -372,53 +398,43 @@ class NotionTool(BaseTool):
             database_id: Database ID
             filter_obj: Notion filter object
             sorts: Sort configuration
-            limit: Max results
+            limit: Max rows, over as many requests as needed
             
         Returns:
-            List of database entries
+            List of database entries. Properties of a type without a simple
+            value (relations, formulas) are returned as Notion sends them. A
+            link column named "url" is returned as "userDefined:url", because
+            "url" is the link of the row itself.
         """
         if not database_id:
             return [{"error": "database_id is required"}]
         
-        data = {"page_size": min(limit, 100)}
+        data: Dict[str, Any] = {}
         if filter_obj:
             data["filter"] = filter_obj
         if sorts:
             data["sorts"] = sorts
         
-        result = self._request("POST", f"databases/{database_id}/query", data)
-        
-        if "error" in result:
-            return [result]
-        
-        items = []
-        for item in result.get("results", []):
-            props = item.get("properties", {})
-            
-            # Extract property values
-            extracted = {"id": item.get("id"), "url": item.get("url")}
-            for name, prop in props.items():
-                prop_type = prop.get("type")
-                if prop_type == "title":
-                    arr = prop.get("title", [])
-                    extracted[name] = arr[0].get("plain_text", "") if arr else ""
-                elif prop_type == "rich_text":
-                    arr = prop.get("rich_text", [])
-                    extracted[name] = arr[0].get("plain_text", "") if arr else ""
-                elif prop_type == "number":
-                    extracted[name] = prop.get("number")
-                elif prop_type == "select":
-                    sel = prop.get("select")
-                    extracted[name] = sel.get("name") if sel else None
-                elif prop_type == "multi_select":
-                    extracted[name] = [s.get("name") for s in prop.get("multi_select", [])]
-                elif prop_type == "checkbox":
-                    extracted[name] = prop.get("checkbox")
-                elif prop_type == "date":
-                    date = prop.get("date")
-                    extracted[name] = date.get("start") if date else None
-            
-            items.append(extracted)
+        items: List[Dict[str, Any]] = []
+        while len(items) < limit:
+            # Notion returns at most 100 rows per request.
+            data["page_size"] = min(limit - len(items), 100)
+            result = self._request("POST", f"databases/{database_id}/query", data)
+            if "error" in result:
+                return [result]
+            for item in result.get("results", []):
+                extracted = {"id": item.get("id"), "url": item.get("url")}
+                for name, prop in item.get("properties", {}).items():
+                    if name in ("id", "url") and prop.get("type") not in _PLAIN_TYPES:
+                        # Keep the row's own ID and link. Notion's own tools
+                        # use this prefix for such columns too.
+                        name = f"userDefined:{name}"
+                    extracted[name] = _property_value(prop)
+                items.append(extracted)
+            cursor = result.get("next_cursor")
+            if not result.get("has_more") or not cursor or cursor == data.get("start_cursor"):
+                break
+            data["start_cursor"] = cursor
         
         return items
     
@@ -439,10 +455,7 @@ class NotionTool(BaseTool):
         if "error" in result:
             return result
         
-        title = ""
-        title_arr = result.get("title", [])
-        if title_arr:
-            title = title_arr[0].get("plain_text", "")
+        title = _plain_text(result.get("title"))
         
         # Extract property schema
         props = {}
