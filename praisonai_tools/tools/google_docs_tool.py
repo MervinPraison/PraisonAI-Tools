@@ -112,7 +112,11 @@ class GoogleDocsTool(BaseTool):
             return {"error": str(e)}
 
     def create_document(self, title: str, text: str = "") -> Dict[str, Any]:
-        """Create a document and return its ID and link."""
+        """Create a document and return its ID and link.
+
+        With a service account and no GOOGLE_SERVICE_ACCOUNT_SUBJECT, the
+        document belongs to the service account and not to a person.
+        """
         if not title:
             return {"error": "title is required"}
         try:
