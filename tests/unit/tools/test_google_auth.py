@@ -9,11 +9,12 @@ import pytest
 from praisonai_tools import list_tools
 from praisonai_tools.tools.gmail_tool import GmailTool
 from praisonai_tools.tools.google_calendar_tool import GoogleCalendarTool
+from praisonai_tools.tools.google_docs_tool import GoogleDocsTool
 from praisonai_tools.tools.google_drive_tool import GoogleDriveTool
 from praisonai_tools.tools.google_sheets_tool import GoogleSheetsTool
 
 AUTH = "https://www.googleapis.com/auth/"
-TOOLS = [GmailTool, GoogleCalendarTool, GoogleDriveTool, GoogleSheetsTool]
+TOOLS = [GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool]
 
 
 class FakeCreds:

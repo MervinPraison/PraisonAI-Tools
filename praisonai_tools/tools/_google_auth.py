@@ -14,6 +14,7 @@ _AUTH = "https://www.googleapis.com/auth/"
 # A saved token with the broader scope on the right also works.
 _BROADER_SCOPE = {
     _AUTH + "gmail.modify": "https://mail.google.com/",
+    _AUTH + "documents": _AUTH + "drive",
     _AUTH + "spreadsheets": _AUTH + "drive",
 }
 
