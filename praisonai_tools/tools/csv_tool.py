@@ -10,11 +10,19 @@ Usage:
 """
 
 import logging
+import re
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
+
+# $FILE on its own, or a reader with options such as read_csv($FILE, delim='|'). Parentheses and
+# semicolons are read inside '...' only, and only where nothing else can start or end a quoted text.
+_FILE_SOURCE = re.compile(
+    r"""\b(?i:read|sniff)_\w+\s*\(\s*(?:\$FILE|\[\s*\$FILE\s*\])\s*(?:,(?:[^();]*|(?:'[^'\\]*'|[^();'"$\\/-])*))?\)"""
+    r"|\$FILE\b")
 
 
 class CSVTool(BaseTool):
@@ -77,19 +85,46 @@ class CSVTool(BaseTool):
             return {"error": str(e)}
     
     def query(self, file_path: str, sql: str) -> List[Dict[str, Any]]:
-        """Query CSV with SQL using DuckDB."""
+        """Query one CSV file with SQL using DuckDB.
+
+        ``$FILE`` stands for the file, for example ``SELECT count(*) FROM $FILE``. The file is
+        loaded first; the SQL then runs without access to other files or the network.
+        """
         if not file_path or not sql:
             return [{"error": "file_path and sql are required"}]
         
         try:
             import duckdb
-            result = duckdb.query(sql.replace("$FILE", f"'{file_path}'")).fetchdf()
-            return result.to_dict(orient="records")
+            with duckdb.connect(":memory:") as connection:
+                sql = _load_file(connection, file_path, sql)
+                connection.execute("SET enable_external_access = false")
+                connection.execute("SET lock_configuration = true")
+                return connection.execute(sql).fetchdf().to_dict(orient="records")
         except ImportError:
             return [{"error": "duckdb not installed for SQL queries"}]
         except Exception as e:
             logger.error(f"CSV query error: {e}")
             return [{"error": str(e)}]
+
+
+def _load_file(connection: Any, file_path: str, sql: str) -> str:
+    """Load the file into a table for each way the SQL reads it, and return the SQL with the table names."""
+    path = "'" + str(file_path).replace("'", "''") + "'"
+    name = '"' + Path(file_path).name.split(".")[0].replace('"', '""') + '"'  # the name DuckDB gives the file
+    if name == '""':  # .csv
+        name = "file"
+    tables: Dict[str, str] = {}
+
+    def table(match):
+        source = match.group(0).replace("$FILE", path)
+        if source not in tables:
+            schema = f"csv_tool_{len(tables)}"
+            connection.execute(f"CREATE SCHEMA {schema}")
+            connection.execute(f"CREATE TABLE {schema}.{name} AS SELECT * FROM {source}")
+            tables[source] = f"{schema}.{name}"
+        return tables[source]
+
+    return _FILE_SOURCE.sub(table, sql.replace(path, "$FILE"))
 
 
 def read_csv(file_path: str, limit: int = 100) -> List[Dict[str, Any]]:

@@ -12,6 +12,7 @@ Usage:
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools import _expression
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -110,14 +111,14 @@ class PandasTool(BaseTool):
             return {"error": str(e)}
     
     def query(self, file_path: str, expr: str) -> List[Dict[str, Any]]:
-        """Query DataFrame."""
+        """Return the rows that match a filter such as ``age > 30 and name.str.startswith('A')``."""
         if not file_path or not expr:
             return [{"error": "file_path and expr are required"}]
         
         try:
             import pandas as pd
             df = pd.read_csv(file_path)
-            result = df.query(expr)
+            result = _expression.filter_rows(df, expr)
             return result.to_dict(orient="records")
         except ImportError:
             return [{"error": "pandas not installed"}]

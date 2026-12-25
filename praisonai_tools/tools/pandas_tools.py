@@ -17,6 +17,8 @@ from importlib import util
 import json
 import os
 
+from praisonai_tools.tools import _expression
+
 # Import pandas for type hints, but don't use it until we check it's installed
 if util.find_spec("pandas") is not None:
     import pandas as pd
@@ -143,7 +145,7 @@ class PandasTools:
             pd.DataFrame or Dict: Filtered DataFrame if successful, error dict if failed
         """
         try:
-            return df.query(query)
+            return _expression.filter_rows(df, query)
         except Exception as e:
             error_msg = f"Error filtering data with query '{query}': {str(e)}"
             logging.error(error_msg)
