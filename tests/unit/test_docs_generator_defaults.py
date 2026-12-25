@@ -143,6 +143,9 @@ def test_rust_script_writes_the_same_pages(tmp_path):
         root.mkdir()
         (root / "docs.json").write_text(json.dumps({"navigation": {"tabs": [{"tab": "SDK", "groups": [
             {"group": "Reference", "pages": []}]}]}}))
+        own_page = root / "docs/sdk/reference/rust/functions/own.mdx"
+        own_page.parent.mkdir(parents=True)
+        own_page.write_text("written by hand")
         generate(root)
         return {str(f.relative_to(root)): f.read_text() for f in root.rglob("*") if f.is_file()}
 
@@ -153,4 +156,6 @@ def test_rust_script_writes_the_same_pages(tmp_path):
     from_generator = pages("generator", lambda root: generator_mod.ReferenceDocsGenerator(
         docs_root=str(root), source_root=str(tmp_path / "checkout")).generate_package("rust"))
     assert "docs/sdk/reference/rust/functions/Greeter-greet.mdx" in from_script
+    # Only the generator deletes pages that it did not write.
+    assert from_script.pop("docs/sdk/reference/rust/functions/own.mdx") == "written by hand"
     assert from_script == from_generator

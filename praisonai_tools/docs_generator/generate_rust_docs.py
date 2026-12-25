@@ -34,7 +34,7 @@ def main():
     
     generator = ReferenceDocsGenerator(docs_root=args.docs_root)
     generator.paths["rust"]["source"] = rust_path
-    generator.generate_package("rust", dry_run=args.dry_run)
+    generator.generate_package("rust", dry_run=args.dry_run, delete_orphans=False)
 
 
 if __name__ == "__main__":
