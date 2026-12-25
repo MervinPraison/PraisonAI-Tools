@@ -22,6 +22,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +63,8 @@ class WeatherTool(BaseTool):
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            logger.error(f"Weather API error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Weather API error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def _geocode(self, location: str) -> Optional[Dict]:
         """Convert location name to coordinates."""

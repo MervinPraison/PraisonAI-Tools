@@ -1,6 +1,12 @@
-"""Shared by the tools that call a web service with ``requests``."""
+"""Shared by the tools that call a web service."""
 
+import functools
+import inspect
+import logging
+import re
+from http.client import responses
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 # Where services put the reason for a refusal, most telling first.
 _REASON_KEYS = (
@@ -50,3 +56,119 @@ def http_error(response: Any, service: str) -> Optional[Dict[str, Any]]:
     if retry_after:
         error["retry_after"] = retry_after
     return error
+
+
+_LIBRARIES = {"http", "httpx", "requests", "urllib3"}
+_KEY_HINT = "check the key for spaces and line breaks"
+_SCHEME_HINT = "the address must start with http:// or https://"
+_URL_HINT = "check the address, and the host in the settings"
+_HINTS = {
+    "ChunkedEncodingError": "the connection broke during the answer",
+    "InvalidHeader": _KEY_HINT,
+    "InvalidProxyURL": _URL_HINT,
+    "InvalidSchema": _SCHEME_HINT,
+    "InvalidURL": _URL_HINT,
+    "LocalProtocolError": _KEY_HINT,
+    "LocationParseError": _URL_HINT,
+    "MissingSchema": _SCHEME_HINT,
+    "ProxyError": "no connection through the proxy",
+    "SSLError": "no secure connection",
+    "UnsupportedProtocol": _SCHEME_HINT,
+}
+# Help pages of Google stay readable: they say how to enable an API.
+_ADDRESS = re.compile(
+    r"""(?i)(\b[a-z][a-z0-9+.-]{0,20}://(?!(?:console\.cloud|developers)\.google\.com/)|with url: )"""
+    r"""\S*[^\s'"<>),.:;\]}]"""
+)
+
+
+def _is_request_error(exc: BaseException) -> bool:
+    libraries = {base.__module__.split(".")[0] for base in type(exc).__mro__}
+    return bool(libraries & _LIBRARIES) and not hasattr(exc, "doc")  # ``doc``: the answer is not JSON
+
+
+def _cause_text(exc: BaseException) -> str:
+    """What a request error started from, such as `` (Connection refused)``, or an empty text."""
+    cause = exc
+    for _ in range(10):  # requests and urllib3 keep the cause in ``args`` or ``reason``
+        inner = (cause.__cause__, getattr(cause, "reason", None), *cause.args)
+        found = next((item for item in inner if isinstance(item, BaseException)), None)
+        if found is None:
+            break
+        cause = found
+    if isinstance(cause, OSError) and not _is_request_error(cause):
+        text = _ADDRESS.sub(r"\1...", cause.strerror or str(cause))
+        if text:
+            return f" ({text})"
+    return "" if type(cause).__name__ == type(exc).__name__ else f" ({type(cause).__name__})"
+
+
+def error_text(exc: BaseException) -> str:
+    """The text to return and to log when a request raised ``exc``.
+
+    An error of a request library gives its type and status or cause, such as ``HTTPError: 401 Unauthorized``
+    or ``ConnectionError (Connection refused)``. Any other error keeps its message, with ``...`` for an address.
+    """
+    if not _is_request_error(exc):
+        return _ADDRESS.sub(r"\1...", str(exc))
+    name = type(exc).__name__
+    status = getattr(getattr(exc, "response", None), "status_code", None) or 0
+    if status >= 400:
+        return f"{name}: {status} {responses.get(status, '')}".rstrip()
+    return name + (f": {_HINTS[name]}" if name in _HINTS else "") + _cause_text(exc)
+
+
+def hide(value: Any, *keys: Optional[str]) -> Any:
+    """``value`` with ``***`` for each of the ``keys``, also inside dicts and lists."""
+    if isinstance(value, dict):
+        return {name: hide(item, *keys) for name, item in value.items()}
+    if isinstance(value, list):
+        return [hide(item, *keys) for item in value]
+    if isinstance(value, str):
+        for key in filter(None, ((key or "").strip() for key in keys)):
+            value = value.replace(key, "***").replace(quote(key, safe=""), "***")
+    return value
+
+
+def short_request_errors(key: str):
+    """Class decorator: a public method raises the same request error with ``error_text`` as its message.
+
+    Its result shows ``***`` for the value of the attribute ``key``. For plain methods that use ``requests``.
+    """
+    def wrap(method):
+        @functools.wraps(method)
+        def call(self, *args, **kwargs):
+            try:
+                return hide(method(self, *args, **kwargs), getattr(self, key))
+            except Exception as exc:
+                if not _is_request_error(exc):
+                    raise
+                exc.args = (error_text(exc),)
+                raise exc from None
+        return call
+
+    def decorate(cls):
+        for name, method in list(vars(cls).items()):
+            if inspect.isfunction(method) and not name.startswith("_") and name != "run":  # ``run`` calls the others
+                setattr(cls, name, wrap(method))
+        return cls
+    return decorate
+
+
+_KEYS = re.compile(
+    r"""(?i)([?&][\w-]*(?:key|token|secret|password|appid|signature)=)["']?[^&\s"']+"""
+    r"""|(/bot(?=["']?[^/\s"']*(?::|%3A))|/webhooks/\d+/)["']?[^/?\s"']+"""
+)
+
+
+def _mask_keys(record: logging.LogRecord) -> bool:
+    """Log filter: ``***`` for the keys in the addresses that the request libraries log."""
+    message = record.getMessage()
+    masked = _KEYS.sub(r"\1\2***", message)
+    if masked != message:
+        record.msg, record.args = masked, ()
+    return True
+
+
+for _name in ("httpx", "httpcore.http11", "urllib3.connection", "urllib3.connectionpool", "urllib3.util.retry"):
+    logging.getLogger(_name).addFilter(_mask_keys)

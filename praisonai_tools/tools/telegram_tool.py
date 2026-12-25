@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text, hide
 
 logger = logging.getLogger(__name__)
 
@@ -59,12 +60,12 @@ class TelegramTool(BaseTool):
             result = response.json()
             
             if not result.get("ok"):
-                return {"error": result.get("description", "Unknown error")}
+                return {"error": hide(result.get("description", "Unknown error"), self.token)}
             
             return result
         except Exception as e:
-            logger.error(f"Telegram API error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Telegram API error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def run(
         self,

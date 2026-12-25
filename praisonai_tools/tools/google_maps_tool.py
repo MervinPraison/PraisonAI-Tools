@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +92,8 @@ class GoogleMapsTool(BaseTool):
                 "place_id": result.get("place_id"),
             }
         except Exception as e:
-            logger.error(f"Google Maps geocode error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Google Maps geocode error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def reverse_geocode(self, lat: float, lng: float) -> Dict[str, Any]:
         """Reverse geocode coordinates."""
@@ -110,8 +111,8 @@ class GoogleMapsTool(BaseTool):
                 "place_id": result.get("place_id"),
             }
         except Exception as e:
-            logger.error(f"Google Maps reverse_geocode error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Google Maps reverse_geocode error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def search_places(self, query: str, location: Optional[str] = None, radius: int = 5000) -> List[Dict[str, Any]]:
         """Search for places."""
@@ -140,8 +141,8 @@ class GoogleMapsTool(BaseTool):
                 })
             return places
         except Exception as e:
-            logger.error(f"Google Maps search_places error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Google Maps search_places error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def place_details(self, place_id: str) -> Dict[str, Any]:
         """Get place details."""
@@ -162,8 +163,8 @@ class GoogleMapsTool(BaseTool):
                 "hours": place.get("opening_hours", {}).get("weekday_text"),
             }
         except Exception as e:
-            logger.error(f"Google Maps place_details error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Google Maps place_details error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def directions(self, origin: str, destination: str, mode: str = "driving") -> Dict[str, Any]:
         """Get directions."""
@@ -186,8 +187,8 @@ class GoogleMapsTool(BaseTool):
                 "steps": [s["html_instructions"] for s in leg["steps"][:10]],
             }
         except Exception as e:
-            logger.error(f"Google Maps directions error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Google Maps directions error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def distance(self, origin: str, destination: str) -> Dict[str, Any]:
         """Get distance between two points."""
@@ -206,8 +207,8 @@ class GoogleMapsTool(BaseTool):
                 "duration": element["duration"]["text"],
             }
         except Exception as e:
-            logger.error(f"Google Maps distance error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Google Maps distance error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def geocode_address(address: str) -> Dict[str, Any]:

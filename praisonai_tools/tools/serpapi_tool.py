@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import http_error
+from praisonai_tools.tools._http import error_text, hide, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ class SerpAPITool(BaseTool):
                 "num": num,
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
-            failed = http_error(resp, "SerpAPI")
+            failed = hide(http_error(resp, "SerpAPI"), self.api_key)
             if failed:
                 return [failed]
             data = resp.json()
@@ -83,8 +83,8 @@ class SerpAPITool(BaseTool):
                 })
             return results
         except Exception as e:
-            logger.error(f"SerpAPI search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"SerpAPI search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def images(self, query: str, num: int = 10) -> List[Dict[str, Any]]:
         """Image search."""
@@ -105,7 +105,7 @@ class SerpAPITool(BaseTool):
                 "tbm": "isch",
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
-            failed = http_error(resp, "SerpAPI")
+            failed = hide(http_error(resp, "SerpAPI"), self.api_key)
             if failed:
                 return [failed]
             data = resp.json()
@@ -119,8 +119,8 @@ class SerpAPITool(BaseTool):
                 })
             return results
         except Exception as e:
-            logger.error(f"SerpAPI images error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"SerpAPI images error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def news(self, query: str, num: int = 10) -> List[Dict[str, Any]]:
         """News search."""
@@ -141,7 +141,7 @@ class SerpAPITool(BaseTool):
                 "tbm": "nws",
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
-            failed = http_error(resp, "SerpAPI")
+            failed = hide(http_error(resp, "SerpAPI"), self.api_key)
             if failed:
                 return [failed]
             data = resp.json()
@@ -156,8 +156,8 @@ class SerpAPITool(BaseTool):
                 })
             return results
         except Exception as e:
-            logger.error(f"SerpAPI news error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"SerpAPI news error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def serpapi_search(query: str, num: int = 10) -> List[Dict[str, Any]]:

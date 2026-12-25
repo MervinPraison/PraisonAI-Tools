@@ -19,6 +19,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import short_request_errors
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,7 @@ GRAPH_API_VERSION = "v20.0"
 GRAPH_API_BASE = f"https://graph.threads.net/{GRAPH_API_VERSION}"
 
 
+@short_request_errors("access_token")
 class ThreadsTool(BaseTool):
     """Tool for Meta Threads API operations."""
 

@@ -19,6 +19,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +73,8 @@ class BrightDataTool(BaseTool):
                 "content": resp.text[:10000],
             }
         except Exception as e:
-            logger.error(f"BrightData scrape error: {e}")
-            return {"error": str(e)}
+            logger.error(f"BrightData scrape error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def brightdata_scrape(url: str) -> Dict[str, Any]:
