@@ -106,6 +106,9 @@ class LLMTool(ProviderToolBase):
             
         Returns:
             LLMResponse with the completion
+        
+        Raises:
+            ValueError: If Anthropic or Google returns no text, for example a blocked request
         """
         temp = temperature if temperature is not None else self.temperature
         max_tok = max_tokens if max_tokens is not None else self.max_tokens
@@ -232,10 +235,14 @@ class LLMTool(ProviderToolBase):
         """Complete using Anthropic API."""
         response = client.messages.create(**self._anthropic_request(messages, max_tokens))
         
+        # Newer models can put a thinking block before the text.
+        content = "".join(block.text for block in response.content if block.type == "text")
+        if not content:
+            raise ValueError(f"Anthropic returned no text (reason: {response.stop_reason})")
+        
         return LLMResponse(
             success=True,
-            # Newer models can put a thinking block before the text.
-            content="".join(block.text for block in response.content if block.type == "text"),
+            content=content,
             model=response.model,
             provider=self.provider,
             usage={
@@ -245,6 +252,15 @@ class LLMTool(ProviderToolBase):
             },
             finish_reason=response.stop_reason,
         )
+    
+    @staticmethod
+    def _google_reason(response) -> str:
+        """Why Google stopped, or why it blocked the prompt; empty when it does not say."""
+        if response.candidates:
+            reason = response.candidates[0].finish_reason
+        else:  # the prompt itself was blocked
+            reason = response.prompt_feedback.block_reason if response.prompt_feedback else None
+        return reason.name.lower() if reason else ""
     
     def _complete_google(
         self,
@@ -259,6 +275,9 @@ class LLMTool(ProviderToolBase):
         response = client.models.generate_content(
             **self._google_request(messages, temperature, max_tokens, json_schema, seed)
         )
+        finish_reason = self._google_reason(response)
+        if not response.text:
+            raise ValueError(f"Google returned no text (reason: {finish_reason or 'unknown'})")
         
         counts = response.usage_metadata
         usage = {}
@@ -271,18 +290,14 @@ class LLMTool(ProviderToolBase):
                 "completion_tokens": (counts.candidates_token_count or 0) + (counts.thoughts_token_count or 0),
                 "total_tokens": total_tokens,
             }
-        if response.candidates:
-            reason = response.candidates[0].finish_reason
-        else:  # the prompt itself was blocked
-            reason = response.prompt_feedback.block_reason if response.prompt_feedback else None
         
         return LLMResponse(
             success=True,
-            content=response.text or "",
+            content=response.text,
             model=self.model,
             provider=self.provider,
             usage=usage,
-            finish_reason=reason.name.lower() if reason else "",
+            finish_reason=finish_reason,
         )
     
     def stream(
@@ -328,9 +343,14 @@ class LLMTool(ProviderToolBase):
             response = client.models.generate_content_stream(
                 **self._google_request(messages, temp, max_tok)
             )
+            answered, reason = False, ""
             for chunk in response:
+                reason = self._google_reason(chunk) or reason
                 if chunk.text:
+                    answered = True
                     yield chunk.text
+            if not answered:
+                raise ValueError(f"Google returned no text (reason: {reason or 'unknown'})")
     
     def extract_json(
         self,

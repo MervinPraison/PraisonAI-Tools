@@ -216,6 +216,8 @@ class VisionTool(ProviderToolBase):
         
         # Newer models can put a thinking block before the text.
         content = "".join(block.text for block in response.content if block.type == "text")
+        if not content:
+            raise ValueError(f"Anthropic returned no text for this image (reason: {response.stop_reason})")
         
         return VisionResult(
             success=True,

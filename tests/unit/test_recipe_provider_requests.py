@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from praisonai_tools.recipe_tools.llm_tool import LLMMessage, LLMTool
+from praisonai_tools.recipe_tools.llm_tool import LLMMessage, LLMTool, llm_complete
 from praisonai_tools.recipe_tools.vision_tool import VisionTool
 
 HISTORY = [
@@ -47,7 +47,12 @@ class GoogleModels:
 
     def generate_content_stream(self, *, model, contents, config=None):
         self.sent = {"model": model, "contents": contents, "config": config}
-        return iter([NS(text="o"), NS(text=None), NS(text="k")])
+        last = [NS(finish_reason=NS(name="STOP"))]
+        return iter([
+            NS(text="o", candidates=[NS(finish_reason=None)]),
+            NS(text=None, candidates=None, prompt_feedback=None),
+            NS(text="k", candidates=last),
+        ])
 
 
 def _tool(cls, provider, **kwargs):
@@ -102,22 +107,50 @@ def test_google_complete():
     assert response.usage == {"prompt_tokens": 3, "completion_tokens": 6, "total_tokens": 9}
 
 
-def test_google_blocked_answer_is_empty_text():
-    tool, api = _tool(LLMTool, "google")
-    api.text, api.reason = None, "SAFETY"
-    response = tool.complete("hi")
-    assert (response.content, response.finish_reason) == ("", "safety")
-    assert api.sent["config"] == {"temperature": 0.7, "max_output_tokens": 4096}
-
-
-def test_google_blocked_prompt_gives_the_reason():
+def test_google_without_usage():
     tool, api = _tool(LLMTool, "google")
     api.generate_content = lambda **kwargs: NS(
-        text=None, candidates=None, usage_metadata=None,
-        prompt_feedback=NS(block_reason=NS(name="PROHIBITED_CONTENT")),
-    )
+        text="ok", candidates=[NS(finish_reason=None)], usage_metadata=None)
     response = tool.complete("hi")
-    assert (response.content, response.finish_reason, response.usage) == ("", "prohibited_content", {})
+    assert (response.content, response.finish_reason, response.usage) == ("ok", "", {})
+
+
+BLOCKED_ANSWER = NS(text=None, candidates=[NS(finish_reason=NS(name="SAFETY"))], usage_metadata=None)
+BLOCKED_PROMPT = NS(
+    text=None, candidates=None, usage_metadata=None,
+    prompt_feedback=NS(block_reason=NS(name="PROHIBITED_CONTENT")),
+)
+
+
+@pytest.mark.parametrize("blocked,reason", [
+    (BLOCKED_ANSWER, "safety"), (BLOCKED_PROMPT, "prohibited_content"),
+])
+def test_google_blocked_is_an_error(monkeypatch, blocked, reason):
+    tool, api = _tool(LLMTool, "google")
+    api.generate_content = lambda **kwargs: blocked
+    api.generate_content_stream = lambda **kwargs: iter([blocked])
+    monkeypatch.setattr(LLMTool, "_get_client", lambda self: tool._client)
+    for call in (
+        lambda: tool.complete("hi"),
+        lambda: list(tool.stream("hi")),
+        lambda: llm_complete("hi", provider="google"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            call()
+
+
+def test_anthropic_refusal_is_an_error(tmp_path):
+    image = tmp_path / "a.png"
+    image.write_bytes(b"pixels")
+    refused = NS(content=[], model="m-1", stop_reason="refusal", usage=NS(input_tokens=3, output_tokens=0))
+    for cls, call in (
+        (LLMTool, lambda tool: tool.complete("hi")),
+        (VisionTool, lambda tool: tool.ask(str(image), "What is this?")),
+    ):
+        tool, api = _tool(cls, "anthropic")
+        api.create = lambda **kwargs: refused
+        with pytest.raises(ValueError, match="refusal"):
+            call(tool)
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "google"])
