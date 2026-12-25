@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ class SerperTool(BaseTool):
                 json={"q": query, "num": num},
                 timeout=10,
             )
-            return response.json()
+            return http_error(response, "Serper") or response.json()
         except Exception as e:
             return {"error": str(e)}
     

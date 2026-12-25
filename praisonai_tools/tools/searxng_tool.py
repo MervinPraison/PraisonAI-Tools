@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,9 @@ class SearxNGTool(BaseTool):
         try:
             params = {"q": query, "format": "json", "categories": categories}
             resp = requests.get(f"{self.url}/search", params=params, timeout=10)
+            failed = http_error(resp, "SearxNG")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []

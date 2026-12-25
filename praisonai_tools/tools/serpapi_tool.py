@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,9 @@ class SerpAPITool(BaseTool):
                 "num": num,
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
+            failed = http_error(resp, "SerpAPI")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []
@@ -101,6 +105,9 @@ class SerpAPITool(BaseTool):
                 "tbm": "isch",
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
+            failed = http_error(resp, "SerpAPI")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []
@@ -134,6 +141,9 @@ class SerpAPITool(BaseTool):
                 "tbm": "nws",
             }
             resp = requests.get("https://serpapi.com/search", params=params, timeout=10)
+            failed = http_error(resp, "SerpAPI")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []

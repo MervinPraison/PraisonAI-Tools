@@ -18,8 +18,17 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
+
+
+def _found_nothing(resp: Any) -> bool:
+    """LinkUp answers HTTP 400 with this code when a search has no hit."""
+    try:
+        return resp.json()["error"]["code"] == "SEARCH_QUERY_NO_RESULT"
+    except (ValueError, KeyError, TypeError):
+        return False
 
 
 class LinkUpTool(BaseTool):
@@ -66,6 +75,9 @@ class LinkUpTool(BaseTool):
                 json=data,
                 timeout=30,
             )
+            failed = http_error(resp, "LinkUp")
+            if failed and not _found_nothing(resp):
+                return [failed]
             result = resp.json()
             
             if output_type == "searchResults":

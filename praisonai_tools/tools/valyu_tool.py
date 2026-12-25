@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,9 @@ class ValyuTool(BaseTool):
                 json=data,
                 timeout=30,
             )
+            failed = http_error(resp, "Valyu")
+            if failed:
+                return [failed]
             result = resp.json()
             return result.get("results", [])
         except Exception as e:

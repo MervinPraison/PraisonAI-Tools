@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,9 @@ class BraveSearchTool(BaseTool):
                 params=params,
                 timeout=10,
             )
+            failed = http_error(resp, "Brave Search")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []
@@ -103,6 +107,9 @@ class BraveSearchTool(BaseTool):
                 params=params,
                 timeout=10,
             )
+            failed = http_error(resp, "Brave Search")
+            if failed:
+                return [failed]
             data = resp.json()
             
             results = []
