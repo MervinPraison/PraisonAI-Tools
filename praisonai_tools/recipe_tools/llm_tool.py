@@ -6,17 +6,16 @@ Provides a consistent interface for interacting with various LLM providers
 and prompt versioning support.
 """
 
-import os
 import json
 import logging
 from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Generator
 
 try:
-    from .base import RecipeToolBase, RecipeToolResult, DependencyError
+    from .base import ProviderToolBase, RecipeToolResult, DependencyError
     from .._openai_params import chat_params, is_gpt6_luna
 except ImportError:
-    from base import RecipeToolBase, RecipeToolResult
+    from base import ProviderToolBase, RecipeToolResult
     import os.path as _path
     import sys
     sys.path.append(_path.dirname(_path.dirname(_path.abspath(__file__))))
@@ -43,10 +42,11 @@ class LLMMessage:
     content: str
 
 
-class LLMTool(RecipeToolBase):
+class LLMTool(ProviderToolBase):
     """Unified LLM interface supporting multiple providers."""
     
     SUPPORTED_PROVIDERS = ["openai", "anthropic", "google", "ollama"]
+    DEFAULT_MODELS = {**ProviderToolBase.DEFAULT_MODELS, "ollama": "llama3.2"}
     
     def __init__(
         self,
@@ -65,82 +65,22 @@ class LLMTool(RecipeToolBase):
         self.max_tokens = max_tokens
         self._client = None
     
-    def _default_model(self) -> str:
-        """Get default model for provider."""
-        defaults = {
-            "openai": "gpt-6-luna",
-            "anthropic": "claude-haiku-4-5-20251001",
-            "google": "gemini-3.8-flash",
-            "ollama": "llama3.2",
-        }
-        return defaults.get(self.provider, "gpt-6-luna")
-    
-    def _get_api_key(self) -> Optional[str]:
-        """Get API key from environment."""
-        env_vars = {
-            "openai": "OPENAI_API_KEY",
-            "anthropic": "ANTHROPIC_API_KEY",
-            "google": "GOOGLE_API_KEY",
-        }
-        env_var = env_vars.get(self.provider)
-        return os.environ.get(env_var) if env_var else None
-    
     def check_dependencies(self) -> Dict[str, bool]:
         """Check if required dependencies are available."""
-        deps = {}
-        
-        if self.provider == "openai":
-            try:
-                import openai
-                deps["openai"] = True
-            except ImportError:
-                deps["openai"] = False
-        
-        elif self.provider == "anthropic":
-            try:
-                import anthropic
-                deps["anthropic"] = True
-            except ImportError:
-                deps["anthropic"] = False
-        
-        elif self.provider == "google":
-            try:
-                import google.generativeai
-                deps["google-generativeai"] = True
-            except ImportError:
-                deps["google-generativeai"] = False
-        
-        # Check API key
-        deps["api_key"] = bool(self.api_key) or self.provider == "ollama"
-        
+        deps = super().check_dependencies()
+        if self.provider == "ollama":
+            deps["api_key"] = True
         return deps
     
     def _get_client(self):
         """Get or create the LLM client."""
-        if self._client is not None:
-            return self._client
-        
-        if self.provider == "openai":
-            import openai
-            self._client = openai.OpenAI(
-                api_key=self.api_key,
-                base_url=self.base_url,
-            )
-        elif self.provider == "anthropic":
-            import anthropic
-            self._client = anthropic.Anthropic(api_key=self.api_key)
-        elif self.provider == "google":
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key)
-            self._client = genai.GenerativeModel(self.model)
-        elif self.provider == "ollama":
+        if self._client is None and self.provider == "ollama":
             import openai
             self._client = openai.OpenAI(
                 api_key="ollama",
                 base_url=self.base_url or "http://localhost:11434/v1",
             )
-        
-        return self._client
+        return super()._get_client()
     
     def complete(
         self,
