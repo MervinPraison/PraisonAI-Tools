@@ -25,8 +25,8 @@ permissions:
 
 jobs:
   detect-and-trigger:
-    uses: MervinPraison/github-automation-template/.github/workflows/ci-failure-claude-callable.yml@07d3030bcd2fc17568e5f26be48e3efaab2f5c7f # v1.1.24
+    uses: MervinPraison/github-automation-template/.github/workflows/ci-failure-claude-callable.yml@ea74103a15b7093f60f96fe732cd614771a28d6e # v1.1.25
     secrets: inherit
     with:
-      hub_ref: 07d3030bcd2fc17568e5f26be48e3efaab2f5c7f # v1.1.24
+      hub_ref: ea74103a15b7093f60f96fe732cd614771a28d6e # v1.1.25
       pr_number: ${{ github.event.inputs.pr_number || '' }}
