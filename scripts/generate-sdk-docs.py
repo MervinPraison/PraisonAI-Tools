@@ -28,7 +28,6 @@ from typing import Dict, List, Optional, Tuple
 
 DEFAULT_PACKAGE_PATH = Path("/Users/praison/praisonai-package/src/praisonai-agents/praisonaiagents")
 DEFAULT_OUTPUT_PATH = Path("/Users/praison/PraisonAIDocs/docs/sdk/reference/praisonaiagents")
-DEFAULT_TEMPLATE_DIR = Path(__file__).parent / "templates"
 
 ICON_MAP = {
     "agent": "robot",
@@ -323,8 +322,7 @@ class DocParser:
 class DocGenerator:
     """Generate MDX documentation."""
     
-    def __init__(self, template_dir: Path, output_dir: Path):
-        self.template_dir = template_dir
+    def __init__(self, output_dir: Path):
         self.output_dir = output_dir
         self.generated_files: List[str] = []  # Track generated files for nav update
     
@@ -550,7 +548,7 @@ def main():
         return 1
     
     doc_parser = DocParser(args.package)
-    generator = DocGenerator(DEFAULT_TEMPLATE_DIR, args.output)
+    generator = DocGenerator(args.output)
     
     symbols = doc_parser.get_public_symbols()
     print(f"Found {len(symbols)} public symbols")
