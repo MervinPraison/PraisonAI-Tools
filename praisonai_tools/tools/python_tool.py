@@ -33,6 +33,15 @@ class PythonTool(BaseTool):
     annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
     
     def __init__(self, safe_mode: bool = True):
+        """Initialize PythonTool.
+        
+        Args:
+            safe_mode: ``execute`` refuses code that contains one of a few words, such as
+                ``import os`` or ``subprocess``. This catches common mistakes. It is not a
+                sandbox: the code runs in this process, with the rights of your user, and
+                can reach files and the network. For code that you have not read, use a
+                sandbox such as ``E2BTool`` or ``DaytonaTool``.
+        """
         self.safe_mode = safe_mode
         super().__init__()
     
