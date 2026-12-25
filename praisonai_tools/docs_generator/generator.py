@@ -293,7 +293,8 @@ def escape_mdx(text: str) -> str:
     """Escape text for MDX compatibility.
 
     Escapes stray ``{...}`` expressions and unknown ``<tag>`` patterns that
-    would break Mintlify's MDX parser, while:
+    would break Mintlify's MDX parser, and a leading ``import``/``export``
+    that it would run as JavaScript, while:
         - Preserving content inside inline/fenced code blocks.
         - Preserving valid Mintlify component tags (see ``VALID_MDX_TAGS``).
         - Wrapping indented code under ``Usage:``/``Example:`` docstring
@@ -335,6 +336,14 @@ def escape_mdx(text: str) -> str:
 
     # Match opening tags <Tag ...>, closing tags </Tag>, and self-contained <tag>.
     text = re.sub(r"</?([A-Za-z][A-Za-z0-9]*)(?:\s[^<>]*?)?/?>", preserve_valid_tag, text)
+
+    # MDX reads a line that starts with ``import`` or ``export`` as JavaScript.
+    text = re.sub(
+        r"^(import|export)(?=\s)",
+        lambda m: f"&#{ord(m.group(1)[0])};{m.group(1)[1:]}",
+        text,
+        flags=re.MULTILINE,
+    )
 
     # Escape all remaining angle brackets (unknown tags / stray brackets).
     text = text.replace('<', '&lt;').replace('>', '&gt;')
@@ -2379,13 +2388,47 @@ class TypeScriptDocParser:
             return None
     
     def _extract_module_doc(self, content: str) -> str:
-        match = re.search(r'^/\*\*\s*(.*?)\s*\*/', content, re.DOTALL)
-        if match:
-            doc = match.group(1)
-            doc = re.sub(r'\n\s*\*\s*', '\n', doc)
-            doc = re.sub(r'@\w+.*', '', doc)
-            return doc.strip()
-        return ""
+        """Return the leading JSDoc comment as Markdown.
+
+        Only the ``*`` gutter is removed, so blank lines and code fences keep
+        their place. The body of an ``@example`` becomes a fenced code block;
+        the lines of other block tags are dropped.
+        """
+        match = re.search(r'^/\*\*(.*?)\*/', content, re.DOTALL)
+        if not match:
+            return ""
+        out: List[str] = []
+        example: Optional[List[str]] = None
+
+        def end_example() -> None:
+            nonlocal example
+            code = "\n".join(example or []).strip("\n")
+            if code:
+                fenced = any(line.lstrip().startswith("```") for line in example)
+                out.extend(["", code if fenced else f"```typescript\n{code}\n```", ""])
+            example = None
+
+        in_fence = False
+        for raw in match.group(1).split("\n"):
+            line = re.sub(r'^\s*\*(?!\*) ?', '', raw).rstrip()
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+            elif not in_fence:
+                # A tag counts only at the start of a line: "user:pass@host" is text.
+                tag = re.match(r'\s*@(\w+)(?:\s+(.*))?$', line)
+                if tag:
+                    if example is not None:
+                        end_example()
+                    if tag.group(1) == "example":
+                        out.extend(["", tag.group(2) or ""])
+                        example = []
+                    continue
+                if example is None:
+                    line = re.sub(r'\{@link\s+([^}\s]+)[^}]*\}', r'`\1`', line)
+            (out if example is None else example).append(line)
+        if example is not None:
+            end_example()
+        return re.sub(r'\n{3,}', '\n\n', "\n".join(out)).strip()
     
     def _parse_classes(self, content: str, source_file: str = "") -> List[ClassInfo]:
         classes = []
