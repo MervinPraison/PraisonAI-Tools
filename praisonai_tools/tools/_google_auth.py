@@ -8,8 +8,11 @@ A tool that has its own sign-in files set keeps using them.
 """
 
 import json
+import logging
 import os
 from typing import Any, List
+
+logger = logging.getLogger(__name__)
 
 _AUTH = "https://www.googleapis.com/auth/"
 # A saved token with the broader scope on the right also works.
@@ -18,6 +21,17 @@ _BROADER_SCOPE = {
     _AUTH + "documents": _AUTH + "drive",
     _AUTH + "spreadsheets": _AUTH + "drive",
 }
+
+
+def _save_token(path: str, token: str) -> None:
+    """Write the sign-in file with mode 0600, also when it exists already."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        try:
+            os.chmod(path, 0o600)
+        except OSError as e:  # e.g. a mounted file that another user owns
+            logger.warning(f"Could not set the mode of {path}: {e}")
+        f.write(token)
 
 
 def build_google_service(
@@ -73,7 +87,6 @@ def build_google_service(
                 )
             flow = InstalledAppFlow.from_client_secrets_file(credentials_file, sorted(wanted))
             creds = flow.run_local_server(port=0)
-        with open(token_file, "w") as f:
-            f.write(creds.to_json())
+        _save_token(token_file, creds.to_json())
 
     return build(api, version, credentials=creds)

@@ -1,6 +1,7 @@
 """Sign-in shared by the Google Workspace tools (fake Google libraries, no network)."""
 
 import json
+import os
 import sys
 from types import ModuleType, SimpleNamespace
 
@@ -110,6 +111,18 @@ def test_gmail_and_calendar_can_share_the_default_token_file(google):
 def test_a_saved_token_with_a_broader_scope_is_used(google, tmp_path):
     (tmp_path / "token.json").write_text(json.dumps({"scopes": "https://mail.google.com/"}))
     assert GmailTool().service.kind == "saved"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+@pytest.mark.parametrize("exists", [False, True])
+def test_the_saved_sign_in_has_mode_0600(google, tmp_path, exists):
+    token = tmp_path / "token.json"
+    if exists:
+        token.write_text(json.dumps({"scopes": ["other"], "padding": "x" * 500}))
+        token.chmod(0o644)
+    GmailTool().service
+    assert token.stat().st_mode & 0o777 == 0o600
+    assert AUTH + "gmail.modify" in json.loads(token.read_text())["scopes"]
 
 
 def test_missing_credentials_file_names_the_server_option(google, tmp_path):
