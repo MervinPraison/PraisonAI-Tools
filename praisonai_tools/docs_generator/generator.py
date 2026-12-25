@@ -2939,11 +2939,12 @@ class MDXGenerator:
             lines.append(mermaid)
             lines.append("")
 
+        lang, keyword = ("rust", "fn") if module_info.package == "rust" else ("python", "def")
         lines.extend([
             "## Signature",
             "",
-            "```python",
-            f"{'async ' if func.is_async else ''}def {func.name}({func.signature}) -> {func.return_type}",
+            f"```{lang}",
+            f"{'async ' if func.is_async else ''}{keyword} {func.name}({func.signature}) -> {func.return_type}",
             "```",
             "",
         ])

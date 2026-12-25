@@ -155,6 +155,7 @@ def test_rust_script_writes_the_same_pages(tmp_path):
         cwd=script.parent, check=True, timeout=60))
     from_generator = pages("generator", lambda root: generator_mod.ReferenceDocsGenerator(
         docs_root=str(root), source_root=str(tmp_path / "checkout")).generate_package("rust"))
+    assert "```rust\nfn hello() -> ()" in from_script["docs/sdk/reference/rust/functions/hello.mdx"]
     assert "docs/sdk/reference/rust/functions/Greeter-greet.mdx" in from_script
     # Only the generator deletes pages that it did not write.
     assert from_script.pop("docs/sdk/reference/rust/functions/own.mdx") == "written by hand"
