@@ -34,13 +34,17 @@ class FakeCreds:
 @pytest.fixture
 def google(monkeypatch, tmp_path):
     """Install fake Google libraries; ``google.consents`` lists browser sign-ins."""
-    state = SimpleNamespace(consents=[])
+    state = SimpleNamespace(consents=[], prompts=[])
 
     class Flow:
         @classmethod
         def from_client_secrets_file(cls, path, scopes):
             state.consents.append(list(scopes))
-            return SimpleNamespace(run_local_server=lambda port: FakeCreds("browser", scopes))
+            def run_local_server(port, **kwargs):
+                state.prompts.append(kwargs.get("prompt"))
+                return FakeCreds("browser", scopes)
+
+            return SimpleNamespace(run_local_server=run_local_server)
 
     class SavedToken:
         from_authorized_user_file = staticmethod(lambda path, scopes: FakeCreds("saved", scopes))
@@ -106,6 +110,8 @@ def test_gmail_and_calendar_can_share_the_default_token_file(google):
     assert GmailTool().service.kind == "saved"
     assert GoogleCalendarTool().service.kind == "saved"
     assert len(google.consents) == 2
+    # Without a forced consent, Google may not send a new refresh token.
+    assert google.prompts == ["consent", "consent"]
 
 
 def test_a_saved_token_with_a_broader_scope_is_used(google, tmp_path):

@@ -114,8 +114,9 @@ class GoogleDocsTool(BaseTool):
     def create_document(self, title: str, text: str = "") -> Dict[str, Any]:
         """Create a document and return its ID and link.
 
-        With a service account and no GOOGLE_SERVICE_ACCOUNT_SUBJECT, the
-        document belongs to the service account and not to a person.
+        With a service account, set GOOGLE_SERVICE_ACCOUNT_SUBJECT: a service
+        account alone cannot own Drive files, so it can only read and add to
+        documents shared with it.
         """
         if not title:
             return {"error": "title is required"}

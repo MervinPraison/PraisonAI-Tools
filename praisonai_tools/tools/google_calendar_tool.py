@@ -11,7 +11,8 @@ Usage:
 Environment Variables:
     GOOGLE_CALENDAR_CREDENTIALS: Path to credentials.json
     GOOGLE_SERVICE_ACCOUNT_FILE: Service account key for servers (no browser)
-    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for (optional)
+    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for. The tool
+        uses the primary calendar, so set it to reach a person's calendar.
 """
 
 import os

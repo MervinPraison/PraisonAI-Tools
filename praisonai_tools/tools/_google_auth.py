@@ -74,7 +74,10 @@ def build_google_service(
                     "GOOGLE_SERVICE_ACCOUNT_FILE to a service account key instead."
                 )
             flow = InstalledAppFlow.from_client_secrets_file(credentials_file, sorted(wanted))
-            creds = flow.run_local_server(port=0)
+            # Ask for consent each time, or Google may leave out the
+            # refresh token for a client it has seen, and the saved file
+            # could not be loaded again.
+            creds = flow.run_local_server(port=0, prompt="consent")
         save_token_file(token_file, creds.to_json())
 
     return build(api, version, credentials=creds)
