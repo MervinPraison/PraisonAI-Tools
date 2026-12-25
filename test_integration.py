@@ -23,7 +23,7 @@ print("=" * 60)
 # Test 1: Verify praisonai-tools imports work
 print("\n[Test 1] Importing praisonai-tools...")
 try:
-    from praisonai_tools import BaseTool, tool, FunctionTool, is_tool, get_tool_schema
+    from praisonai_tools import BaseTool, CalculatorTool, tool, FunctionTool, is_tool, get_tool_schema
     print("✅ praisonai-tools imports successful")
 except ImportError as e:
     print(f"❌ Failed to import praisonai-tools: {e}")
@@ -49,11 +49,8 @@ def my_calculator(expression: str) -> str:
     Args:
         expression: Math expression to evaluate (e.g., '2 + 2')
     """
-    try:
-        result = eval(expression)
-        return f"Result: {result}"
-    except Exception as e:
-        return f"Error: {e}"
+    answer = CalculatorTool().evaluate(expression)
+    return f"Result: {answer['result']}" if "result" in answer else f"Error: {answer['error']}"
 
 print(f"✅ Custom tool created: {my_calculator.name}")
 print(f"   Description: {my_calculator.description}")

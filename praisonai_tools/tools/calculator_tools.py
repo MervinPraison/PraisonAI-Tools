@@ -14,6 +14,8 @@ from typing import List, Dict, Optional, Any
 from importlib import util
 import math
 
+from praisonai_tools.tools import _expression
+
 class CalculatorTools:
     """Tools for performing calculations."""
     
@@ -47,33 +49,8 @@ class CalculatorTools:
                 logging.error(error_msg)
                 return {"error": error_msg}
 
-            # Import sympy only when needed
-
-            # Replace common mathematical functions
-            expression = expression.lower()
-            replacements = {
-                'sin(': 'math.sin(',
-                'cos(': 'math.cos(',
-                'tan(': 'math.tan(',
-                'sqrt(': 'math.sqrt(',
-                'log(': 'math.log(',
-                'exp(': 'math.exp(',
-                'pi': str(math.pi),
-                'e': str(math.e)
-            }
-            for old, new in replacements.items():
-                expression = expression.replace(old, new)
-            
-            # Create safe namespace
-            safe_dict = {
-                'math': math,
-                '__builtins__': None
-            }
-            if variables:
-                safe_dict.update(variables)
-            
-            # Evaluate expression
-            result = eval(expression, safe_dict)
+            variables = {name.lower(): value for name, value in (variables or {}).items()}
+            result = _expression.evaluate(expression.lower(), variables)
             
             # Round to specified precision
             if isinstance(result, (int, float)):
@@ -105,6 +82,7 @@ class CalculatorTools:
                 equation = f"({left}) - ({right})"
             
             # Convert to SymPy expression
+            _expression.check_equation(equation)
             x = sympy.Symbol(variable)
             expr = sympy.sympify(equation)
             

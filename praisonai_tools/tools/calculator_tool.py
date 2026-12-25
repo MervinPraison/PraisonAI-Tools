@@ -14,6 +14,7 @@ import math
 import logging
 from typing import Any, Dict, Union
 
+from praisonai_tools.tools import _expression
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -61,22 +62,12 @@ class CalculatorTool(BaseTool):
             return {"error": f"Unknown action: {action}"}
     
     def evaluate(self, expression: str) -> Dict[str, Any]:
-        """Evaluate a mathematical expression safely."""
+        """Evaluate arithmetic: numbers, operators, comparisons and the functions of ``math``."""
         if not expression:
             return {"error": "expression is required"}
         
         try:
-            allowed_names = {
-                "abs": abs, "round": round, "min": min, "max": max,
-                "sum": sum, "pow": pow, "len": len,
-                "sin": math.sin, "cos": math.cos, "tan": math.tan,
-                "sqrt": math.sqrt, "log": math.log, "log10": math.log10,
-                "exp": math.exp, "pi": math.pi, "e": math.e,
-                "floor": math.floor, "ceil": math.ceil,
-            }
-            
-            result = eval(expression, {"__builtins__": {}}, allowed_names)
-            return {"expression": expression, "result": result}
+            return {"expression": expression, "result": _expression.evaluate(expression)}
         except Exception as e:
             logger.error(f"Calculator evaluate error: {e}")
             return {"error": str(e)}

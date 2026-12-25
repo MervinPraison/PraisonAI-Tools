@@ -43,6 +43,7 @@ The simplest way - just write a function with type hints and docstring:
 
 ```python
 from praisonaiagents import Agent
+from praisonai_tools import CalculatorTool
 
 def search_web(query: str, max_results: int = 5) -> list:
     """Search the web for information.
@@ -54,9 +55,9 @@ def search_web(query: str, max_results: int = 5) -> list:
     # Your implementation
     return [{"title": "Result 1", "url": "https://..."}]
 
-def calculate(expression: str) -> float:
+def calculate(expression: str) -> dict:
     """Evaluate a mathematical expression."""
-    return eval(expression)
+    return CalculatorTool().evaluate(expression)
 
 # Just pass the functions!
 agent = Agent(
@@ -434,13 +435,13 @@ You can mix and match all tool types:
 ```python
 from praisonaiagents import Agent, MCP
 from praisonaiagents.tools import tavily_search, wiki_search
-from praisonai_tools import tool, BaseTool
+from praisonai_tools import tool, BaseTool, CalculatorTool
 from langchain_community.tools import YouTubeSearchTool
 
 # Plain function
-def calculate(expression: str) -> float:
+def calculate(expression: str) -> dict:
     """Calculate a math expression."""
-    return eval(expression)
+    return CalculatorTool().evaluate(expression)
 
 # @tool decorator
 @tool
