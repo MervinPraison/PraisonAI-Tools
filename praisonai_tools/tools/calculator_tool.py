@@ -12,11 +12,15 @@ Usage:
 
 import math
 import logging
+from decimal import Decimal
 from typing import Any, Dict, Union
 
+from praisonai_tools.tools import _expression
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
+
+MAX_FACTORIAL = 100_000  # has 456,574 digits and takes a fraction of a second
 
 
 class CalculatorTool(BaseTool):
@@ -54,29 +58,22 @@ class CalculatorTool(BaseTool):
         elif action == "sqrt":
             return self.sqrt(n=a or n)
         elif action == "factorial":
-            return self.factorial(n=n)
+            answer = self.factorial(n=n)
+            if _expression.is_long(answer.get("result", 0)):  # an agent gets the digits as text: str(int) refuses them
+                answer["result"] = str(Decimal(answer["result"]))
+            return answer
         elif action == "is_prime":
             return self.is_prime(n=n)
         else:
             return {"error": f"Unknown action: {action}"}
     
     def evaluate(self, expression: str) -> Dict[str, Any]:
-        """Evaluate a mathematical expression safely."""
+        """Evaluate arithmetic: numbers, operators, comparisons and the functions of ``math``."""
         if not expression:
             return {"error": "expression is required"}
         
         try:
-            allowed_names = {
-                "abs": abs, "round": round, "min": min, "max": max,
-                "sum": sum, "pow": pow, "len": len,
-                "sin": math.sin, "cos": math.cos, "tan": math.tan,
-                "sqrt": math.sqrt, "log": math.log, "log10": math.log10,
-                "exp": math.exp, "pi": math.pi, "e": math.e,
-                "floor": math.floor, "ceil": math.ceil,
-            }
-            
-            result = eval(expression, {"__builtins__": {}}, allowed_names)
-            return {"expression": expression, "result": result}
+            return {"expression": expression, "result": _expression.evaluate(expression)}
         except Exception as e:
             logger.error(f"Calculator evaluate error: {e}")
             return {"error": str(e)}
@@ -122,11 +119,13 @@ class CalculatorTool(BaseTool):
         return {"operation": "sqrt", "n": n, "result": math.sqrt(n)}
     
     def factorial(self, n: int) -> Dict[str, Any]:
-        """Factorial of n."""
+        """Factorial of n, for n up to 100,000. ``run`` gives a result of more than about 4,200 digits as text."""
         if n is None:
             return {"error": "n is required"}
         if n < 0:
             return {"error": "Factorial undefined for negative numbers"}
+        if n > MAX_FACTORIAL:
+            return {"error": f"n is too large, the limit is {MAX_FACTORIAL}"}
         return {"operation": "factorial", "n": n, "result": math.factorial(int(n))}
     
     def is_prime(self, n: int) -> Dict[str, Any]:

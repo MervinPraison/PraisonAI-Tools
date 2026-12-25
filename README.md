@@ -43,6 +43,7 @@ The simplest way - just write a function with type hints and docstring:
 
 ```python
 from praisonaiagents import Agent
+from praisonai_tools import CalculatorTool
 
 def search_web(query: str, max_results: int = 5) -> list:
     """Search the web for information.
@@ -54,9 +55,9 @@ def search_web(query: str, max_results: int = 5) -> list:
     # Your implementation
     return [{"title": "Result 1", "url": "https://..."}]
 
-def calculate(expression: str) -> float:
+def calculate(expression: str) -> dict:
     """Evaluate a mathematical expression."""
-    return eval(expression)
+    return CalculatorTool().evaluate(expression)
 
 # Just pass the functions!
 agent = Agent(
@@ -434,13 +435,13 @@ You can mix and match all tool types:
 ```python
 from praisonaiagents import Agent, MCP
 from praisonaiagents.tools import tavily_search, wiki_search
-from praisonai_tools import tool, BaseTool
+from praisonai_tools import tool, BaseTool, CalculatorTool
 from langchain_community.tools import YouTubeSearchTool
 
 # Plain function
-def calculate(expression: str) -> float:
+def calculate(expression: str) -> dict:
     """Calculate a math expression."""
-    return eval(expression)
+    return CalculatorTool().evaluate(expression)
 
 # @tool decorator
 @tool
@@ -691,6 +692,23 @@ current = weather.get_current("London")
 forecast = weather.get_forecast("New York", days=5)
 air = weather.get_air_quality("Tokyo")
 ```
+
+### Shell, Python and Docker Tools
+
+```python
+from praisonaiagents import Agent
+from praisonai_tools import ShellTool
+
+agent = Agent(instructions="You look after this project", tools=[ShellTool()])
+agent.start("How large is this folder?")  # asks you before it runs a command
+```
+
+An agent asks for approval before it runs `ShellTool`, `PythonTool`, `DockerTool`, `shell_execute`, `python_execute`
+or `run_docker_container` (`praisonaiagents` 1.8.4 or later; earlier versions run them without asking).
+
+A script that runs without a person has to say that the tools may run, or each call is refused. Set
+`PRAISONAI_AUTO_APPROVE=true` in its environment, or use `Agent(approval=True, ...)`. The variable
+approves every tool in that process, `approval=True` every tool of that agent. Calls from your own code, such as `ShellTool().execute("ls")`, do not ask.
 
 ### Environment Variables
 

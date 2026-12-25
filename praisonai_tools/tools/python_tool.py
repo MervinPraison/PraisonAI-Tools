@@ -7,6 +7,12 @@ Usage:
     
     python = PythonTool()
     result = python.execute("print('Hello')")
+
+An agent asks for approval before it runs this tool (praisonaiagents 1.8.4 or later). In a script
+that runs without a person, the call is refused unless ``PRAISONAI_AUTO_APPROVE=true`` is set in the
+environment, or the agent is made with ``Agent(approval=True)``. The variable approves every tool in
+that process, ``approval=True`` every tool of that agent. A direct call from Python, such as
+``PythonTool().execute("print(1)")``, does not ask.
 """
 
 import logging
@@ -24,8 +30,18 @@ class PythonTool(BaseTool):
     
     name = "python"
     description = "Execute Python code locally."
+    annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
     
     def __init__(self, safe_mode: bool = True):
+        """Initialize PythonTool.
+        
+        Args:
+            safe_mode: ``execute`` refuses code that contains one of a few words, such as
+                ``import os`` or ``subprocess``. This catches common mistakes. It is not a
+                sandbox: the code runs in this process, with the rights of your user, and
+                can reach files and the network. For code that you have not read, use a
+                sandbox such as ``E2BTool`` or ``DaytonaTool``.
+        """
         self.safe_mode = safe_mode
         super().__init__()
     
@@ -85,3 +101,6 @@ class PythonTool(BaseTool):
 def python_execute(code: str) -> Dict[str, Any]:
     """Execute Python code."""
     return PythonTool().execute(code=code)
+
+
+python_execute.annotations = PythonTool.annotations
