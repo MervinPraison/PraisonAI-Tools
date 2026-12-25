@@ -2939,11 +2939,12 @@ class MDXGenerator:
             lines.append(mermaid)
             lines.append("")
 
+        lang, keyword = ("rust", "fn") if module_info.package == "rust" else ("python", "def")
         lines.extend([
             "## Signature",
             "",
-            "```python",
-            f"{'async ' if func.is_async else ''}def {func.name}({func.signature}) -> {func.return_type}",
+            f"```{lang}",
+            f"{'async ' if func.is_async else ''}{keyword} {func.name}({func.signature}) -> {func.return_type}",
             "```",
             "",
         ])
@@ -3188,8 +3189,11 @@ class ReferenceDocsGenerator:
         for name in self.paths:
             self.generate_package(name, dry_run=dry_run)
 
-    def generate_package(self, package_name: str, dry_run: bool = False):
-        """Generate documentation for a specific package."""
+    def generate_package(self, package_name: str, dry_run: bool = False, delete_orphans: bool = True):
+        """Generate documentation for a specific package.
+
+        ``delete_orphans=False`` keeps Rust pages that this run did not write.
+        """
         config = self.paths.get(package_name)
         if not config:
             print(f"Unknown package: {package_name}")
@@ -3229,8 +3233,9 @@ class ReferenceDocsGenerator:
                                 print(f"      Generated: {r.name}")
             
             if generator.generated_files and not dry_run:
-                print("\nCleaning up orphaned MDX files...")
-                self.cleanup_orphaned_files(config["output"], generator.generated_files)
+                if delete_orphans:
+                    print("\nCleaning up orphaned MDX files...")
+                    self.cleanup_orphaned_files(config["output"], generator.generated_files)
                 print("\nUpdating docs.json navigation...")
                 self.update_docs_json(package_name, sorted(list(generator.generated_files)))
             return

@@ -82,7 +82,7 @@ def test_module_cli_rust_uses_source_root(tmp_path, monkeypatch, capsys, extra, 
     monkeypatch.setattr(sys, "argv", [
         "docs_generator", "--package", "rust", "--dry-run", "--source-root", "checkout", *extra])
     assert dg_main.main() == 0
-    assert "functions/hello.mdx" in capsys.readouterr().out
+    assert "Would generate: hello.mdx" in capsys.readouterr().out
 
 
 def test_generator_script_accepts_both_roots(tmp_path):
@@ -122,3 +122,41 @@ def test_rust_updates_nested_docs_json(tmp_path, monkeypatch):
         "generate_rust_docs.py", "--rust-path", str(crate), "--docs-root", str(tmp_path)])
     generate_rust_docs.main()
     assert "rust" in nested.read_text() and "hello" in nested.read_text()
+
+
+def test_rust_script_writes_the_same_pages(tmp_path):
+    """Runs with -S (no site-packages): the script needs only the standard library."""
+    import json
+    import subprocess
+    import sys
+
+    crate = tmp_path / "checkout/src/praisonai-rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text(
+        "/// Says hello.\npub fn hello() {}\n\n"
+        "/// A greeter.\npub struct Greeter {\n    pub name: String,\n}\n\n"
+        "impl Greeter {\n    /// Greets.\n    pub fn greet(&self) -> String { hello(); String::new() }\n}\n")
+
+    def pages(name, generate):
+        root = tmp_path / name
+        root.mkdir()
+        (root / "docs.json").write_text(json.dumps({"navigation": {"tabs": [{"tab": "SDK", "groups": [
+            {"group": "Reference", "pages": []}]}]}}))
+        own_page = root / "docs/sdk/reference/rust/functions/own.mdx"
+        own_page.parent.mkdir(parents=True)
+        own_page.write_text("written by hand")
+        generate(root)
+        return {str(f.relative_to(root)): f.read_text() for f in root.rglob("*") if f.is_file()}
+
+    script = Path(generator_mod.__file__).with_name("generate_rust_docs.py")
+    from_script = pages("script", lambda root: subprocess.run(
+        [sys.executable, "-S", script.name, "--rust-path", str(crate), "--docs-root", str(root)],
+        cwd=script.parent, check=True, timeout=60))
+    from_generator = pages("generator", lambda root: generator_mod.ReferenceDocsGenerator(
+        docs_root=str(root), source_root=str(tmp_path / "checkout")).generate_package("rust"))
+    assert "```rust\nfn hello() -> ()" in from_script["docs/sdk/reference/rust/functions/hello.mdx"]
+    assert "docs/sdk/reference/rust/functions/Greeter-greet.mdx" in from_script
+    # Only the generator deletes pages that it did not write.
+    assert from_script.pop("docs/sdk/reference/rust/functions/own.mdx") == "written by hand"
+    assert from_script == from_generator

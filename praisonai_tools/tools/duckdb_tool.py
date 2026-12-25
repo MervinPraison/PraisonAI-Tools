@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List
 
+from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -38,22 +39,7 @@ class DuckDBTool(BaseTool):
             self._conn = duckdb.connect(self.database)
         return self._conn
     
-    def run(
-        self,
-        action: str = "query",
-        sql: Optional[str] = None,
-        **kwargs
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
-        action = action.lower().replace("-", "_")
-        
-        if action == "query":
-            return self.query(sql=sql)
-        elif action == "execute":
-            return self.execute(sql=sql)
-        elif action == "list_tables":
-            return self.list_tables()
-        else:
-            return {"error": f"Unknown action: {action}"}
+    run = _sql.run
     
     def query(self, sql: str) -> List[Dict[str, Any]]:
         """Execute SQL query."""

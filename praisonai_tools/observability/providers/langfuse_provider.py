@@ -7,36 +7,16 @@ https://langfuse.com/
 
 import base64
 import os
-from typing import Optional
 
-from praisonai_tools.observability.base import (
-    BaseObservabilityProvider,
-    Span,
-    Trace,
-)
-from praisonai_tools.observability.config import ObservabilityConfig
+from praisonai_tools.observability.base import Span, Trace
 from praisonai_tools.observability.manager import ObservabilityManager
+from praisonai_tools.observability.providers._otlp import OTLPProvider
 
 
-class LangfuseProvider(BaseObservabilityProvider):
+class LangfuseProvider(OTLPProvider):
     """Langfuse observability provider using OpenTelemetry."""
     
     name = "langfuse"
-    
-    def __init__(self, config: Optional[ObservabilityConfig] = None):
-        """Initialize Langfuse provider."""
-        super().__init__(config)
-        self._tracer_provider = None
-        self._tracer = None
-    
-    def is_available(self) -> bool:
-        """Check if required SDKs are available."""
-        try:
-            from opentelemetry.sdk.trace import TracerProvider
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-            return True
-        except ImportError:
-            return False
     
     def init(self, **kwargs) -> bool:
         """Initialize Langfuse via OpenTelemetry."""
@@ -45,10 +25,6 @@ class LangfuseProvider(BaseObservabilityProvider):
         
         try:
             from opentelemetry import trace
-            from opentelemetry.sdk.trace import TracerProvider
-            from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-            from opentelemetry.sdk.resources import Resource
             
             public_key = kwargs.get("public_key") or os.getenv("LANGFUSE_PUBLIC_KEY")
             secret_key = kwargs.get("secret_key") or os.getenv("LANGFUSE_SECRET_KEY")
@@ -64,26 +40,7 @@ class LangfuseProvider(BaseObservabilityProvider):
             endpoint = f"{host}/api/public/otel/v1/traces"
             headers = {"Authorization": f"Basic {auth}"}
             
-            # Get praisonai version for resource attributes
-            _version = "unknown"
-            try:
-                import praisonai_tools
-                _version = getattr(praisonai_tools, "__version__", "unknown")
-            except Exception:
-                pass
-            
-            # Setup tracer provider with PraisonAI resource branding
-            resource = Resource.create({
-                "service.name": "praisonai",
-                "service.version": _version,
-                "praisonai.version": _version,
-                "praisonai.framework": "praisonai",
-            })
-            self._tracer_provider = TracerProvider(resource=resource)
-            self._tracer_provider.add_span_processor(
-                SimpleSpanProcessor(OTLPSpanExporter(endpoint=endpoint, headers=headers))
-            )
-            trace.set_tracer_provider(self._tracer_provider)
+            self._set_tracer_provider(endpoint, headers)
             self._tracer = trace.get_tracer("praisonai.observability")
             
             self._initialized = True
@@ -92,15 +49,6 @@ class LangfuseProvider(BaseObservabilityProvider):
         except Exception as e:
             print(f"Langfuse init failed: {e}")
             return False
-    
-    def shutdown(self) -> None:
-        """Shutdown Langfuse provider."""
-        if self._tracer_provider:
-            try:
-                self._tracer_provider.shutdown()
-            except Exception:
-                pass
-        self._initialized = False
     
     def check_connection(self) -> tuple:
         """Check Langfuse connection."""

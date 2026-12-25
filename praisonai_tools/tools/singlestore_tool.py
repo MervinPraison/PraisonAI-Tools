@@ -18,18 +18,20 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
-from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools import _sql
 
 logger = logging.getLogger(__name__)
 
 
-class SingleStoreTool(BaseTool):
+class SingleStoreTool(_sql.CursorSQLTool):
     """Tool for SingleStore operations."""
     
     name = "singlestore"
     description = "SingleStore database operations."
+    _label = "SingleStore"
+    _logger = logger
     
     def __init__(
         self,
@@ -63,50 +65,10 @@ class SingleStoreTool(BaseTool):
             )
         return self._conn
     
-    def run(
-        self,
-        action: str = "query",
-        sql: Optional[str] = None,
-        **kwargs
-    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
-        action = action.lower().replace("-", "_")
-        
-        if action == "query":
-            return self.query(sql=sql)
-        elif action == "execute":
-            return self.execute(sql=sql)
-        elif action == "list_tables":
-            return self.list_tables()
-        else:
-            return {"error": f"Unknown action: {action}"}
+    run = _sql.run
     
-    def query(self, sql: str) -> List[Dict[str, Any]]:
-        """Execute SQL query."""
-        if not sql:
-            return [{"error": "sql is required"}]
-        
-        try:
-            with self.conn.cursor() as cursor:
-                cursor.execute(sql)
-                columns = [desc[0] for desc in cursor.description]
-                return [dict(zip(columns, row)) for row in cursor.fetchall()]
-        except Exception as e:
-            logger.error(f"SingleStore query error: {e}")
-            return [{"error": str(e)}]
-    
-    def execute(self, sql: str) -> Dict[str, Any]:
-        """Execute SQL statement."""
-        if not sql:
-            return {"error": "sql is required"}
-        
-        try:
-            with self.conn.cursor() as cursor:
-                cursor.execute(sql)
-                self.conn.commit()
-                return {"success": True, "affected_rows": cursor.rowcount}
-        except Exception as e:
-            logger.error(f"SingleStore execute error: {e}")
-            return {"error": str(e)}
+    def _executed(self, cursor) -> Dict[str, Any]:
+        return {"success": True, "affected_rows": cursor.rowcount}
     
     def list_tables(self) -> List[Dict[str, Any]]:
         """List tables."""

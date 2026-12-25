@@ -16,10 +16,10 @@ from typing import Optional, List, Dict, Any
 from pathlib import Path
 
 try:
-    from .base import RecipeToolBase, RecipeToolResult
+    from .base import ProviderToolBase, RecipeToolResult
     from .._openai_params import chat_params
 except ImportError:
-    from base import RecipeToolBase, RecipeToolResult
+    from base import ProviderToolBase, RecipeToolResult
     import os.path as _path
     import sys
     sys.path.append(_path.dirname(_path.dirname(_path.abspath(__file__))))
@@ -40,7 +40,7 @@ class VisionResult(RecipeToolResult):
     provider: str = ""
 
 
-class VisionTool(RecipeToolBase):
+class VisionTool(ProviderToolBase):
     """Vision analysis tool using LLM vision models."""
     
     SUPPORTED_PROVIDERS = ["openai", "anthropic", "google"]
@@ -59,51 +59,6 @@ class VisionTool(RecipeToolBase):
         self.redact_pii = redact_pii
         self._client = None
     
-    def _default_model(self) -> str:
-        """Get default vision model for provider."""
-        defaults = {
-            "openai": "gpt-6-luna",
-            "anthropic": "claude-haiku-4-5-20251001",
-            "google": "gemini-3.8-flash",
-        }
-        return defaults.get(self.provider, "gpt-6-luna")
-    
-    def _get_api_key(self) -> Optional[str]:
-        """Get API key from environment."""
-        env_vars = {
-            "openai": "OPENAI_API_KEY",
-            "anthropic": "ANTHROPIC_API_KEY",
-            "google": "GOOGLE_API_KEY",
-        }
-        env_var = env_vars.get(self.provider)
-        return os.environ.get(env_var) if env_var else None
-    
-    def check_dependencies(self) -> Dict[str, bool]:
-        """Check if required dependencies are available."""
-        deps = {}
-        
-        if self.provider == "openai":
-            try:
-                import openai
-                deps["openai"] = True
-            except ImportError:
-                deps["openai"] = False
-        elif self.provider == "anthropic":
-            try:
-                import anthropic
-                deps["anthropic"] = True
-            except ImportError:
-                deps["anthropic"] = False
-        elif self.provider == "google":
-            try:
-                import google.generativeai
-                deps["google-generativeai"] = True
-            except ImportError:
-                deps["google-generativeai"] = False
-        
-        deps["api_key"] = bool(self.api_key)
-        return deps
-    
     def _encode_image(self, image_path: str) -> str:
         """Encode image to base64."""
         with open(image_path, "rb") as f:
@@ -121,24 +76,6 @@ class VisionTool(RecipeToolBase):
             ".bmp": "image/bmp",
         }
         return mime_types.get(ext, "image/jpeg")
-    
-    def _get_client(self):
-        """Get or create the API client."""
-        if self._client is not None:
-            return self._client
-        
-        if self.provider == "openai":
-            import openai
-            self._client = openai.OpenAI(api_key=self.api_key)
-        elif self.provider == "anthropic":
-            import anthropic
-            self._client = anthropic.Anthropic(api_key=self.api_key)
-        elif self.provider == "google":
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key)
-            self._client = genai.GenerativeModel(self.model)
-        
-        return self._client
     
     def analyze(
         self,
