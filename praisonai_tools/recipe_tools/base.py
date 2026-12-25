@@ -8,7 +8,9 @@ Provides common infrastructure for all recipe tools including:
 - Error handling
 """
 
+import importlib
 import logging
+import os
 import subprocess
 import shutil
 from abc import ABC, abstractmethod
@@ -199,3 +201,61 @@ class RecipeToolBase(ABC):
     def log(self, message: str, level: str = "info") -> None:
         """Log a message."""
         getattr(self._logger, level)(message)
+
+
+class ProviderToolBase(RecipeToolBase):
+    """Base for the tools that call an LLM provider: default model, key, SDK and client."""
+    
+    DEFAULT_MODELS = {
+        "openai": "gpt-6-luna",
+        "anthropic": "claude-haiku-4-5-20251001",
+        "google": "gemini-3.8-flash",
+    }
+    # provider: (key variable, module, package)
+    _PROVIDERS = {
+        "openai": ("OPENAI_API_KEY", "openai", "openai"),
+        "anthropic": ("ANTHROPIC_API_KEY", "anthropic", "anthropic"),
+        "google": ("GOOGLE_API_KEY", "google.generativeai", "google-generativeai"),
+    }
+    base_url: Optional[str] = None
+    
+    def _default_model(self) -> str:
+        """Get default model for provider."""
+        return self.DEFAULT_MODELS.get(self.provider, "gpt-6-luna")
+    
+    def _get_api_key(self) -> Optional[str]:
+        """Get API key from environment."""
+        if self.provider not in self._PROVIDERS:
+            return None
+        return os.environ.get(self._PROVIDERS[self.provider][0])
+    
+    def check_dependencies(self) -> Dict[str, bool]:
+        """Check if required dependencies are available."""
+        deps = {}
+        if self.provider in self._PROVIDERS:
+            _, module, package = self._PROVIDERS[self.provider]
+            try:
+                importlib.import_module(module)
+                deps[package] = True
+            except ImportError:
+                deps[package] = False
+        deps["api_key"] = bool(self.api_key)
+        return deps
+    
+    def _get_client(self):
+        """Get or create the API client."""
+        if self._client is not None:
+            return self._client
+        
+        if self.provider == "openai":
+            import openai
+            self._client = openai.OpenAI(api_key=self.api_key, base_url=self.base_url)
+        elif self.provider == "anthropic":
+            import anthropic
+            self._client = anthropic.Anthropic(api_key=self.api_key)
+        elif self.provider == "google":
+            import google.generativeai as genai
+            genai.configure(api_key=self.api_key)
+            self._client = genai.GenerativeModel(self.model)
+        
+        return self._client
