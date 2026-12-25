@@ -1,6 +1,7 @@
 """Unit tests for GmailTool search, reading and replies (fake Gmail service, no network)."""
 
 import base64
+import time
 from email import message_from_bytes
 from email.policy import default
 from unittest.mock import MagicMock
@@ -143,6 +144,42 @@ def test_reply_does_not_take_a_recipient_from_a_display_name(gmail, name):
     assert result["to"] == '"Al, x@other.com," <al@example.com>'
 
 
+@pytest.mark.parametrize("name", [
+    "al@example.com", "x@other.com", "Al x@other.com", "Al: x@other.com", "Al; x@other.com", "[Al]",
+    '"' + "Al Very Long Name " * 5 + ', x@other.com, B"',
+    "=?utf-8?q?Al=07?=", "=?utf-8?q?Zo=FF?=", "=?utf-8?q?=3D=3Futf-8=3Fq=3FAl=3F=3D?=",
+])
+def test_reply_uses_the_address_after_an_unusual_name(gmail, name):
+    result, message, raw = _reply(gmail, {"From": f"{name} <al@example.com>"}, draft=False)
+    assert raw.count(b"To: al@example.com\n") == 1
+    assert [a.addr_spec for a in message["To"].addresses] == ["al@example.com"]
+    assert result["to"] == str(message["To"]) == "al@example.com"
+
+
+@pytest.mark.parametrize("to, expected", [
+    ("ann@x.com <ann@example.com>, bo@example.com", "ann@example.com, bo@example.com"),
+    ("ann@example.com, Bo <bo@example.com>", "ann@example.com, Bo <bo@example.com>"),
+    ("<@relay.example:ann@example.com>", "ann@example.com"),
+    ("=?utf-8?q?Zo=C3=AB=C2=A0_M?= <zoe@example.com>", "Zoë M <zoe@example.com>"),
+    ('Team: Ann <ann@example.com>, "Bo, B" <bo@example.com>;', 'Ann <ann@example.com>, "Bo, B" <bo@example.com>'),
+    ('"=?utf-8?q?Zo=C3=AB?=" <zoe@example.com>, Al B. Co. <al@example.com>',
+     'Zoë <zoe@example.com>, "Al B. Co." <al@example.com>'),
+])
+def test_reply_keeps_every_recipient_of_a_list(gmail, to, expected):
+    result, message, _ = _reply(gmail, {"To": to}, labels=["SENT"])
+    assert result["to"] == str(message["To"]) == expected
+
+
+def test_reply_to_a_long_list_is_quick_and_has_short_lines(gmail):
+    people = [f"p{i}@example.com" for i in range(22)]
+    to = ", ".join(f"Al P <{address}>" for address in people)
+    start = time.process_time()
+    _, message, raw = _reply(gmail, {"To": f"{to}, Bo (Sales) <bo@example.com>"}, labels=["SENT"])
+    assert time.process_time() - start < 2
+    assert [a.addr_spec for a in message["To"].addresses] == [*people, "bo@example.com"]
+    assert max(len(line) for line in raw.splitlines()) <= 78
+
+
 def test_reply_folds_a_long_subject_even_with_a_long_id(gmail):
     subject = "プロジェクト進捗会議の日程変更についてのお知らせ" * 3
     _, message, raw = _reply(gmail, {
@@ -169,7 +206,12 @@ def test_reply_errors_are_returned(gmail):
     assert "error" in tool.reply_email("", "Hi")
     api.messages.return_value.get.assert_not_called()
     get = api.messages.return_value.get.return_value.execute
-    for sender in ("undisclosed-recipients:;", "", "ann@bücher.example"):
+    for sender in (
+        "undisclosed-recipients:;", "", "ann@bücher.example", "Ann", "Al <x@other.com> <al@example.com>",
+        "<al@example.com> x@other.com", "al@=?utf-8?q?example.com=2C_x=40other.com?=",
+        "ann@example.com, al@=?utf-8?q?example.com=2C_x=40other.com?=",
+        "al@example.com=?utf-8?q?=2C?=", "al@example.com\x7f",
+    ):
         get.return_value = {"threadId": "t1", "payload": {"headers": [{"name": "From", "value": sender}]}}
         assert "no usable address" in tool.reply_email("m1", "Hi")["error"]
     get.side_effect = RuntimeError("not found")
