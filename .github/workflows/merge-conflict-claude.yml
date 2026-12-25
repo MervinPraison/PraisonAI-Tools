@@ -25,9 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: MervinPraison/github-automation-template/.github/actions/hub-setup@af2d0507d5edb574000ec50b5b4416b8b8c00ced # v1.1.23
+      - uses: MervinPraison/github-automation-template/.github/actions/hub-setup@07d3030bcd2fc17568e5f26be48e3efaab2f5c7f # v1.1.24
         with:
-          hub_ref: af2d0507d5edb574000ec50b5b4416b8b8c00ced # v1.1.23
+          hub_ref: 07d3030bcd2fc17568e5f26be48e3efaab2f5c7f # v1.1.24
       - name: Detect conflicting PRs and trigger Claude
         uses: actions/github-script@v7
         with:
