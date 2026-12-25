@@ -321,7 +321,8 @@ class GmailTool(BaseTool):
                 to = headers.get("to", "")
             else:
                 to = headers.get("reply-to") or headers.get("from", "")
-            subject = headers.get("subject", "")
+            # Decode first: an encoded subject can hide its "Re:", or hold a line break.
+            subject = " ".join(str(default.header_factory("Subject", headers.get("subject", ""))).split())
             if not subject.lower().startswith("re:"):
                 subject = f"Re: {subject}"
             

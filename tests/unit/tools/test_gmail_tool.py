@@ -151,6 +151,18 @@ def test_reply_folds_a_long_subject_even_with_a_long_id(gmail):
     assert max(len(line) for line in raw.splitlines() if b"=?" in line) <= 78
 
 
+@pytest.mark.parametrize("subject, expected", [
+    ("=?utf-8?q?Re=3A_Gr=C3=BC=C3=9Fe?=", "Re: Grüße"),
+    ("=?utf-8?b?UmU6IEdyw7zDn2U=?=", "Re: Grüße"),
+    ("=?utf-8?q?Gr=C3=BC=C3=9Fe?=", "Re: Grüße"),
+    ("=?utf-8?q?Plan=0D=0ABcc=3A_x=40other.com?=", "Re: Plan Bcc: x@other.com"),
+])
+def test_reply_decodes_the_subject_before_adding_the_prefix(gmail, subject, expected):
+    _, message, _ = _reply(gmail, {"From": "ann@example.com", "Subject": subject})
+    assert message["Subject"] == expected
+    assert message["Bcc"] is None
+
+
 def test_reply_errors_are_returned(gmail):
     tool, api = gmail
     assert tool.run(action="reply", message_id="m1") == {"error": "message_id and body are required"}
