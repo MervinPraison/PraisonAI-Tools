@@ -10,12 +10,15 @@ Usage:
 
 Environment Variables:
     GOOGLE_SHEETS_CREDENTIALS: Path to credentials.json
+    GOOGLE_SERVICE_ACCOUNT_FILE: Service account key for servers (no browser)
+    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for (optional)
 """
 
 import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._google_auth import build_google_service
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -34,36 +37,18 @@ class GoogleSheetsTool(BaseTool):
     ):
         self.credentials_path = credentials_path or os.getenv("GOOGLE_SHEETS_CREDENTIALS", "credentials.json")
         self.token_path = token_path or os.getenv("GOOGLE_SHEETS_TOKEN", "sheets_token.json")
+        # A sign-in file passed here wins over GOOGLE_SERVICE_ACCOUNT_FILE.
+        self._use_service_account = credentials_path is None and token_path is None
         self._service = None
         super().__init__()
     
     @property
     def service(self):
         if self._service is None:
-            try:
-                from google.oauth2.credentials import Credentials
-                from google_auth_oauthlib.flow import InstalledAppFlow
-                from google.auth.transport.requests import Request
-                from googleapiclient.discovery import build
-            except ImportError:
-                raise ImportError("google-api-python-client not installed")
-            
-            SCOPES = ["https://www.googleapis.com/auth/spreadsheets"]
-            creds = None
-            
-            if os.path.exists(self.token_path):
-                creds = Credentials.from_authorized_user_file(self.token_path, SCOPES)
-            
-            if not creds or not creds.valid:
-                if creds and creds.expired and creds.refresh_token:
-                    creds.refresh(Request())
-                else:
-                    flow = InstalledAppFlow.from_client_secrets_file(self.credentials_path, SCOPES)
-                    creds = flow.run_local_server(port=0)
-                with open(self.token_path, "w") as token:
-                    token.write(creds.to_json())
-            
-            self._service = build("sheets", "v4", credentials=creds)
+            self._service = build_google_service(
+                "sheets", "v4", ["https://www.googleapis.com/auth/spreadsheets"],
+                self.credentials_path, self.token_path, self._use_service_account,
+            )
         return self._service
     
     def run(

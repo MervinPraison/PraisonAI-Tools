@@ -11,12 +11,15 @@ Usage:
 Environment Variables:
     GMAIL_CREDENTIALS_FILE: Path to credentials.json
     GMAIL_TOKEN_FILE: Path to token.json
+    GOOGLE_SERVICE_ACCOUNT_FILE: Service account key for servers (no browser)
+    GOOGLE_SERVICE_ACCOUNT_SUBJECT: User the service account acts for (optional)
 """
 
 import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._google_auth import build_google_service
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -35,36 +38,18 @@ class GmailTool(BaseTool):
     ):
         self.credentials_file = credentials_file or os.getenv("GMAIL_CREDENTIALS_FILE", "credentials.json")
         self.token_file = token_file or os.getenv("GMAIL_TOKEN_FILE", "token.json")
+        # A sign-in file passed here wins over GOOGLE_SERVICE_ACCOUNT_FILE.
+        self._use_service_account = credentials_file is None and token_file is None
         self._service = None
         super().__init__()
     
     @property
     def service(self):
         if self._service is None:
-            try:
-                from google.oauth2.credentials import Credentials
-                from google_auth_oauthlib.flow import InstalledAppFlow
-                from google.auth.transport.requests import Request
-                from googleapiclient.discovery import build
-            except ImportError:
-                raise ImportError("google-api-python-client, google-auth-oauthlib required")
-            
-            SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
-            creds = None
-            
-            if os.path.exists(self.token_file):
-                creds = Credentials.from_authorized_user_file(self.token_file, SCOPES)
-            
-            if not creds or not creds.valid:
-                if creds and creds.expired and creds.refresh_token:
-                    creds.refresh(Request())
-                else:
-                    flow = InstalledAppFlow.from_client_secrets_file(self.credentials_file, SCOPES)
-                    creds = flow.run_local_server(port=0)
-                with open(self.token_file, "w") as token:
-                    token.write(creds.to_json())
-            
-            self._service = build("gmail", "v1", credentials=creds)
+            self._service = build_google_service(
+                "gmail", "v1", ["https://www.googleapis.com/auth/gmail.modify"],
+                self.credentials_file, self.token_file, self._use_service_account,
+            )
         return self._service
     
     def run(
