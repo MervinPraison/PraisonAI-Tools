@@ -27,11 +27,11 @@ def _no_keys(monkeypatch):
 def sdks(monkeypatch):
     """Replace the three SDKs with fakes and return them by provider."""
     openai, anthropic = ModuleType("openai"), ModuleType("anthropic")
-    google, genai = ModuleType("google"), ModuleType("google.generativeai")
+    google, genai = ModuleType("google"), ModuleType("google.genai")
     openai.OpenAI = MagicMock()
     anthropic.Anthropic = MagicMock()
-    genai.configure, genai.GenerativeModel = MagicMock(), MagicMock()
-    google.generativeai = genai
+    genai.Client = MagicMock()
+    google.genai = genai
     for module in (openai, anthropic, google, genai):
         monkeypatch.setitem(sys.modules, module.__name__, module)
     return {"openai": openai, "anthropic": anthropic, "google": genai}
@@ -68,7 +68,7 @@ def test_api_key(monkeypatch, tool_class, provider, var):
 @pytest.mark.parametrize("provider,module,dependency", [
     ("openai", "openai", "openai"),
     ("anthropic", "anthropic", "anthropic"),
-    ("google", "google.generativeai", "google-generativeai"),
+    ("google", "google.genai", "google-genai"),
 ])
 def test_check_dependencies(monkeypatch, sdks, tool_class, provider, module, dependency):
     assert tool_class(provider=provider).check_dependencies() == {dependency: True, "api_key": False}
@@ -100,9 +100,8 @@ def test_client(sdks, tool_class):
     sdks["anthropic"].Anthropic.assert_called_once_with(api_key="k")
 
     tool = tool_class(provider="google", model="m", api_key="k")
-    assert tool._get_client() is sdks["google"].GenerativeModel.return_value
-    sdks["google"].configure.assert_called_once_with(api_key="k")
-    sdks["google"].GenerativeModel.assert_called_once_with("m")
+    assert tool._get_client() is sdks["google"].Client.return_value
+    sdks["google"].Client.assert_called_once_with(api_key="k")
 
     assert tool_class(provider="other")._get_client() is None
 
