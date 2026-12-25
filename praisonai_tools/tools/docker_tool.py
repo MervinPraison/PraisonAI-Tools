@@ -18,6 +18,12 @@ Usage:
 
 Environment Variables:
     DOCKER_HOST: Docker daemon URL (optional, uses default socket)
+
+An agent asks for approval before it runs this tool (praisonaiagents 1.8.4 or later). In a script
+that runs without a person, the call is refused unless ``PRAISONAI_AUTO_APPROVE=true`` is set in the
+environment, or the agent is made with ``Agent(approval=True)``. The variable approves every tool in
+that process, ``approval=True`` every tool of that agent. A direct call from Python, such as
+``DockerTool().list_containers()``, does not ask.
 """
 
 import os
@@ -34,6 +40,7 @@ class DockerTool(BaseTool):
     
     name = "docker"
     description = "Manage Docker containers - list, run, stop, and execute commands."
+    annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
     
     def __init__(
         self,
@@ -358,3 +365,6 @@ def list_docker_containers(all_containers: bool = False) -> List[Dict[str, Any]]
 def run_docker_container(image: str, command: Optional[str] = None) -> Dict[str, Any]:
     """Run a Docker container."""
     return DockerTool().run_container(image=image, command=command)
+
+
+run_docker_container.annotations = DockerTool.annotations

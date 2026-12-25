@@ -693,6 +693,23 @@ forecast = weather.get_forecast("New York", days=5)
 air = weather.get_air_quality("Tokyo")
 ```
 
+### Shell, Python and Docker Tools
+
+```python
+from praisonaiagents import Agent
+from praisonai_tools import ShellTool
+
+agent = Agent(instructions="You look after this project", tools=[ShellTool()])
+agent.start("How large is this folder?")  # asks you before it runs a command
+```
+
+An agent asks for approval before it runs `ShellTool`, `PythonTool`, `DockerTool`, `shell_execute`, `python_execute`
+or `run_docker_container` (`praisonaiagents` 1.8.4 or later; earlier versions run them without asking).
+
+A script that runs without a person has to say that the tools may run, or each call is refused. Set
+`PRAISONAI_AUTO_APPROVE=true` in its environment, or use `Agent(approval=True, ...)`. The variable
+approves every tool in that process, `approval=True` every tool of that agent. Calls from your own code, such as `ShellTool().execute("ls")`, do not ask.
+
 ### Environment Variables
 
 | Tool | Required Environment Variable |

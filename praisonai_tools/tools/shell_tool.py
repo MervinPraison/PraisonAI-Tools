@@ -7,6 +7,12 @@ Usage:
     
     shell = ShellTool()
     result = shell.execute("ls -la")
+
+An agent asks for approval before it runs this tool (praisonaiagents 1.8.4 or later). In a script
+that runs without a person, the call is refused unless ``PRAISONAI_AUTO_APPROVE=true`` is set in the
+environment, or the agent is made with ``Agent(approval=True)``. The variable approves every tool in
+that process, ``approval=True`` every tool of that agent. A direct call from Python, such as
+``ShellTool().execute("ls")``, does not ask.
 """
 
 import subprocess
@@ -23,6 +29,7 @@ class ShellTool(BaseTool):
     
     name = "shell"
     description = "Execute shell commands and return output."
+    annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
     
     def __init__(
         self,
@@ -93,3 +100,6 @@ class ShellTool(BaseTool):
 def shell_execute(command: str) -> Dict[str, Any]:
     """Execute shell command."""
     return ShellTool().execute(command=command)
+
+
+shell_execute.annotations = ShellTool.annotations
