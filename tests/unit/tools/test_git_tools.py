@@ -634,3 +634,10 @@ def test_missing_file_is_named(history):
 def test_blame_takes_a_file_name_with_a_dash(repo):
     _add(repo, "-notes.txt", "line\n")
     assert GitTools(base_dir=str(repo.parent)).git_blame(repo.name, "-notes.txt")[0]["content"] == "line"
+
+
+def test_blame_of_an_author_with_two_names(repo):
+    subprocess.run(["git", "-C", str(repo), "config", "user.name", "Ada Smith"], check=True)
+    _add(repo, "notes.txt", "one\ntwo\n")
+    lines = GitTools(base_dir=str(repo.parent)).git_blame(repo.name, "notes.txt")
+    assert [(line["line_number"], line["content"]) for line in lines] == [(1, "one"), (2, "two")]

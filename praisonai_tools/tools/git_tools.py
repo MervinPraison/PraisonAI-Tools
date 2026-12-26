@@ -290,7 +290,7 @@ class GitTools:
                 
                 # Parse blame entry
                 parts = line.split(" ", 3)
-                if len(parts) >= 3:
+                if len(parts) >= 3 and re.fullmatch("[0-9a-f]{40,64}", parts[0]):  # not "author Ada Smith"
                     commit_hash = parts[0]
                     line_num = int(parts[2])
                     
