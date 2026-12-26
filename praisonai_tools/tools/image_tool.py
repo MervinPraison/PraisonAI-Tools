@@ -371,7 +371,8 @@ class ImageTool(BaseTool):
             quality = quality or self.quality
             if quality not in _GPT_IMAGE_QUALITY_MAP:
                 return {"error": f"Invalid quality for {self.model}: {quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}"}
-            kwargs["quality"] = _GPT_IMAGE_QUALITY_MAP[quality]
+            # openai before 1.76 has no quality argument here
+            kwargs["extra_body"] = {"quality": _GPT_IMAGE_QUALITY_MAP[quality]}
         
         try:
             with open(image_path, "rb") as image, (open(mask_path, "rb") if mask_path else nullcontext()) as mask:

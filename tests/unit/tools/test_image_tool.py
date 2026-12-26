@@ -53,7 +53,7 @@ def test_edit_with_the_default_model(picture):
     result = tool.edit(picture, "add a hat")
     assert images.sent == {
         "model": "gpt-image-2.5-flare", "image": PNG + b"old", "prompt": "add a hat",
-        "size": "1024x1024", "n": 1, "quality": "high",
+        "size": "1024x1024", "n": 1, "extra_body": {"quality": "high"},
     }
     assert all(f.closed for f in images.files)
     assert result["success"] and result["count"] == 1 and result["model"] == "gpt-image-2.5-flare"
@@ -65,7 +65,7 @@ def test_edit_with_mask_and_own_settings(picture, tmp_path):
     tool, images = _tool()
     tool.edit(picture, "add a hat", mask_path=str(tmp_path / "mask.png"), size="1536x1024", n=2, quality="low")
     assert images.sent["mask"] == PNG + b"mask"
-    assert (images.sent["size"], images.sent["n"], images.sent["quality"]) == ("1536x1024", 2, "low")
+    assert (images.sent["size"], images.sent["n"], images.sent["extra_body"]) == ("1536x1024", 2, {"quality": "low"})
     assert len(images.files) == 2 and all(f.closed for f in images.files)
 
 
@@ -92,7 +92,7 @@ def test_retired_models(picture, model, monkeypatch):
 
     monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:8000/v1")
     assert tool.edit(picture, "add a hat")["success"]
-    assert images.sent["model"] == model and "quality" not in images.sent
+    assert images.sent["model"] == model and "extra_body" not in images.sent
 
 
 @pytest.mark.parametrize("model", ["gpt-image-2.5-flare", "dall-e-2"])
