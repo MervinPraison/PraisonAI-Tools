@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text
 
@@ -53,26 +54,49 @@ class GoogleMapsTool(BaseTool):
     
     def run(
         self,
-        action: str = "geocode",
+        action: Literal[
+            "geocode", "reverse_geocode", "search_places", "place_details", "directions",
+            "distance",
+        ] = "geocode",
         address: Optional[str] = None,
         place_id: Optional[str] = None,
         query: Optional[str] = None,
         origin: Optional[str] = None,
         destination: Optional[str] = None,
+        lat: Optional[float] = None,
+        lng: Optional[float] = None,
+        location: Optional[str] = None,
+        radius: Optional[int] = None,
+        mode: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Google Maps action.
+
+        Args:
+            action: What to do.
+            address: Address (geocode)
+            place_id: Place ID, see search_places (place_details)
+            query: What to look for (search_places)
+            origin: Start address (directions, distance)
+            destination: Target address (directions, distance)
+            lat: Latitude (reverse_geocode)
+            lng: Longitude (reverse_geocode)
+            location: Centre of the search as lat,lng (search_places)
+            radius: Radius in metres (search_places, default 5000)
+            mode: driving, walking, bicycling or transit (directions, default driving)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "geocode":
             return self.geocode(address=address)
         elif action == "reverse_geocode":
-            return self.reverse_geocode(lat=kwargs.get("lat"), lng=kwargs.get("lng"))
+            return self.reverse_geocode(lat=lat, lng=lng)
         elif action == "search_places":
-            return self.search_places(query=query, **kwargs)
+            return self.search_places(query=query, **given(location=location, radius=radius), **kwargs)
         elif action == "place_details":
             return self.place_details(place_id=place_id)
         elif action == "directions":
-            return self.directions(origin=origin, destination=destination, **kwargs)
+            return self.directions(origin=origin, destination=destination, **given(mode=mode), **kwargs)
         elif action == "distance":
             return self.distance(origin=origin, destination=destination)
         else:

@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -26,12 +27,26 @@ class TrafilaturaTool(BaseTool):
     
     def run(
         self,
-        action: str = "extract",
+        action: Literal["extract"] = "extract",
         url: Optional[str] = None,
+        include_comments: Optional[bool] = None,
+        include_tables: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Trafilatura action.
+
+        Args:
+            action: What to do.
+            url: Page to read
+            include_comments: True to add the comments of the page
+            include_tables: False to leave the tables out
+        """
         if action == "extract":
-            return self.extract(url=url, **kwargs)
+            return self.extract(
+                url=url,
+                **given(include_comments=include_comments, include_tables=include_tables),
+                **kwargs
+            )
         return {"error": f"Unknown action: {action}"}
     
     def extract(self, url: str, include_comments: bool = False, include_tables: bool = True) -> Dict[str, Any]:

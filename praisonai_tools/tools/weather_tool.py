@@ -19,7 +19,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text
@@ -82,7 +82,7 @@ class WeatherTool(BaseTool):
     
     def run(
         self,
-        action: str = "current",
+        action: Literal["current", "forecast", "air_quality"] = "current",
         location: Optional[str] = None,
         lat: Optional[float] = None,
         lon: Optional[float] = None,
@@ -90,13 +90,13 @@ class WeatherTool(BaseTool):
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute weather action.
-        
+
         Args:
-            action: "current", "forecast", "air_quality"
-            location: City name (e.g., "London", "New York, US")
-            lat: Latitude (alternative to location)
-            lon: Longitude (alternative to location)
-            days: Forecast days (for forecast action)
+            action: What to do.
+            location: City, for example London or New York, US
+            lat: Latitude, in place of location
+            lon: Longitude, in place of location
+            days: Number of days (forecast, at most 5)
         """
         if not self.api_key:
             return {"error": "OPENWEATHER_API_KEY not configured"}

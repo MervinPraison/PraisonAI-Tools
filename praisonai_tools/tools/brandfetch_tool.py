@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -35,10 +35,16 @@ class BrandfetchTool(BaseTool):
     
     def run(
         self,
-        action: str = "get_brand",
+        action: Literal["get_brand"] = "get_brand",
         domain: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Brandfetch action.
+
+        Args:
+            action: What to do.
+            domain: Domain of the brand, for example nike.com
+        """
         if action == "get_brand":
             return self.get_brand(domain=domain)
         return {"error": f"Unknown action: {action}"}

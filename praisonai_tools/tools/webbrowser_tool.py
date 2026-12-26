@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -30,18 +31,28 @@ class WebBrowserTool(BaseTool):
     
     def run(
         self,
-        action: str = "get_page",
+        action: Literal["get_page", "screenshot", "click"] = "get_page",
         url: Optional[str] = None,
+        output_path: Optional[str] = None,
+        selector: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one WebBrowser action.
+
+        Args:
+            action: What to do.
+            url: Page to open
+            output_path: Path of the picture (screenshot, default screenshot.png)
+            selector: CSS selector of the element (click)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "get_page":
             return self.get_page(url=url)
         elif action == "screenshot":
-            return self.screenshot(url=url, output_path=kwargs.get("output_path"))
+            return self.screenshot(url=url, **given(output_path=output_path))
         elif action == "click":
-            return self.click(url=url, selector=kwargs.get("selector"))
+            return self.click(url=url, selector=selector)
         else:
             return {"error": f"Unknown action: {action}"}
     
