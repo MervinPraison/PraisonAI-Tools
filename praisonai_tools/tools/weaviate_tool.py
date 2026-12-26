@@ -14,6 +14,7 @@ Environment Variables:
     WEAVIATE_GRPC_PORT: gRPC port of your own server (default: 50051)
 
 Needs the current version 4 of the client: pip install -U weaviate-client
+The client searches over gRPC, so your own server must have its gRPC port open too.
 """
 
 import json
@@ -28,9 +29,16 @@ from praisonai_tools.tools.base import BaseTool
 logger = logging.getLogger(__name__)
 
 
+def _plain(value: Any) -> Any:
+    """A value of the client that JSON has no type for: places and phone numbers as a dict, dates as Weaviate reads them."""
+    if hasattr(value, "model_dump"):
+        return value.model_dump()
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
 def _properties(result: Any) -> List[Dict[str, Any]]:
-    """The properties of the objects found. Dates and IDs become text, as JSON has no type for them."""
-    return json.loads(json.dumps([found.properties for found in result.objects], default=str))
+    """The properties of the objects found, with values that fit into JSON."""
+    return json.loads(json.dumps([found.properties for found in result.objects], default=_plain))
 
 
 class WeaviateTool(BaseTool):
@@ -60,20 +68,22 @@ class WeaviateTool(BaseTool):
             except ImportError:
                 raise ImportError("weaviate-client not installed. Install with: pip install weaviate-client")
             
-            address = urlparse(self.url)
+            address = urlparse(self.url if "://" in self.url else f"//{self.url}")
             host = address.hostname or ""
             if host.endswith((".weaviate.cloud", ".weaviate.network")):
                 self._client = weaviate.connect_to_weaviate_cloud(
-                    cluster_url=self.url, auth_credentials=self.api_key
+                    cluster_url=host, auth_credentials=self.api_key or None
                 )
             else:
-                secure = address.scheme == "https"
+                host = f"[{host}]" if ":" in host else host  # IPv6
+                # Without "http://" or "https://" a key is only ever sent encrypted.
+                secure = address.scheme == "https" or ("://" not in self.url and bool(self.api_key))
                 self._client = weaviate.connect_to_custom(
                     http_host=host,
                     http_port=address.port or (443 if secure else 80),
                     http_secure=secure,
                     grpc_host=host,
-                    grpc_port=int(os.getenv("WEAVIATE_GRPC_PORT", "50051")),
+                    grpc_port=int(os.getenv("WEAVIATE_GRPC_PORT") or 50051),
                     grpc_secure=secure,
                     auth_credentials=self.api_key or None,
                 )

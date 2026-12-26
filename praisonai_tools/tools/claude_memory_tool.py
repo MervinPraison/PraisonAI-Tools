@@ -59,14 +59,14 @@ class ClaudeMemoryTool:
     
     Example:
         ```python
-        from praisonaiagents import Agent
-        from praisonaiagents.tools import ClaudeMemoryTool
+        from praisonaiagents import Agent, MemoryConfig
+        from praisonai_tools import ClaudeMemoryTool
         
         # Use default storage
         agent = Agent(
             name="Assistant",
             llm="anthropic/claude-sonnet-5-5",
-            claude_memory=True
+            memory=MemoryConfig(claude_memory=ClaudeMemoryTool())
         )
         
         # Or with custom storage path
@@ -74,7 +74,7 @@ class ClaudeMemoryTool:
         agent = Agent(
             name="Assistant",
             llm="anthropic/claude-sonnet-5-5",
-            claude_memory=memory
+            memory=MemoryConfig(claude_memory=memory)
         )
         ```
     

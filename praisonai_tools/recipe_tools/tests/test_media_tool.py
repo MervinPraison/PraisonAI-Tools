@@ -87,8 +87,10 @@ class TestMediaTool:
         assert all(f.exists() for f in frames)
     
     @pytest.mark.unit
-    def test_probe_file_not_found(self, tool):
+    def test_probe_file_not_found(self, tool, monkeypatch):
         """Test probing non-existent file."""
+        # The check for ffprobe comes first, and the CI machines do not have it.
+        monkeypatch.setattr(tool, "require_dependencies", lambda deps: None)
         with pytest.raises(FileNotFoundError):
             tool.probe("/nonexistent/file.mp4")
 

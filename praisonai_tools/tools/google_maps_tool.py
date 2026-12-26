@@ -81,8 +81,8 @@ class GoogleMapsTool(BaseTool):
             destination: Target address (directions, distance)
             lat: Latitude (reverse_geocode)
             lng: Longitude (reverse_geocode)
-            location: Centre of the search as lat,lng (search_places)
-            radius: Radius in metres (search_places, default 5000)
+            location: Centre of the search, an address or place name (search_places)
+            radius: Metres around location, no effect without it (search_places, default 5000)
             mode: driving, walking, bicycling or transit (directions, default driving)
         """
         action = action.lower().replace("-", "_")

@@ -30,7 +30,7 @@ Usage:
     
     # Use with PraisonAI Agents
     from praisonaiagents import Agent
-    agent = Agent(tools=[my_search, MyTool(), email, slack])
+    agent = Agent(instructions="You are a helpful assistant", tools=[my_search, MyTool(), email, slack])
 """
 
 from importlib.metadata import version, PackageNotFoundError

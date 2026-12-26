@@ -6,7 +6,10 @@ Usage:
     from praisonai_tools import LanceDBTool
     
     lancedb = LanceDBTool()
-    results = lancedb.search(table="docs", query="machine learning")
+    lancedb.add(table="docs", data=[{"text": "machine learning", "vector": [0.1, 0.2]}])
+    results = lancedb.search(table="docs", vector=[0.1, 0.2])
+
+    # A search with query="..." needs a full-text index or an embedding function on the table.
 """
 
 import logging

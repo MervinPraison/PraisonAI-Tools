@@ -1,5 +1,6 @@
 """WeaviateTool against a fake version 4 client, and the names a tool must leave to BaseTool."""
 
+import datetime
 import inspect
 import sys
 import uuid
@@ -52,6 +53,15 @@ def test_search(weaviate):
     weaviate.client.collections.get.return_value.query.near_text.assert_called_once_with(query="ada", limit=3)
 
 
+def test_dates_and_places_stay_usable(weaviate):
+    place = SimpleNamespace(model_dump=lambda: {"latitude": 1.5, "longitude": 2.5})
+    found = SimpleNamespace(properties={"when": datetime.datetime(2024, 5, 1, tzinfo=datetime.timezone.utc), "at": place})
+    weaviate.client.collections.get.return_value.query.near_text.return_value = SimpleNamespace(objects=[found])
+    assert WeaviateTool().search("Document", "ada") == [
+        {"when": "2024-05-01T00:00:00+00:00", "at": {"latitude": 1.5, "longitude": 2.5}}
+    ]
+
+
 def test_vector_search(weaviate):
     result = WeaviateTool().run(action="vector_search", class_name="Document", vector=[0.1, 0.2])
     assert result[0]["title"] == "Ada"
@@ -77,6 +87,8 @@ def test_get_schema_action_describes_the_database(weaviate):
 @pytest.mark.parametrize("url,host,port,secure", [
     ("http://localhost:8080", "localhost", 8080, False),
     ("https://db.example.com", "db.example.com", 443, True),
+    ("db.example.com:8080", "db.example.com", 8080, True),  # no scheme: the key goes encrypted
+    ("http://[::1]:8080", "[::1]", 8080, False),
 ])
 def test_connects_to_an_own_server(weaviate, url, host, port, secure):
     WeaviateTool(url=url, api_key="k").client
@@ -86,6 +98,12 @@ def test_connects_to_an_own_server(weaviate, url, host, port, secure):
     )
 
 
+def test_an_empty_grpc_port_is_the_default(weaviate, monkeypatch):
+    monkeypatch.setenv("WEAVIATE_GRPC_PORT", "")
+    WeaviateTool().client
+    assert weaviate.connect_to_custom.call_args.kwargs["grpc_port"] == 50051
+
+
 def test_grpc_port_can_be_set(weaviate, monkeypatch):
     monkeypatch.setenv("WEAVIATE_GRPC_PORT", "50060")
     WeaviateTool().client
@@ -93,11 +111,18 @@ def test_grpc_port_can_be_set(weaviate, monkeypatch):
     assert weaviate.connect_to_custom.call_args.kwargs["auth_credentials"] is None
 
 
-def test_connects_to_weaviate_cloud(weaviate):
-    WeaviateTool(url="https://abc.c0.europe-west3.gcp.weaviate.cloud", api_key="k").client
+@pytest.mark.parametrize("before,after", [("https://", ""), ("https://", "/"), ("https://", ":443"), ("HTTPS://", ""), ("", "")])
+def test_connects_to_weaviate_cloud(weaviate, before, after):
+    WeaviateTool(url=f"{before}abc.c0.europe-west3.gcp.weaviate.cloud{after}", api_key="k").client
     weaviate.connect_to_weaviate_cloud.assert_called_once_with(
-        cluster_url="https://abc.c0.europe-west3.gcp.weaviate.cloud", auth_credentials="k"
+        cluster_url="abc.c0.europe-west3.gcp.weaviate.cloud", auth_credentials="k"
     )
+
+
+def test_an_empty_key_is_no_key(weaviate, monkeypatch):
+    monkeypatch.setenv("WEAVIATE_API_KEY", "")
+    WeaviateTool(url="https://abc.weaviate.cloud").client
+    assert weaviate.connect_to_weaviate_cloud.call_args.kwargs["auth_credentials"] is None
 
 
 def test_a_failure_is_an_error_result(weaviate):
@@ -129,3 +154,8 @@ def test_no_tool_takes_a_name_that_belongs_to_the_base_class():
             taken += [f"{name}.{method}" for method in reserved if getattr(cls, method).__qualname__ != getattr(BaseTool, method).__qualname__]
     assert checked > 100
     assert taken == []
+
+
+def test_a_key_is_not_sent_unencrypted_without_a_scheme(weaviate):
+    WeaviateTool(url="db.example.com", api_key="k").client
+    assert weaviate.connect_to_custom.call_args.kwargs["http_secure"] is True

@@ -216,7 +216,7 @@ if __name__ == "__main__":
 ### Multi-Agent Security Review
 
 ```python
-from praisonaiagents import Agent, AgentTeam
+from praisonaiagents import Agent, AgentTeam, Task
 from praisonai_tools import InkogTool
 
 # Security analysis agent
@@ -237,8 +237,8 @@ security_team = AgentTeam(
     name="security_review_team",
     agents=[security_analyzer, code_reviewer],
     tasks=[
-        {"agent": "security_analyzer", "task": "Scan the codebase for vulnerabilities"},
-        {"agent": "code_reviewer", "task": "Review findings and create remediation plan"}
+        Task(description="Scan the codebase for vulnerabilities", agent=security_analyzer),
+        Task(description="Review findings and create remediation plan", agent=code_reviewer)
     ]
 )
 

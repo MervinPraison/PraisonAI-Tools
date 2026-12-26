@@ -86,12 +86,12 @@ response = agent.start("Send a Slack message to #general saying 'Hello team!'")
 Execute an n8n workflow and return the result.
 
 **Parameters:**
-- `workflow_id` (str): The n8n workflow ID to execute
+- `workflow_id` (str): The n8n workflow ID to execute. The workflow needs a Webhook trigger node that accepts `POST`
 - `input_data` (dict, optional): Input data to pass to the workflow
 - `n8n_url` (str, optional): n8n instance URL (defaults to `N8N_URL` env var)
 - `api_key` (str, optional): n8n API key (defaults to `N8N_API_KEY` env var)
 - `timeout` (float, optional): Request timeout in seconds (default: 60)
-- `wait_for_completion` (bool, optional): Wait for workflow completion (default: True)
+- `wait_for_completion` (bool, optional): Accepted, but has no effect (default: True). The Webhook node decides when it answers
 
 **Returns:** Dict with execution result or error information
 
@@ -245,7 +245,7 @@ if "error" in result:
     # - "workflow_id is required"
     # - "httpx not installed. Install with: pip install 'praisonai-tools[n8n]'"
     # - "HTTP 404: Workflow not found"
-    # - "Workflow execution timed out after 60 seconds"
+    # - "Workflow webhook execution timed out after 60.0 seconds"
 ```
 
 ## Configuration
@@ -268,14 +268,10 @@ result = n8n_workflow(
 
 ### Async vs Sync Execution
 
-```python
-# Wait for completion (default)
-result = n8n_workflow("workflow-id", wait_for_completion=True)
+`n8n_workflow` returns what the Webhook node answers. Choose in n8n, in the option **Respond** of that node:
 
-# Fire-and-forget
-result = n8n_workflow("workflow-id", wait_for_completion=False)
-# Returns immediately with executionId
-```
+- **Immediately**: the call returns at once and the workflow goes on.
+- **When Last Node Finishes** or **Using 'Respond to Webhook' Node**: the call returns the result of the workflow.
 
 ## Integration with n8n → PraisonAI
 

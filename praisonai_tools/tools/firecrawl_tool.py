@@ -13,6 +13,7 @@ Environment Variables:
 """
 
 import os
+import re
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
@@ -63,7 +64,7 @@ class FirecrawlTool(BaseTool):
         Args:
             action: What to do.
             url: Page or site (scrape, crawl)
-            formats: Formats to return, for example markdown or html (scrape)
+            formats: What to return: markdown (default), html, rawHtml, links, images or summary (scrape)
             limit: Most pages (crawl default 10) or results (search default 5)
             query: Search text (search)
         """
@@ -105,11 +106,22 @@ class FirecrawlTool(BaseTool):
 
             markdown = getattr(result, "markdown", None) or ""
 
-            return {
+            page = {
                 "url": url,
                 "markdown": markdown[:5000],
                 "metadata": metadata,
             }
+            # The other formats that were asked for, under the name that was given.
+            for name in formats or []:
+                if not isinstance(name, str) or name in page:
+                    continue
+                attribute = re.sub(r"([A-Z])", r"_\1", name).lower()  # rawHtml -> raw_html
+                value = getattr(result, attribute, None)
+                if hasattr(value, "model_dump"):
+                    value = value.model_dump(exclude_none=True)
+                if value is not None:
+                    page[name] = value[:5000] if isinstance(value, str) else value
+            return page
         except Exception as e:
             logger.error(f"Firecrawl scrape error: {error_text(e)}")
             return {"error": error_text(e)}

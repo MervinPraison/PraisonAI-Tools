@@ -137,11 +137,11 @@ agent = Agent(
 |----------|-----------------------------------|-----------|---------|
 | **Wikipedia** | `wikipedia_tools` | `wiki_search`, `wiki_summary`, `wiki_page`, `wiki_random` | `pip install wikipedia` |
 | **arXiv** | `arxiv_tools` | `search_arxiv`, `get_arxiv_paper`, `get_papers_by_author`, `get_papers_by_category` | `pip install arxiv` |
-| **News** | `newspaper_tools` | `get_article`, `get_news_sources`, `get_articles_from_source`, `get_trending_topics` | `pip install newspaper3k` |
+| **News** | `newspaper_tools` | `get_article`, `get_news_sources`, `get_articles_from_source`, `get_trending_topics` | `pip install newspaper3k lxml_html_clean` |
 | **CSV** | `csv_tools` | `read_csv`, `write_csv`, `merge_csv` | `pip install pandas` |
 | **JSON** | `json_tools` | `read_json`, `write_json`, `merge_json` | nothing |
 | **Excel** | `excel_tools` | `read_excel`, `write_excel`, `merge_excel` | `pip install pandas openpyxl` |
-| **YAML** | `yaml_tools` | `read_yaml`, `write_yaml`, `merge_yaml` | `pip install pyyaml` |
+| **YAML** | `yaml_tools` | `read_yaml`, `write_yaml`, `merge_yaml` | `pip install pyyaml jsonschema` |
 | **XML** | `xml_tools` | `read_xml`, `write_xml`, `transform_xml` | `pip install lxml` |
 | **Calculator** | `calculator_tools` | `evaluate`, `solve_equation`, `convert_units`, `calculate_statistics` | `pip install sympy pint` |
 | **Finance** | `yfinance_tool` | `get_stock_price` | `pip install yfinance` |
@@ -420,7 +420,7 @@ import os
 agent = Agent(
     instructions="You are a GitHub assistant",
     tools=MCP("npx -y @modelcontextprotocol/server-github",
-              env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]})
+              env={"GITHUB_PERSONAL_ACCESS_TOKEN": os.environ["GITHUB_TOKEN"]})
 )
 
 agent.start("List my recent repositories")
@@ -498,7 +498,7 @@ agent = Agent(
     ]
 )
 
-agent.start("Search for AI news, find related YouTube videos, and calculate 2^10")
+agent.start("Search for AI news, find related YouTube videos, and calculate 2**10")
 ```
 
 ---

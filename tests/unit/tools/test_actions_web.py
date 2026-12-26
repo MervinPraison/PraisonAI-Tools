@@ -3,6 +3,9 @@
 import pytest
 from action_cases import check_tool
 
+from praisonai_tools import tools
+from praisonai_tools.tools._actions import given
+
 CASES = {
     "FirecrawlTool": [
         "scrape -> scrape(url, formats)",
@@ -69,3 +72,24 @@ CASES = {
 @pytest.mark.parametrize("class_name", CASES)
 def test_run(monkeypatch, class_name):
     check_tool(monkeypatch, class_name, CASES[class_name])
+
+
+def test_given_leaves_out_only_none():
+    values = {"zero": 0, "false": False, "text": "", "items": []}
+    assert given(missing=None, **values) == values
+
+
+@pytest.mark.parametrize("action, path", [
+    ("current", "weather"), ("forecast", "forecast"), ("air_quality", "air_pollution"),
+    ("air", "air_pollution"), ("pollution", "air_pollution"),
+])
+def test_weather_takes_zero_coordinates_and_the_older_names(monkeypatch, action, path):
+    weather, requests = tools.WeatherTool("key"), []
+
+    def request(url, params):
+        requests.append((url.rsplit("/", 1)[1], params["lat"], params["lon"]))
+        return {"error": "stop"}
+
+    monkeypatch.setattr(weather, "_request", request)
+    weather.run(action, lat=0, lon=0)
+    assert requests == [(path, 0, 0)]

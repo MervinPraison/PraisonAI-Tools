@@ -183,9 +183,6 @@ analyst = Agent(
     instructions="Analyze market data and provide insights."
 )
 
-# Create workflow
-team = AgentTeam(agents=[collector, analyst])
-
 # Define tasks
 collect_task = Task(
     name="collect_data",
@@ -200,8 +197,9 @@ analyze_task = Task(
     context=[collect_task]
 )
 
-# Execute workflow
-results = team.run(tasks=[collect_task, analyze_task])
+# Create and execute workflow
+team = AgentTeam(agents=[collector, analyst], tasks=[collect_task, analyze_task])
+results = team.run()
 ```
 
 ## Error Handling
