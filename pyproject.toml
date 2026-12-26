@@ -44,6 +44,7 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
     "httpx>=0.27.0",
+    "pandas>=2.0",
     "playwright>=1.40",
     "imageio-ffmpeg>=0.5",
 ]
@@ -114,10 +115,15 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["praisonai_tools"]
+exclude = ["/praisonai_tools/recipe_tools/tests"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "scripts/tests", "praisonai_tools/recipe_tools/tests"]
 asyncio_mode = "auto"
+addopts = "-m 'not live'"
+markers = [
+    "live: needs a key, a real account or the network. Run with: pytest -m live",
+]
 
 [tool.ruff.lint]
 # Pin the rule set to the historical default (Pyflakes + a subset of

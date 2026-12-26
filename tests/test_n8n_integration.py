@@ -311,7 +311,7 @@ class TestN8nListWorkflowsFunction:
         assert result == {"workflows": ["workflow-1"]}
 
 
-@pytest.mark.integration
+@pytest.mark.live
 class TestN8nIntegration:
     """Integration tests for n8n tools (requires running n8n instance)."""
     

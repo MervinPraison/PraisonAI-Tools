@@ -114,6 +114,7 @@ class TestLLMTool:
         assert "openai" in deps
         assert "api_key" in deps
     
+    @pytest.mark.live
     @pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY not set")
     def test_complete_openai(self):
         """Test completion with OpenAI."""
@@ -126,6 +127,7 @@ class TestLLMTool:
         assert response.provider == "openai"
         assert response.usage
     
+    @pytest.mark.live
     @pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY not set")
     def test_complete_with_system(self):
         """Test completion with system message."""
@@ -139,6 +141,7 @@ class TestLLMTool:
         assert response.success
         assert "robot" in response.content.lower()
     
+    @pytest.mark.live
     @pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY not set")
     def test_extract_json(self):
         """Test JSON extraction."""
@@ -178,6 +181,7 @@ class TestLLMResponse:
 class TestConvenienceFunctions:
     """Test convenience functions."""
     
+    @pytest.mark.live
     @pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY not set")
     def test_llm_complete(self):
         """Test llm_complete function."""

@@ -807,19 +807,23 @@ We welcome contributions! To add a new tool:
 ## Testing
 
 ```bash
-pip install praisonai-tools[dev]
-pytest tests/ -v
+pip install -e ".[dev]"
+pytest
+```
+
+A plain `pytest` runs every test that needs no key, no account and no network.
+It takes API keys and tokens out of its own environment, so that no test spends money by accident.
+
+Tests marked `live` call real services with your keys. Some cost money, and the
+Jira test creates a ticket. Run them one file at a time:
+
+```bash
+pytest -m live tests/test_marketplace_agentic_agentfolio.py
 ```
 
 The `dev` extra installs the video/motion-graphics render deps
-(`playwright`, `imageio-ffmpeg`) so the full suite runs. To exercise the
-HTML render backend you also need the Chromium browser:
-
-```bash
-pip install -e ".[dev]"
-playwright install chromium
-pytest tests/ -v
-```
+(`playwright`, `imageio-ffmpeg`) so the full suite runs. To render a real video
+you also need the Chromium browser: `playwright install chromium`.
 
 If you use a minimal install without those deps, the video tests under
 `tests/unit/video/` are skipped automatically rather than failing.
