@@ -41,13 +41,22 @@ def _convert_to_serializable(obj: Any) -> Any:
         return obj.to_dict(orient='records')
     return obj
 
+# The start of a code such as 007, which is not a number
+_CODE = r"\s*[+-]?0\d"
+
 def _to_frame(data: Any) -> pd.DataFrame:
     """Return a DataFrame for a DataFrame, a list of rows, JSON text of rows, or the path of a CSV or Excel file."""
     if isinstance(data, pd.DataFrame):
         return data
     if isinstance(data, str):
         if os.path.isfile(data):
-            return pd.read_excel(data) if data.lower().endswith((".xlsx", ".xls")) else pd.read_csv(data)
+            if data.lower().endswith((".xlsx", ".xls")):
+                return pd.read_excel(data)
+            df, texts = pd.read_csv(data), pd.read_csv(data, dtype=str)
+            for column in df.select_dtypes("number"):
+                if texts[column].str.match(_CODE, na=False).any():
+                    df[column] = texts[column]
+            return df
         try:
             data = json.loads(data)
         except ValueError:
@@ -56,7 +65,7 @@ def _to_frame(data: Any) -> pd.DataFrame:
     for column in df.columns:
         # read_csv of praisonai_tools returns numbers as text. Codes such as 007 stay text.
         texts = df[column].dropna()
-        if len(texts) and all(isinstance(v, str) and not re.match(r"\s*[+-]?0\d", v) for v in texts):
+        if len(texts) and all(isinstance(v, str) and not re.match(_CODE, v) for v in texts):
             try:
                 df[column] = pd.to_numeric(df[column])
             except ValueError:

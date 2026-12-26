@@ -10,6 +10,7 @@ tree = read_xml("data.xml")
 """
 
 import logging
+import re
 from typing import List, Dict, Union, Optional, Any, Tuple
 from importlib import util
 import xml.etree.ElementTree as ET
@@ -344,13 +345,15 @@ class XMLTools:
         try:
             # Parse XML if string
             if isinstance(root, str):
-                if root.startswith('<'):
+                if root.lstrip().startswith('<'):
                     if util.find_spec('lxml') is None:
                         error_msg = "lxml package is not available. Please install it using: pip install lxml"
                         logging.error(error_msg)
                         return []
                     import lxml.etree as lxml_etree
-                    tree = lxml_etree.fromstring(self._to_text(root))
+                    # lxml refuses an encoding declaration in text, which is already decoded
+                    text = re.sub(r"^<\?xml[^>]*\?>", "", root.strip())
+                    tree = lxml_etree.fromstring(text, lxml_etree.XMLParser(resolve_entities=False, no_network=True))
                 else:
                     import lxml.etree as lxml_etree
                     tree = lxml_etree.parse(root, lxml_etree.XMLParser(resolve_entities=False, no_network=True))
@@ -370,11 +373,11 @@ class XMLTools:
                 namespaces=namespaces or {}
             )
             
-            # Convert results to standard ElementTree elements; text and numbers stay as they are
+            # Convert results to standard ElementTree elements; text and numbers stay as they are, and comments become text
             if not isinstance(results, list):
                 return [results]
             return [
-                ET.fromstring(self._to_text(elem)) if hasattr(elem, 'tag') else str(elem)
+                ET.fromstring(self._to_text(elem)) if isinstance(getattr(elem, 'tag', None), str) else str(elem)
                 for elem in results
             ]
         except Exception as e:

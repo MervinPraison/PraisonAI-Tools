@@ -297,6 +297,19 @@ def test_pandas_tools_take_the_rows_that_an_agent_has(tmp_path):
     assert "error" in filter_data("no such file", "a > 1")
 
 
+def test_codes_with_leading_zeros_stay_text_in_every_input(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import read_csv
+    from praisonai_tools.tools.pandas_tools import filter_data
+
+    path = tmp_path / "codes.csv"
+    path.write_text("code,amount,share,empty\n007,5,0.5,\n010,6,0.25,\n,7,1,\n")
+    expected = [{"code": "007", "amount": 5, "share": 0.5, "empty": None}]
+    assert filter_data(str(path), "code == '007'") == expected
+    assert [(row["code"], row["amount"]) for row in filter_data(read_csv(str(path)), "code == '007'")] == [("007", 5)]
+    assert len(filter_data(str(path), "amount > 5")) == 2
+
+
 # XML and YAML ---------------------------------------------------------------------------
 
 @pytest.fixture
@@ -324,6 +337,16 @@ def test_xpath_query_reads_files_and_returns_texts(xml, tmp_path):
         assert xml.xpath_query(root, "//item/@id") == ["a", "b"]
         assert xml.xpath_query(root, "count(//item)") == [2.0]
     assert xml.xpath_query('<?xml version="1.0" encoding="utf-8"?><a><b/></a>', "//b")[0].tag == "b"
+
+
+def test_xpath_query_finds_comments_in_text_as_in_files(xml, tmp_path):
+    text = '<?xml version="1.0" encoding="utf-8"?><a><item id="1"><!-- note --></item><item id="2"/><?go now?></a>'
+    path = tmp_path / "a.xml"
+    path.write_text(text)
+    for root in (text, "\n " + text, str(path)):
+        assert [item.get("id") for item in xml.xpath_query(root, "//item[comment()]")] == ["1"]
+        assert xml.xpath_query(root, "//comment()") == ["<!-- note -->"]
+        assert xml.xpath_query(root, "//processing-instruction()") == ["<?go now?>"]
 
 
 def test_xpath_query_does_not_read_other_files(xml, tmp_path):
