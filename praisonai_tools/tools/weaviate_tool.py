@@ -11,11 +11,16 @@ Usage:
 Environment Variables:
     WEAVIATE_URL: Weaviate server URL
     WEAVIATE_API_KEY: Weaviate API key (optional)
+    WEAVIATE_GRPC_PORT: gRPC port of your own server (default: 50051)
+
+Needs the current version 4 of the client: pip install -U weaviate-client
 """
 
+import json
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
+from urllib.parse import urlparse
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -23,12 +28,19 @@ from praisonai_tools.tools.base import BaseTool
 logger = logging.getLogger(__name__)
 
 
+def _properties(result: Any) -> List[Dict[str, Any]]:
+    """The properties of the objects found. Dates and IDs become text, as JSON has no type for them."""
+    return json.loads(json.dumps([found.properties for found in result.objects], default=str))
+
+
 class WeaviateTool(BaseTool):
     """Tool for Weaviate vector database."""
     
     name = "weaviate"
     description = "Store and query vectors in Weaviate."
-    approval_actions = {"add": "medium", "search": None, "vector_search": None, "get_schema": None}
+    approval_actions = {
+        "add": "medium", "search": None, "vector_search": None, "get_schema": None, "get_database_schema": None, "close": None,
+    }
     
     def __init__(
         self,
@@ -48,18 +60,34 @@ class WeaviateTool(BaseTool):
             except ImportError:
                 raise ImportError("weaviate-client not installed. Install with: pip install weaviate-client")
             
-            if self.api_key:
-                self._client = weaviate.Client(
-                    url=self.url,
-                    auth_client_secret=weaviate.AuthApiKey(api_key=self.api_key),
+            address = urlparse(self.url)
+            host = address.hostname or ""
+            if host.endswith((".weaviate.cloud", ".weaviate.network")):
+                self._client = weaviate.connect_to_weaviate_cloud(
+                    cluster_url=self.url, auth_credentials=self.api_key
                 )
             else:
-                self._client = weaviate.Client(url=self.url)
+                secure = address.scheme == "https"
+                self._client = weaviate.connect_to_custom(
+                    http_host=host,
+                    http_port=address.port or (443 if secure else 80),
+                    http_secure=secure,
+                    grpc_host=host,
+                    grpc_port=int(os.getenv("WEAVIATE_GRPC_PORT", "50051")),
+                    grpc_secure=secure,
+                    auth_credentials=self.api_key or None,
+                )
         return self._client
+    
+    def close(self) -> None:
+        """Close the connection. The next call opens a new one."""
+        if self._client is not None:
+            self._client.close()
+            self._client = None
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "vector_search", "add", "get_schema"] = "search",
         class_name: Optional[str] = None,
         query: Optional[str] = None,
         vector: Optional[List[float]] = None,
@@ -67,6 +95,16 @@ class WeaviateTool(BaseTool):
         limit: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Weaviate action.
+
+        Args:
+            action: search finds by text, vector_search by vector, add stores an object, get_schema lists the classes
+            class_name: Name of the class (all actions except get_schema)
+            query: Text to search for (search)
+            vector: Vector to search for (vector_search)
+            data: Properties of the new object (add)
+            limit: Most results to return (search, vector_search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
@@ -76,7 +114,7 @@ class WeaviateTool(BaseTool):
         elif action == "add":
             return self.add(class_name=class_name, data=data)
         elif action == "get_schema":
-            return self.get_schema()
+            return self.get_database_schema()
         else:
             return {"error": f"Unknown action: {action}"}
     
@@ -86,16 +124,8 @@ class WeaviateTool(BaseTool):
             return [{"error": "class_name and query are required"}]
         
         try:
-            result = (
-                self.client.query
-                .get(class_name, ["*"])
-                .with_near_text({"concepts": [query]})
-                .with_limit(limit)
-                .do()
-            )
-            
-            data = result.get("data", {}).get("Get", {}).get(class_name, [])
-            return data
+            result = self.client.collections.get(class_name).query.near_text(query=query, limit=limit)
+            return _properties(result)
         except Exception as e:
             logger.error(f"Weaviate search error: {error_text(e)}")
             return [{"error": error_text(e)}]
@@ -106,16 +136,8 @@ class WeaviateTool(BaseTool):
             return [{"error": "class_name and vector are required"}]
         
         try:
-            result = (
-                self.client.query
-                .get(class_name, ["*"])
-                .with_near_vector({"vector": vector})
-                .with_limit(limit)
-                .do()
-            )
-            
-            data = result.get("data", {}).get("Get", {}).get(class_name, [])
-            return data
+            result = self.client.collections.get(class_name).query.near_vector(near_vector=vector, limit=limit)
+            return _properties(result)
         except Exception as e:
             logger.error(f"Weaviate vector_search error: {error_text(e)}")
             return [{"error": error_text(e)}]
@@ -126,16 +148,25 @@ class WeaviateTool(BaseTool):
             return {"error": "class_name and data are required"}
         
         try:
-            uuid = self.client.data_object.create(data, class_name)
-            return {"success": True, "uuid": uuid}
+            uuid = self.client.collections.get(class_name).data.insert(properties=data)
+            return {"success": True, "uuid": str(uuid)}
         except Exception as e:
             logger.error(f"Weaviate add error: {error_text(e)}")
             return {"error": error_text(e)}
     
-    def get_schema(self) -> Dict[str, Any]:
-        """Get schema."""
+    def get_database_schema(self) -> Dict[str, Any]:
+        """List the classes of the database with their properties."""
         try:
-            return self.client.schema.get()
+            return {
+                "classes": [
+                    {
+                        "class": config.name,
+                        "description": config.description,
+                        "properties": [p.to_dict() for p in [*config.properties, *config.references]],
+                    }
+                    for config in self.client.collections.list_all().values()
+                ]
+            }
         except Exception as e:
             logger.error(f"Weaviate get_schema error: {error_text(e)}")
             return {"error": error_text(e)}
@@ -143,4 +174,8 @@ class WeaviateTool(BaseTool):
 
 def weaviate_search(class_name: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
     """Search Weaviate."""
-    return WeaviateTool().search(class_name=class_name, query=query, limit=limit)
+    tool = WeaviateTool()
+    try:
+        return tool.search(class_name=class_name, query=query, limit=limit)
+    finally:
+        tool.close()
