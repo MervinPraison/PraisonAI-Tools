@@ -62,9 +62,11 @@ def read_only(conn: Any, sql: str = "", begin: Optional[Callable[[], Any]] = Non
     code = re.sub(r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if begin else ""), "''", sql)
     if "\\" in sql or _UNCLEAR.search(code):
         code = sql
-    if ";" in code.rstrip("; \t\r\n"):
+    # After the only semicolon, comments are fine: also when it is part of a text, there is no second statement
+    _, _, rest = code.rstrip("; \t\r\n").partition(";")
+    if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
         raise ValueError(ONE_STATEMENT)
-    if begin and re.search(r"into\b", code, re.IGNORECASE):  # also 1INTO
+    if begin and re.search(r"(?:(?<![^\W\d])|\\N)into\b", code, re.IGNORECASE):  # also 1INTO and \NINTO, not pinto
         raise ValueError("query() only reads. Use execute() for SELECT ... INTO, and leave out comments with that word")
     with lock(conn):
         # mysql.connector has in_transaction, pymysql has server_status
@@ -91,7 +93,7 @@ def read_only(conn: Any, sql: str = "", begin: Optional[Callable[[], Any]] = Non
 
 def identifier(name: str, quote: str = '"') -> str:
     """``name`` when it is the name of a table or column, such as ``users``, ``app.users`` or ``"My Table"``."""
-    part = rf"(?:[\w$]+|{quote}[^{quote}\\;]+{quote})"
+    part = rf"(?:[\w$]+|{quote}(?:[^{quote}\\;]|{quote}{quote})+{quote})"
     if not re.fullmatch(rf"{part}(?:\.{part})*", name):
         raise ValueError(f"Not a table or column name: {name[:80]}")
     return name

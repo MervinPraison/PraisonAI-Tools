@@ -147,13 +147,26 @@ class Database:
         self.dictionary = dictionary
         return self
 
-    __enter__ = lambda self: self
-    __exit__ = lambda self, *error: None
-    close = lambda self: None
-    is_connected = lambda self: True
-    begin = lambda self: self.events.append("begin")
-    commit = lambda self: self.events.append("commit")
-    rollback = lambda self: self.events.append("rollback")
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        pass
+
+    def close(self):
+        pass
+
+    def is_connected(self):
+        return True
+
+    def begin(self):
+        self.events.append("begin")
+
+    def commit(self):
+        self.events.append("commit")
+
+    def rollback(self):
+        self.events.append("rollback")
 
     def execute(self, sql, values=None):
         self.events.append(sql)
@@ -202,6 +215,7 @@ def test_the_transaction_ends_after_an_error(reader):
 @pytest.mark.parametrize("sql", [
     "SELECT id FROM t LIMIT 5;", "SELECT id FROM t LIMIT 5 ; \n", "SELECT 'a;b' LIMIT 5", "SELECT 'it''s; so' LIMIT 5",
     'SELECT id AS "a;b" FROM t LIMIT 5', "SELECT id FROM t -- all of them\nLIMIT 5", "SELECT 'C:\\x' LIMIT 5",
+    "SELECT id FROM t LIMIT 5; -- it's a report", "SELECT id FROM t LIMIT 5; /* a */ -- b\n -- c;", "SELECT '; -- ' LIMIT 5",
 ])
 def test_one_statement_runs(reader, sql):
     assert reader[0].query(sql) == [{"id": 1}]
@@ -212,6 +226,8 @@ def test_one_statement_runs(reader, sql):
     "SELECT 1 LIMIT 5; SELECT 2", "SELECT 1 LIMIT 1; DELETE FROM t; COMMIT", "SELECT 1; COMMIT; DELETE FROM t LIMIT 5", "SELECT ';' /* ' */; SELECT 2 LIMIT 5 -- '",
     "SELECT '\\'; SELECT 2 LIMIT 5; -- '", "SELECT E'\\''; SELECT 2 LIMIT 5; --'", "SELECT 1 -- '\n; SELECT 2 LIMIT 5 -- '",
     "SELECT $$ ' $$; SELECT 2 LIMIT 5 -- '", "SELECT $\u20ac$ ' $\u20ac$; SELECT 2 LIMIT 5; SELECT ' '", "SELECT 1 # '\n; SELECT 2 LIMIT 5 -- '",
+    "SELECT 1 LIMIT 5; -- a\nSELECT 2", "SELECT 1 LIMIT 5; -- a\rSELECT 2", "SELECT '; -- ' LIMIT 5; SELECT 2 -- '",
+    "SELECT 1 LIMIT 5; /*! DROP TABLE t */", "SELECT 1 LIMIT 5; /* /* */ SELECT 2 */",
 ])
 def test_several_statements_do_not_run(reader, sql):
     assert reader[0].query(sql) == [{"error": _sql.ONE_STATEMENT}]
@@ -337,14 +353,15 @@ def test_mysql_names_and_files():
         tool._conn = Database()
         tool._get_connection = lambda tool=tool: tool._conn
         assert tool.query("SELECT `a;b`, 'into' FROM t LIMIT 5") == [{"id": 1}]
+        assert tool.query("SELECT pinto, t.pinto FROM t LIMIT 5") == [{"id": 1}]
         for sql in ("SELECT 1 LIMIT 5 INTO OUTFILE 'x'", "SELECT 1 /*! into DUMPFILE 'x' */ LIMIT 5",
                     "SELECT 1 LIMIT 1 /*!50000INTO OUTFILE 'x' */", "SELECT 1.0INTO OUTFILE 'x' LIMIT 1",
-                    "SELECT \\NINTO OUTFILE 'x' LIMIT 1"):
+                    "SELECT \\NINTO OUTFILE 'x' LIMIT 1", "SELECT 1.e5INTO OUTFILE 'x' LIMIT 1"):
             assert "Use execute()" in tool.query(sql)[0]["error"]
     tool = MySQLTool()
     tool._conn = Database()
     tool._get_connection = lambda: tool._conn
-    for table in ("users", "shop.users", "`my table`"):
+    for table in ("users", "shop.users", "`my table`", "`say``hi`"):
         assert tool.describe_table(table)["table"] == table
         assert f"DESCRIBE {table}" in tool._conn.events
     assert "Not a table" in tool.describe_table("users; SELECT 1")["error"]
@@ -353,7 +370,7 @@ def test_mysql_names_and_files():
 def test_pgvector_names():
     tool = PGVectorTool()
     tool._conn = database = Database()
-    for table in ("documents", "app.documents", '"My Table"'):
+    for table in ("documents", "app.documents", '"My Table"', '"say""hi"'):
         assert tool.search(table, [1, 2]) == [{"id": 1}]
         assert database.events[:2] == ["rollback", "readonly=True"] and f"FROM {table} ORDER" in database.events[2]
         database.events.clear()
@@ -361,7 +378,7 @@ def test_pgvector_names():
         assert database.events == [f"INSERT INTO {table} (title, vec) VALUES (%s, %s)", "commit"]
         database.events.clear()
     for answer in (tool.search("a, b", [1])[0], tool.search("a", [1], column="b, c")[0], tool.insert("a b", [1]),
-                   tool.insert("a", [1], {"b) c": 1}), tool.search('"a";"b"', [1])[0]):
+                   tool.insert("a", [1], {"b) c": 1}), tool.search('"a";"b"', [1])[0], tool.search('"a""', [1])[0], tool.search('"a"b"', [1])[0]):
         assert "Not a table or column name" in answer["error"]
     for name in ("a; DELETE FROM b; --", 'a"; DELETE FROM b; --', "a (id) VALUES (1); DELETE FROM b; COMMIT; --"):
         for answer in (tool.search(name, [1])[0], tool.search("a", [1], column=name)[0], tool.insert(name, [1]),
