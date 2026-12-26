@@ -91,7 +91,8 @@ class EmailTool(RecipeToolBase):
             ParsedEmail with parsed data
         """
         if not os.path.exists(email_path):
-            return ParsedEmail(success=False, error=f"Email file not found: {email_path}")
+            text = f"Email file not found: {email_path}"
+            return ParsedEmail(success=False, message=text, errors=[text])
         
         with open(email_path, 'rb') as f:
             msg = BytesParser(policy=policy.default).parse(f)
@@ -205,7 +206,7 @@ class EmailTool(RecipeToolBase):
         """
         parsed = self.parse(email_path)
         if not parsed.success:
-            return ExtractedData(success=False, error=parsed.error)
+            return ExtractedData(success=False, message=parsed.message, errors=parsed.errors)
         
         if use_llm:
             return self._extract_with_llm(parsed, fields, llm_provider)
@@ -268,7 +269,7 @@ Return a JSON object with the extracted fields. Use null for fields not found.""
             data = llm.extract_json(prompt, schema)
             return ExtractedData(success=True, data=data, confidence=0.9)
         except Exception as e:
-            return ExtractedData(success=False, error=str(e))
+            return ExtractedData(success=False, message=str(e), errors=[str(e)])
     
     def summarize(
         self,
@@ -320,7 +321,10 @@ def email_extract(email_path: str, fields: List[str], use_llm: bool = False) -> 
     """Extract fields from email."""
     tool = EmailTool()
     result = tool.extract_fields(email_path, fields, use_llm=use_llm)
-    return result.data if result.success else {}
+    if not result.success:
+        logger.warning(result.error)
+        return {}
+    return result.data
 
 
 __all__ = [

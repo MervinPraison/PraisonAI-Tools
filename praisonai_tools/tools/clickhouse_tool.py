@@ -67,6 +67,7 @@ class ClickHouseTool(BaseTool):
     
     run = _sql.run
     
+    @_sql.one_at_a_time
     def query(self, sql: str) -> List[Dict[str, Any]]:
         """Execute one SQL query that reads."""
         if not sql:
@@ -88,6 +89,7 @@ class ClickHouseTool(BaseTool):
             logger.error(f"ClickHouse query error: {e}")
             return [{"error": str(e)}]
     
+    @_sql.one_at_a_time
     def execute(self, sql: str) -> Dict[str, Any]:
         """Execute SQL statement."""
         if not sql:

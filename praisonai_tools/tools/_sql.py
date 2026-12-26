@@ -1,5 +1,7 @@
 """Shared parts of the SQL database tools."""
 
+import functools
+import inspect
 import logging
 import re
 import threading
@@ -25,6 +27,25 @@ def lock(conn: Any) -> Any:
     return _LOCKS.setdefault(conn, threading.RLock())
 
 
+def one_at_a_time(method):
+    """Run one call of the tool at a time: the calls share one connection."""
+    @functools.wraps(method)
+    def call(self, *args, **kwargs):
+        with lock(self):
+            return method(self, *args, **kwargs)
+    # Without __wrapped__ an agent finds the tool, and its approval_actions, through the bound method.
+    call.__signature__ = inspect.signature(method)
+    del call.__wrapped__
+    return call
+
+
+def undo(conn: Any) -> None:
+    """End the transaction of ``conn`` after an error. A lost connection has none."""
+    if conn is not None:
+        with lock(conn), suppress(Exception):
+            conn.rollback()
+
+
 def check_reads(sql: str, more: str = "") -> None:
     """Raise unless ``sql`` starts with a word that reads: one for all tools, or one of ``more`` (``"from|pivot"``)."""
     words = rf"(?:{_READS}{more and '|'}{more})\b"
@@ -41,13 +62,13 @@ def _status(conn: Any) -> Any:
 
 @contextmanager
 def change(conn: Any):
-    """Run the block alone on ``conn``. A PostgreSQL transaction that failed ends, so that the next call works."""
+    """Run the block alone on ``conn``. A transaction that failed ends, so that the next call works."""
     with lock(conn):
         try:
             yield
         except Exception:
-            if _status(conn) == 3:
-                conn.rollback()
+            if _status(conn) in (3, None):  # None: a MySQL connection
+                undo(conn)
             raise
 
 

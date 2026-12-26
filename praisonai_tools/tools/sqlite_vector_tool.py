@@ -63,9 +63,14 @@ class SQLiteVectorTool(BaseTool):
             self._conn = sqlite3.connect(self.path, timeout=30.0)
             self._conn.row_factory = sqlite3.Row
             # Enable WAL mode for better concurrent access
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA busy_timeout=5000")  # 5s timeout
-            self._init_schema()
+            try:
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn.execute("PRAGMA busy_timeout=5000")  # 5s timeout
+                self._init_schema()
+            except Exception:  # no tables yet: try again on the next call
+                self._conn.close()
+                self._conn = None
+                raise
         return self._conn
     
     def _init_schema(self):
@@ -183,29 +188,28 @@ class SQLiteVectorTool(BaseTool):
             return {"error": "embeddings are required"}
         
         try:
-            # Ensure collection exists
-            self.conn.execute(
-                "INSERT OR IGNORE INTO collections (name) VALUES (?)",
-                (collection,)
-            )
-            
-            documents = documents or [""] * len(ids)
-            metadatas = metadatas or [None] * len(ids)
-            
-            for i, id_ in enumerate(ids):
+            with self.conn:  # commits, or rolls back after an error
+                # Ensure collection exists
                 self.conn.execute(
-                    """INSERT OR REPLACE INTO vectors (id, collection, document, embedding, metadata)
-                       VALUES (?, ?, ?, ?, ?)""",
-                    (
-                        id_,
-                        collection,
-                        documents[i] if i < len(documents) else "",
-                        json.dumps(embeddings[i]),
-                        json.dumps(metadatas[i]) if metadatas[i] else None,
-                    )
+                    "INSERT OR IGNORE INTO collections (name) VALUES (?)",
+                    (collection,)
                 )
-            
-            self.conn.commit()
+                
+                documents = documents or [""] * len(ids)
+                metadatas = metadatas or [None] * len(ids)
+                
+                for i, id_ in enumerate(ids):
+                    self.conn.execute(
+                        """INSERT OR REPLACE INTO vectors (id, collection, document, embedding, metadata)
+                           VALUES (?, ?, ?, ?, ?)""",
+                        (
+                            id_,
+                            collection,
+                            documents[i] if i < len(documents) else "",
+                            json.dumps(embeddings[i]),
+                            json.dumps(metadatas[i]) if metadatas[i] else None,
+                        )
+                    )
             return {"success": True, "added_count": len(ids)}
             
         except Exception as e:
@@ -218,19 +222,18 @@ class SQLiteVectorTool(BaseTool):
             return {"error": "collection is required"}
         
         try:
-            if ids:
-                placeholders = ",".join("?" * len(ids))
-                cursor = self.conn.execute(
-                    f"DELETE FROM vectors WHERE collection = ? AND id IN ({placeholders})",
-                    [collection] + ids
-                )
-            else:
-                cursor = self.conn.execute(
-                    "DELETE FROM vectors WHERE collection = ?",
-                    (collection,)
-                )
-            
-            self.conn.commit()
+            with self.conn:
+                if ids:
+                    placeholders = ",".join("?" * len(ids))
+                    cursor = self.conn.execute(
+                        f"DELETE FROM vectors WHERE collection = ? AND id IN ({placeholders})",
+                        [collection] + ids
+                    )
+                else:
+                    cursor = self.conn.execute(
+                        "DELETE FROM vectors WHERE collection = ?",
+                        (collection,)
+                    )
             return {"success": True, "deleted": cursor.rowcount}
             
         except Exception as e:
@@ -301,11 +304,11 @@ class SQLiteVectorTool(BaseTool):
             return {"error": "collection is required"}
         
         try:
-            self.conn.execute(
-                "INSERT OR IGNORE INTO collections (name) VALUES (?)",
-                (collection,)
-            )
-            self.conn.commit()
+            with self.conn:
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO collections (name) VALUES (?)",
+                    (collection,)
+                )
             return {"success": True, "collection": collection}
         except Exception as e:
             logger.error(f"SQLite vector create_collection error: {e}")
@@ -330,13 +333,12 @@ class SQLiteVectorTool(BaseTool):
     def clear(self, collection: Optional[str] = None) -> Dict[str, Any]:
         """Clear all vectors (or in a collection)."""
         try:
-            if collection:
-                self.conn.execute("DELETE FROM vectors WHERE collection = ?", (collection,))
-            else:
-                self.conn.execute("DELETE FROM vectors")
-                self.conn.execute("DELETE FROM collections")
-            
-            self.conn.commit()
+            with self.conn:
+                if collection:
+                    self.conn.execute("DELETE FROM vectors WHERE collection = ?", (collection,))
+                else:
+                    self.conn.execute("DELETE FROM vectors")
+                    self.conn.execute("DELETE FROM collections")
             return {"success": True}
         except Exception as e:
             logger.error(f"SQLite vector clear error: {e}")

@@ -53,6 +53,7 @@ class VisionTool(ProviderToolBase):
         api_key: Optional[str] = None,
         redact_pii: bool = True,
     ):
+        super().__init__()
         self.provider = provider.lower()
         self.model = model or self._default_model()
         self.api_key = api_key or self._get_api_key()
@@ -99,11 +100,11 @@ class VisionTool(ProviderToolBase):
             VisionResult with analysis
         """
         if not os.path.exists(image_path):
-            return VisionResult(success=False, error=f"Image not found: {image_path}")
+            return self._failed(f"Image not found: {image_path}")
         
         ext = Path(image_path).suffix.lower()
         if ext not in self.SUPPORTED_FORMATS:
-            return VisionResult(success=False, error=f"Unsupported format: {ext}")
+            return self._failed(f"Unsupported format: {ext}")
         
         # Build analysis prompt
         if prompt:
@@ -130,7 +131,12 @@ class VisionTool(ProviderToolBase):
         elif self.provider == "google":
             return self._analyze_google(client, image_path, analysis_prompt, include_tags, include_text)
         else:
-            return VisionResult(success=False, error=f"Unsupported provider: {self.provider}")
+            return self._failed(f"Unsupported provider: {self.provider}")
+    
+    def _failed(self, text: str) -> VisionResult:
+        """The result for an image that cannot be analyzed. Logged, because caption() and others return only text."""
+        logger.warning(text)
+        return VisionResult(success=False, message=text, errors=[text])
     
     def _analyze_openai(
         self,

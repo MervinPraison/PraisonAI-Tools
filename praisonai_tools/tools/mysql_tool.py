@@ -130,9 +130,8 @@ class MySQLTool(BaseTool):
             return {"success": True, "rows_affected": rowcount}
         except Exception as e:
             logger.error(f"MySQL execute error: {e}")
-            if self._conn:
-                with _sql.lock(self):
-                    self._conn.rollback()
+            with _sql.lock(self):
+                _sql.undo(self._conn)
             return {"error": str(e)}
     
     def list_tables(self) -> List[Dict[str, Any]]:

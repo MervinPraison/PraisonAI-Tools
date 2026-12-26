@@ -155,7 +155,9 @@ class ChartTool(RecipeToolBase):
             if legend:
                 ax.legend()
         else:
-            return ChartResult(success=False, error="Invalid data format for line chart")
+            plt.close(fig)
+            text = "Invalid data format for line chart"
+            return ChartResult(success=False, message=text, errors=[text])
         
         ax.set_title(title)
         ax.set_xlabel(xlabel)
@@ -394,7 +396,8 @@ class ChartTool(RecipeToolBase):
         import pandas as pd
         
         if not os.path.exists(csv_path):
-            return ChartResult(success=False, error=f"CSV not found: {csv_path}")
+            text = f"CSV not found: {csv_path}"
+            return ChartResult(success=False, message=text, errors=[text])
         
         df = pd.read_csv(csv_path)
         return self.from_dataframe(df, output_path, chart_type, x_col, y_col, title, **kwargs)
@@ -412,6 +415,8 @@ def chart_line(data: Dict, output_path: str, title: str = "Line Chart") -> str:
     """Create line chart and return path."""
     tool = ChartTool()
     result = tool.line(data, output_path, title)
+    if not result.success:
+        logger.warning(result.error)
     return result.output_path if result.success else ""
 
 
