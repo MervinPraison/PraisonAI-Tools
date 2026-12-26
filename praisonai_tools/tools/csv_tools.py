@@ -9,7 +9,6 @@ from praisonaiagents.tools import read_csv, write_csv, merge_csv
 df = read_csv("data.csv")
 """
 
-import csv
 import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING
@@ -88,6 +87,15 @@ class CSVTools:
             logging.error(error_msg)
             return {"error": error_msg}
 
+    @staticmethod
+    def _ends_with_newline(filepath: str) -> bool:
+        """Check the end of a file without reading all of it."""
+        if Path(filepath).suffix.lower() in ('.gz', '.bz2', '.zip', '.xz', '.zst', '.tar'):
+            return True  # the last bytes of a compressed file say nothing about its text
+        with open(filepath, 'rb') as file:
+            file.seek(max(0, Path(filepath).stat().st_size - 4))
+            return file.read().rstrip(b'\0').endswith((b'\n', b'\r'))  # UTF-16 pads with zeros
+
     def write_csv(
         self,
         filepath: str,
@@ -161,14 +169,13 @@ class CSVTools:
             # New rows follow the columns of the file, whatever order their keys have
             columns = []
             if mode == 'a' and Path(filepath).exists():
-                with open(filepath, encoding=encoding, newline='') as file:
-                    text = file.read().lstrip('\ufeff')
-                columns = next(csv.reader(text.splitlines(keepends=True), delimiter=delimiter), [])
-                if not columns:
-                    mode = 'w'  # an empty file still needs its header
-                elif not text.endswith(('\n', '\r')):
-                    with open(filepath, 'a', encoding=encoding, newline='') as file:
-                        file.write('\n')
+                try:
+                    # pandas skips blank lines and opens compressed files, as to_csv does
+                    first = pd.read_csv(filepath, sep=delimiter, encoding=encoding, header=None,
+                                        nrows=1, dtype=str, keep_default_na=False)
+                    columns = first.iloc[0].tolist()
+                except pd.errors.EmptyDataError:
+                    mode = 'w'  # a file without any record still needs its header
             if columns and header and len(df.columns):
                 names = columns[1:] if index else columns
                 unknown = [str(name) for name in df.columns if str(name) not in names]
@@ -176,6 +183,11 @@ class CSVTools:
                     raise ValueError(f"the file has no column {', '.join(unknown)}")
                 df = df.rename(columns=str).reindex(columns=names)
             write_header = header and not columns
+
+            # Only now, so that refused rows leave the file as it is
+            if columns and not self._ends_with_newline(filepath):
+                with open(filepath, 'a', encoding=encoding, newline='') as file:
+                    file.write('\n')
 
             df.to_csv(
                 filepath,

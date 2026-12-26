@@ -128,12 +128,14 @@ class JSONTools:
             if len(files) < 2:
                 raise ValueError("At least two files are required for merging")
             
-            # Read first file
-            result = self.read_json(files[0])
+            # Not read_json: it returns a failure as data, which would be merged and written
+            contents = []
+            for file in files:
+                with open(file, 'r', encoding='utf-8') as f:
+                    contents.append(json.load(f))
             
-            # Merge with remaining files
-            for file in files[1:]:
-                data = self.read_json(file)
+            result = contents[0]
+            for data in contents[1:]:
                 result = self._deep_merge(
                     result,
                     data,

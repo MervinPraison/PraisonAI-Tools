@@ -1,6 +1,7 @@
 """The function tools that the documentation names can be imported from ``praisonai_tools``."""
 
 import importlib.machinery
+import json
 import subprocess
 import sys
 import types
@@ -134,6 +135,7 @@ def test_write_csv_appends_rows_without_a_second_header(tmp_path):
     ("", "name\nAlice\n"),
     ("\n", "name\nAlice\n"),
     ("name\nBob", "name\nBob\nAlice\n"),
+    ("\nname\nBob\n", "\nname\nBob\nAlice\n"),
 ])
 def test_write_csv_appends_to_empty_and_unfinished_files(tmp_path, start, expected):
     pytest.importorskip("pandas")
@@ -154,6 +156,78 @@ def test_write_csv_takes_one_row_and_a_table_as_text(tmp_path):
     assert path.read_text() == "name,age\nAlice,25\n"
     assert write_csv(str(path), "name,age\nAlice,25\nBob,30") is True
     assert path.read_text() == "name,age\nAlice,25\nBob,30\n"
+
+
+def test_write_csv_leaves_an_unfinished_file_alone_when_it_refuses(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv"
+    path.write_text("name\nBob")
+    assert write_csv(str(path), [{"city": "Rome"}], mode="a") is False
+    assert path.read_text() == "name\nBob"
+
+
+def test_write_csv_appends_to_a_compressed_file(tmp_path):
+    pandas = pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = str(tmp_path / "people.csv.gz")
+    assert write_csv(path, [{"name": "Alice"}]) is True
+    assert write_csv(path, [{"name": "Bob"}], mode="a") is True
+    assert pandas.read_csv(path)["name"].tolist() == ["Alice", "Bob"]
+
+
+@pytest.mark.parametrize("data", [[{"b": 2}], {"Sheet1": [{"b": 2}]}])
+def test_write_excel_append_keeps_the_old_sheets(tmp_path, data):
+    pandas = pytest.importorskip("pandas")
+    pytest.importorskip("openpyxl")
+    from praisonai_tools import write_excel
+
+    path = str(tmp_path / "book.xlsx")
+    assert write_excel(path, [{"a": 1}]) is True
+    assert write_excel(path, data, mode="a") is True
+    sheets = pandas.read_excel(path, sheet_name=None)
+    assert [sheet.to_dict("records") for sheet in sheets.values()] == [[{"a": 1}], [{"b": 2}]]
+
+
+@pytest.mark.parametrize("bad", [None, "{"])
+def test_merge_json_stops_at_an_unreadable_file(tmp_path, bad):
+    from praisonai_tools.tools.json_tools import merge_json
+
+    good, other, output = (tmp_path / name for name in ("good.json", "other.json", "output.json"))
+    good.write_text('{"error": "a normal key"}')
+    output.write_text("old")
+    if bad is not None:
+        other.write_text(bad)
+    for files in ([good, other], [other, good]):
+        assert merge_json([str(file) for file in files], str(output)) is False
+        assert output.read_text() == "old"
+    other.write_text('{"b": 2}')
+    assert merge_json([str(good), str(other)], str(output)) is True
+    assert json.loads(output.read_text()) == {"error": "a normal key", "b": 2}
+
+
+def test_merge_yaml_stops_at_an_unreadable_file(tmp_path):
+    pytest.importorskip("yaml")
+    pytest.importorskip("jsonschema")
+    from praisonai_tools.tools.yaml_tools import merge_yaml
+
+    good, other, output = (tmp_path / name for name in ("good.yaml", "other.yaml", "output.yaml"))
+    good.write_text("a: 1")
+    output.write_text("old")
+    assert merge_yaml([str(good), str(other)], str(output)) is None
+    assert output.read_text() == "old"
+    other.write_text("")  # an empty file is no failure
+    assert merge_yaml([str(good), str(other)], str(output)) == {"a": 1}
+
+
+def test_execute_query_names_the_columns_without_pandas():
+    pytest.importorskip("duckdb")
+    from praisonai_tools.tools.duckdb_tools import DuckDBTools
+
+    rows = DuckDBTools().execute_query("SELECT 1 AS n, 'xy' AS word", return_df=False)
+    assert rows == [{"n": 1, "word": "xy"}]
 
 
 @pytest.fixture

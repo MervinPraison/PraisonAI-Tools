@@ -116,7 +116,8 @@ class DuckDBTools:
                 df = result.df()
                 return df.to_dict('records')
             else:
-                return [dict(row) for row in result.fetchall()]
+                names = [column[0] for column in result.description]
+                return [dict(zip(names, row)) for row in result.fetchall()]
 
         except Exception as e:
             error_msg = f"Error executing query: {str(e)}"
