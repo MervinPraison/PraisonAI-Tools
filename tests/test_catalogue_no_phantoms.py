@@ -63,7 +63,7 @@ def test_no_phantom_modules_in_scan():
     import os
 
     tools_dir = os.path.join(os.path.dirname(praisonai_tools.__file__), "tools")
-    for name, (module, _summary) in _scan_source_tree().items():
+    for name, (module, _summary, _env_vars) in _scan_source_tree().items():
         path = os.path.join(tools_dir, f"{module}.py")
         assert os.path.isfile(path), f"{name} maps to missing file {module}.py"
 
