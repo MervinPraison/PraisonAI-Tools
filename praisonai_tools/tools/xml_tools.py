@@ -43,20 +43,31 @@ class XMLTools:
     def _to_text(root) -> str:
         """Element (of lxml or the standard library) or XML text to XML text."""
         if isinstance(root, (str, bytes)):
-            document = minidom.parseString(root.strip())
-            parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
-            text = ET.tostring(ET.fromstring(root.strip(), parser), encoding='unicode')
-            # The standard library's elements lose what stands around the root, and minidom the line breaks in attributes.
-            return XMLTools._nodes(document, lambda node: text if node is document.documentElement else node.toxml())
+            return XMLTools._nodes(root.strip(), lambda node: node.toxml())
         if isinstance(root, ET.Element):
             return ET.tostring(root, encoding='unicode')
         import lxml.etree as lxml_etree
         return lxml_etree.tostring(root, encoding='unicode', with_tail=False)
 
     @staticmethod
-    def _nodes(document, to_text) -> str:
-        """The root of a document as text, with the comments and instructions around it. Entities are resolved."""
-        return "".join(to_text(node) for node in document.childNodes if node.nodeType != node.DOCUMENT_TYPE_NODE)
+    def _nodes(xml, to_text) -> str:
+        """The root of XML text, with the comments and instructions around it. Entities are resolved."""
+        document = minidom.parseString(xml)
+        whole = document.toxml()
+        # minidom writes tabs and line breaks in values as they are, and the next reader makes spaces of them.
+        # Characters that the document does not have hold their places.
+        unused = (char for char in map(chr, range(0xE000, 0xF900)) if char not in whole)
+        places = {char: next(unused) for char in "\t\n\r"}
+        for element in document.getElementsByTagName("*"):
+            for attribute in element.attributes.values():
+                attribute.value = attribute.value.translate(str.maketrans(places))
+            for node in element.childNodes:
+                if node.nodeType == node.TEXT_NODE:
+                    node.data = node.data.replace("\r", places["\r"])
+        text = "".join(to_text(node) for node in document.childNodes if node.nodeType != node.DOCUMENT_TYPE_NODE)
+        for char, place in places.items():
+            text = text.replace(place, f"&#{ord(char)};")
+        return text
 
     def _parse(self, source: str):
         """Parse XML text or a file with lxml. Entities of the document itself are resolved, other files never read."""
@@ -147,7 +158,7 @@ class XMLTools:
             # Convert to string
             xml_str = self._to_text(root)
             if pretty:
-                xml_str = self._nodes(minidom.parseString(xml_str), lambda node: node.toprettyxml(indent='  '))
+                xml_str = self._nodes(xml_str, lambda node: node.toprettyxml(indent='  '))
             
             # Add declaration if requested
             if xml_declaration:

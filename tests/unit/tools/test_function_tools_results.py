@@ -412,8 +412,12 @@ def test_write_xml_keeps_what_stands_before_the_root(xml, tmp_path):
         text = path.read_text()
         assert text.startswith('<?xml version="1.0" encoding="utf-8"?>\n<?xml-stylesheet href="a.xsl"?>')
         assert "<!-- note -->" in text and "<b" in text
-    assert xml.write_xml('<a label="x&#9;y"/>', str(path), pretty=False) is True
-    assert xml.read_xml(str(path)).get("label") == "x\ty"
+    for pretty in (True, False):
+        text = '<a xmlns:t="urn:t" type="t:W" label="x&#9;y&#10;&#13;&quot;"><b>1&#13;2</b></a>'
+        assert xml.write_xml(text, str(path), pretty=pretty) is True
+        assert 'xmlns:t="urn:t"' in path.read_text()
+        assert xml.read_xml(str(path)).get("label") == 'x\ty\n\r"'
+        assert xml.read_xml(str(path)).find("b").text == "1\r2"
 
 
 def test_transform_xml_keeps_the_old_file_after_an_error(xml, tmp_path):
