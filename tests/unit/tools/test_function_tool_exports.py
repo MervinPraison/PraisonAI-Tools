@@ -184,6 +184,9 @@ def test_the_table_functions_take_the_rows_of_read_csv(tmp_path):
     assert filter_data(rows, "age > 25")["code"].tolist() == ["010", "1"]
     assert "list of rows" in get_summary("text")["error"]
 
+    path.write_text("city,age\nRome,20\nRome\nRome,\nRome,30\n")
+    assert group_by(read_csv(str(path)), "city", {"age": "mean"})["age"].tolist() == [25]
+
 
 def test_write_csv_leaves_an_unfinished_file_alone_when_it_refuses(tmp_path):
     pytest.importorskip("pandas")

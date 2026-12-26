@@ -51,10 +51,11 @@ def _table(data: Any) -> pd.DataFrame:
     if isinstance(data, list) and all(isinstance(row, dict) for row in data):
         table = pd.DataFrame(data)
         for name in table.columns:
-            texts = table[name]
-            if all(isinstance(v, str) and not re.match(r"\s*[+-]?0\d", v) for v in texts):
+            # A short row has no value in its last columns
+            texts = table[name].dropna()
+            if len(texts) and all(isinstance(v, str) and not re.match(r"\s*[+-]?0\d", v) for v in texts):
                 try:
-                    table[name] = pd.to_numeric(texts)
+                    table[name] = pd.to_numeric(table[name])
                 except ValueError:
                     pass  # not numbers
         return table
