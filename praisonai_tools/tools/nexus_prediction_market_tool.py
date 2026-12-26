@@ -17,6 +17,7 @@ API Documentation:
 from typing import Optional, List, Dict, Any
 import requests
 import json
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 
@@ -86,13 +87,13 @@ class NexusPredictionMarketTool(BaseTool):
         except requests.RequestException as e:
             return {
                 "success": False,
-                "error": f"Failed to fetch market data: {str(e)}",
+                "error": f"Failed to fetch market data: {error_text(e)}",
                 "market": market
             }
         except json.JSONDecodeError as e:
             return {
                 "success": False,
-                "error": f"Invalid JSON response: {str(e)}",
+                "error": f"Invalid JSON response: {error_text(e)}",
                 "market": market
             }
     
@@ -134,13 +135,13 @@ class NexusPredictionMarketTool(BaseTool):
                 }
             return {
                 "success": False,
-                "error": f"Failed to check arbitrage opportunities: {str(e)}",
+                "error": f"Failed to check arbitrage opportunities: {error_text(e)}",
                 "markets": markets
             }
         except json.JSONDecodeError as e:
             return {
                 "success": False,
-                "error": f"Invalid JSON response: {str(e)}",
+                "error": f"Invalid JSON response: {error_text(e)}",
                 "markets": markets
             }
     
@@ -165,12 +166,12 @@ class NexusPredictionMarketTool(BaseTool):
         except requests.RequestException as e:
             return {
                 "success": False,
-                "error": f"Failed to fetch agent info: {str(e)}"
+                "error": f"Failed to fetch agent info: {error_text(e)}"
             }
         except json.JSONDecodeError as e:
             return {
                 "success": False,
-                "error": f"Invalid JSON response: {str(e)}"
+                "error": f"Invalid JSON response: {error_text(e)}"
             }
     
     def run(self, 
@@ -218,7 +219,7 @@ class NexusPredictionMarketTool(BaseTool):
         except Exception as e:
             return json.dumps({
                 "success": False,
-                "error": f"Unexpected error: {str(e)}"
+                "error": f"Unexpected error: {error_text(e)}"
             })
 
 

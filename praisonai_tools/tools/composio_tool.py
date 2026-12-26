@@ -18,6 +18,7 @@ import os
 from importlib import util
 from typing import Any, Callable, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -112,7 +113,7 @@ class ComposioTools:
             return tools
 
         except Exception as e:
-            logger.error(f"Composio get_tools error: {e}")
+            logger.error(f"Composio get_tools error: {error_text(e)}")
             return []
 
     def list_apps(self) -> List[str]:
@@ -149,7 +150,7 @@ class ComposioTools:
             return result
 
         except Exception as e:
-            logger.error(f"Composio list_apps error: {e}")
+            logger.error(f"Composio list_apps error: {error_text(e)}")
             return []
 
 
@@ -217,8 +218,8 @@ class ComposioTool(BaseTool):
             result = self.toolset.execute_action(action_name, params or {})
             return {"result": result}
         except Exception as e:
-            logger.error(f"Composio execute error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Composio execute error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def list_actions(self, app: str = None) -> List[Dict[str, Any]]:
         """List available actions."""
@@ -229,8 +230,8 @@ class ComposioTool(BaseTool):
                 actions = self.toolset.get_actions()
             return [{"name": a.name, "description": a.description} for a in actions]
         except Exception as e:
-            logger.error(f"Composio list_actions error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Composio list_actions error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def composio_execute(action_name: str, params: Dict = None) -> Dict[str, Any]:

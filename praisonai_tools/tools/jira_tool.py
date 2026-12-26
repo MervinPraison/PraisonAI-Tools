@@ -26,6 +26,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -105,8 +106,8 @@ class JiraTool(BaseTool):
             response.raise_for_status()
             return response.json() if response.text else {"success": True}
         except Exception as e:
-            logger.error(f"Jira Agile API error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira Agile API error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     @property
     def client(self):
@@ -199,8 +200,8 @@ class JiraTool(BaseTool):
                 for issue in issues
             ]
         except Exception as e:
-            logger.error(f"Jira search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Jira search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def get_issue(self, issue_key: str) -> Dict[str, Any]:
         """Get issue details."""
@@ -221,8 +222,8 @@ class JiraTool(BaseTool):
                 "updated": str(issue.fields.updated),
             }
         except Exception as e:
-            logger.error(f"Jira get_issue error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira get_issue error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def create_issue(
         self,
@@ -258,8 +259,8 @@ class JiraTool(BaseTool):
                 "url": f"{self.url}/browse/{issue.key}",
             }
         except Exception as e:
-            logger.error(f"Jira create_issue error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira create_issue error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def update_issue(self, issue_key: str, **fields) -> Dict[str, Any]:
         """Update an issue."""
@@ -282,8 +283,8 @@ class JiraTool(BaseTool):
             
             return {"success": True, "key": issue_key}
         except Exception as e:
-            logger.error(f"Jira update_issue error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira update_issue error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def add_comment(self, issue_key: str, comment: str) -> Dict[str, Any]:
         """Add comment to issue."""
@@ -294,8 +295,8 @@ class JiraTool(BaseTool):
             self.client.add_comment(issue_key, comment)
             return {"success": True, "key": issue_key}
         except Exception as e:
-            logger.error(f"Jira add_comment error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira add_comment error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_projects(self) -> List[Dict[str, Any]]:
         """List all projects."""
@@ -306,8 +307,8 @@ class JiraTool(BaseTool):
                 for p in projects
             ]
         except Exception as e:
-            logger.error(f"Jira list_projects error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Jira list_projects error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     # ==================== Kanban/Board Operations ====================
     
@@ -363,8 +364,8 @@ class JiraTool(BaseTool):
                 for b in boards
             ]
         except Exception as e:
-            logger.error(f"Jira list_boards error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Jira list_boards error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def get_board(self, board_id: int) -> Dict[str, Any]:
         """Get a specific board by ID.
@@ -513,8 +514,8 @@ class JiraTool(BaseTool):
                 for t in transitions
             ]
         except Exception as e:
-            logger.error(f"Jira get_transitions error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Jira get_transitions error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def transition_issue(
         self,
@@ -564,8 +565,8 @@ class JiraTool(BaseTool):
             
             return {"success": True, "key": issue_key, "transition_id": transition_id}
         except Exception as e:
-            logger.error(f"Jira transition_issue error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira transition_issue error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def move_issue(self, issue_key: str, status: str) -> Dict[str, Any]:
         """Move an issue to a specific status (convenience method).
@@ -610,8 +611,8 @@ class JiraTool(BaseTool):
             self.client.transition_issue(issue_key, transition_id)
             return {"success": True, "key": issue_key, "status": status}
         except Exception as e:
-            logger.error(f"Jira move_issue error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jira move_issue error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
     # ==================== Sprint Operations ====================

@@ -309,7 +309,7 @@ result = swarmscore.load_swarmscore("agent-123")
 if not result.success:
     error_msg = result.error
     
-    if "network" in error_msg.lower():
+    if "connect" in error_msg.lower() or "timeout" in error_msg.lower():
         # Handle network issues
         print("Network connectivity problem")
     elif "not found" in error_msg.lower():

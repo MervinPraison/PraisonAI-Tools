@@ -140,6 +140,38 @@ def test_with_sympy_and_pint():
     assert calculator_tools.evaluate("2 + 2 * 3") == {"result": 8.0}
     assert convert(100, "meters", "kilometers")["result"] == pytest.approx(0.1)
     assert convert(5, "kg*m/s**2", "newton")["result"] == pytest.approx(5)
+    for unit, other, expected in (("in", "cm", 2.54), ("m\u00b2", "square foot", 10.7639), ("km per hour", "m s^-1", 0.277778), ("10**6 m", "km", 1000)):
+        assert convert(1, unit, other)["result"] == pytest.approx(expected, rel=1e-4)
+    assert convert(1, "km", pytest.importorskip("pint").Unit("m"))["result"] == pytest.approx(1000)
+
+
+UNITS = ["m", "in", "kg*m/s**2", "kg m / s^2", "m\u00b2", "meters per second", "square meter", "\u00b0C", "%", "1/cm", "5 km", "m**(1/2)",
+         "m**0.5", "10**6 m", "m s\u207b\u00b9", "mile per hour squared", "m**2*s**2*kg**2*A**2", "1e3 m", "(m/s)**2"]
+LONG_UNITS = ["9**9**9 m", "m**(9*9*9*9)", "((9**99)**99)**99", "10**(10**9)", "m**1e9", "9**(9)**9", "9**-9**9", "2^999999999", "9**m", "9\u2079\u2079\u2079\u2079\u2079", "9*" * 300 + "9", "9" * 480 + "**14000 m"]
+
+
+@pytest.mark.parametrize("unit", UNITS)
+def test_units_are_accepted(unit):
+    from praisonai_tools.tools._expression import check_unit
+    superscripts = str.maketrans({"\u00b2": "**2", "\u2079": "**9", "\u207b": "**-", "\u00b9": "1", "^": "**"})
+    check_unit(unit.translate(superscripts))
+    pint = pytest.importorskip("pint")
+    check_unit(pint.util.string_preprocessor(unit))
+
+
+@pytest.mark.parametrize("unit", LONG_UNITS)
+def test_units_with_a_huge_power_are_refused(unit):
+    from praisonai_tools.tools._expression import ExpressionError, check_unit
+    if unit.isascii():
+        with pytest.raises(ExpressionError):
+            check_unit(unit.replace("^", "**"))
+    pytest.importorskip("pint")
+    pytest.importorskip("sympy")
+    from praisonai_tools.tools import calculator_tools
+    started = time.monotonic()
+    for units in ((unit, "m"), ("m", unit)):
+        assert "error" in calculator_tools.convert_units(1, *units)
+    assert time.monotonic() - started < 20
 
 
 # --- through an agent, and in the documentation ---

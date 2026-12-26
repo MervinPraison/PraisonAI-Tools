@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -73,8 +74,8 @@ class BrowserBaseTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"BrowserBase scrape error: {e}")
-            return {"error": str(e)}
+            logger.error(f"BrowserBase scrape error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def screenshot(self, url: str) -> Dict[str, Any]:
         """Take screenshot."""
@@ -99,8 +100,8 @@ class BrowserBaseTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"BrowserBase screenshot error: {e}")
-            return {"error": str(e)}
+            logger.error(f"BrowserBase screenshot error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def browserbase_scrape(url: str) -> Dict[str, Any]:

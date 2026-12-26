@@ -27,6 +27,11 @@ try:
     from .base import RecipeToolBase
 except ImportError:
     from base import RecipeToolBase
+try:
+    from ..tools._http import error_text
+except ImportError:
+    sys.path.append(_os.path.join(_os.path.dirname(_dir), "tools"))
+    from _http import error_text
 
 logger = logging.getLogger(__name__)
 
@@ -331,7 +336,7 @@ class WebTool(RecipeToolBase):
                     try:
                         self._download_image(img_url, images_dir / f"image_{i:03d}.jpg")
                     except Exception as e:
-                        logger.warning(f"Failed to download image {img_url}: {e}")
+                        logger.warning(f"Failed to download image {img_url}: {error_text(e)}")
         
         return content
     
@@ -434,7 +439,7 @@ class WebTool(RecipeToolBase):
                 logger.info(f"Fetched {i+1}/{len(urls)}: {url}")
                 
             except Exception as e:
-                logger.warning(f"Failed to fetch {url}: {e}")
+                logger.warning(f"Failed to fetch {url}: {error_text(e)}")
             
             if i < len(urls) - 1:
                 time.sleep(delay)

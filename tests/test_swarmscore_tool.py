@@ -76,7 +76,7 @@ class TestSwarmScoreTool:
         
         # Verify
         assert result.success is False
-        assert "Network error" in result.error
+        assert result.error == "Failed to load SwarmScore: RequestException"
     
     @patch('praisonai_tools.tools.swarmscore_tool.requests')
     def test_load_swarmscore_invalid_json(self, mock_requests):
@@ -126,7 +126,7 @@ class TestSwarmScoreTool:
         
         # Verify
         assert result.success is False
-        assert "Verification failed" in result.error
+        assert result.error == "Failed to verify SwarmScore: RequestException"
     
     @patch('praisonai_tools.tools.swarmscore_tool.requests')
     def test_get_discovery_manifest_success(self, mock_requests):
@@ -185,7 +185,7 @@ class TestSwarmScoreTool:
         
         # Verify
         assert result.success is False
-        assert "Manifest error" in result.error
+        assert result.error == "Failed to get discovery manifest: RequestException"
     
     def test_run_load_action(self):
         """Test run method with load action."""
@@ -443,7 +443,7 @@ class TestIntegrationScenarios:
         # First attempt fails
         result1 = tool.load_swarmscore("test-agent")
         assert result1.success is False
-        assert "Network timeout" in result1.error
+        assert result1.error == "Failed to load SwarmScore: RequestException"
         
         # Second attempt succeeds
         result2 = tool.load_swarmscore("test-agent")

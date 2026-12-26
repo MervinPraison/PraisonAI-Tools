@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -59,8 +60,8 @@ class BrandfetchTool(BaseTool):
             resp = requests.get(f"https://api.brandfetch.io/v2/brands/{domain}", headers=headers, timeout=10)
             return resp.json()
         except Exception as e:
-            logger.error(f"Brandfetch error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Brandfetch error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def brandfetch_get_brand(domain: str) -> Dict[str, Any]:

@@ -37,6 +37,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -128,10 +129,10 @@ class StripeTool(BaseTool):
             )
             body = resp.json()
         except requests.exceptions.RequestException as e:
-            logger.error("Stripe request error: %s", e)
-            return {"error": f"API request failed: {e}"}
+            logger.error("Stripe request error: %s", error_text(e))
+            return {"error": f"API request failed: {error_text(e)}"}
         except ValueError as e:
-            logger.error("Stripe JSON decode error: %s", e)
+            logger.error("Stripe JSON decode error: %s", error_text(e))
             return {"error": "Failed to decode API response"}
 
         if isinstance(body, dict) and "error" in body:

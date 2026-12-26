@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional
 
+from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 API_BASE = "https://api.medium.com/v1"
 
 
+@short_request_errors("token")
 class MediumTool(BaseTool):
     """Tool for Medium API operations."""
 

@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -75,8 +76,8 @@ class TodoistTool(BaseTool):
                 tasks = self.api.get_tasks()
             return [{"id": t.id, "content": t.content, "due": t.due.string if t.due else None} for t in tasks]
         except Exception as e:
-            logger.error(f"Todoist list_tasks error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Todoist list_tasks error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def create_task(self, content: str, project_id: str = None, due_string: str = None) -> Dict[str, Any]:
         """Create a task."""
@@ -91,8 +92,8 @@ class TodoistTool(BaseTool):
             task = self.api.add_task(**kwargs)
             return {"id": task.id, "content": task.content}
         except Exception as e:
-            logger.error(f"Todoist create_task error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Todoist create_task error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def complete_task(self, task_id: str) -> Dict[str, Any]:
         """Complete a task."""
@@ -102,8 +103,8 @@ class TodoistTool(BaseTool):
             self.api.close_task(task_id)
             return {"success": True}
         except Exception as e:
-            logger.error(f"Todoist complete_task error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Todoist complete_task error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_projects(self) -> List[Dict[str, Any]]:
         """List projects."""
@@ -111,8 +112,8 @@ class TodoistTool(BaseTool):
             projects = self.api.get_projects()
             return [{"id": p.id, "name": p.name} for p in projects]
         except Exception as e:
-            logger.error(f"Todoist list_projects error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Todoist list_projects error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def todoist_list_tasks() -> List[Dict[str, Any]]:

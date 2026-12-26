@@ -31,6 +31,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -171,11 +172,11 @@ class SlackTool(BaseTool):
                 "message": response.get("message", {}).get("text", text),
             }
         except SlackApiError as e:
-            logger.error(f"Slack API error: {e}")
+            logger.error(f"Slack API error: {error_text(e)}")
             return {"error": str(e.response["error"])}
         except Exception as e:
-            logger.error(f"Slack error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Slack error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def reply_to_thread(
         self,
@@ -220,11 +221,11 @@ class SlackTool(BaseTool):
                 "thread_ts": thread_ts,
             }
         except SlackApiError as e:
-            logger.error(f"Slack API error: {e}")
+            logger.error(f"Slack API error: {error_text(e)}")
             return {"error": str(e.response["error"])}
         except Exception as e:
-            logger.error(f"Slack error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Slack error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_channels(
         self,
@@ -261,11 +262,11 @@ class SlackTool(BaseTool):
             
             return channels
         except SlackApiError as e:
-            logger.error(f"Slack API error: {e}")
+            logger.error(f"Slack API error: {error_text(e)}")
             return [{"error": str(e.response["error"])}]
         except Exception as e:
-            logger.error(f"Slack error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Slack error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def get_history(
         self,
@@ -315,11 +316,11 @@ class SlackTool(BaseTool):
             
             return messages
         except SlackApiError as e:
-            logger.error(f"Slack API error: {e}")
+            logger.error(f"Slack API error: {error_text(e)}")
             return [{"error": str(e.response["error"])}]
         except Exception as e:
-            logger.error(f"Slack error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Slack error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def list_users(self, limit: int = 100) -> List[Dict[str, Any]]:
         """List users in the workspace.
@@ -350,11 +351,11 @@ class SlackTool(BaseTool):
             
             return users
         except SlackApiError as e:
-            logger.error(f"Slack API error: {e}")
+            logger.error(f"Slack API error: {error_text(e)}")
             return [{"error": str(e.response["error"])}]
         except Exception as e:
-            logger.error(f"Slack error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Slack error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 # Convenience functions

@@ -20,6 +20,7 @@ import logging
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -142,11 +143,11 @@ class CrowPayTool(BaseTool):
             resp.raise_for_status()
             return resp.json()
         except requests.exceptions.RequestException as e:
-            logger.error("CrowPay request error: %s", e)
-            return {"error": f"API request failed: {e}"}
+            logger.error("CrowPay request error: %s", error_text(e))
+            return {"error": f"API request failed: {error_text(e)}"}
         except ValueError as e:
-            logger.error("CrowPay JSON decode error: %s", e)
-            return {"error": f"Failed to decode API response: {e}"}
+            logger.error("CrowPay JSON decode error: %s", error_text(e))
+            return {"error": f"Failed to decode API response: {error_text(e)}"}
 
     # ------------------------------------------------------------------
     # Actions

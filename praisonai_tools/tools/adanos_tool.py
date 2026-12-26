@@ -4,6 +4,7 @@ from datetime import date
 from types import MappingProxyType
 from typing import Literal, Optional
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool, ToolResult
 
 __all__ = ["AdanosTool"]
@@ -59,7 +60,7 @@ class AdanosTool(BaseTool):
             if from_date is not None and to_date is not None and from_date > to_date:
                 raise ValueError("from_date must not follow to_date.")
         except ValueError as error:
-            return ToolResult(None, success=False, error=str(error))
+            return ToolResult(None, success=False, error=error_text(error))
         try:
             import httpx
         except ImportError:

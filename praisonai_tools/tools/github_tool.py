@@ -21,6 +21,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -98,7 +99,6 @@ class GitHubTool(BaseTool):
         if not query:
             return [{"error": "Query is required"}]
         try:
-            from github import GithubException
             repos = self.client.search_repositories(query=query, sort=sort, order=order)
             results = []
             for repo in repos[:limit]:
@@ -111,14 +111,11 @@ class GitHubTool(BaseTool):
                     "language": repo.language,
                 })
             return results
-        except GithubException as e:
-            return [{"error": str(e)}]
         except Exception as e:
-            return [{"error": str(e)}]
+            return [{"error": error_text(e)}]
     
     def list_repos(self, limit: int = 30) -> List[Dict[str, Any]]:
         try:
-            from github import GithubException
             repos = self.client.get_user().get_repos()
             results = []
             for repo in repos[:limit]:
@@ -130,16 +127,13 @@ class GitHubTool(BaseTool):
                     "stars": repo.stargazers_count,
                 })
             return results
-        except GithubException as e:
-            return [{"error": str(e)}]
         except Exception as e:
-            return [{"error": str(e)}]
+            return [{"error": error_text(e)}]
     
     def get_repo(self, repo: str) -> Dict[str, Any]:
         if not repo:
             return {"error": "Repository name required (format: owner/repo)"}
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             return {
                 "full_name": r.full_name,
@@ -151,16 +145,13 @@ class GitHubTool(BaseTool):
                 "default_branch": r.default_branch,
                 "open_issues": r.open_issues_count,
             }
-        except GithubException as e:
-            return {"error": str(e)}
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def list_issues(self, repo: str, state: str = "open", limit: int = 10) -> List[Dict[str, Any]]:
         if not repo:
             return [{"error": "Repository name required"}]
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             issues = r.get_issues(state=state)
             results = []
@@ -175,16 +166,13 @@ class GitHubTool(BaseTool):
                     "user": issue.user.login,
                 })
             return results
-        except GithubException as e:
-            return [{"error": str(e)}]
         except Exception as e:
-            return [{"error": str(e)}]
+            return [{"error": error_text(e)}]
     
     def get_issue(self, repo: str, number: int) -> Dict[str, Any]:
         if not repo or not number:
             return {"error": "Repository and issue number required"}
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             issue = r.get_issue(number)
             return {
@@ -196,16 +184,13 @@ class GitHubTool(BaseTool):
                 "user": issue.user.login,
                 "comments": issue.comments,
             }
-        except GithubException as e:
-            return {"error": str(e)}
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def create_issue(self, repo: str, title: str, body: Optional[str] = None, labels: Optional[List[str]] = None, assignees: Optional[List[str]] = None) -> Dict[str, Any]:
         if not repo or not title:
             return {"error": "Repository and title required"}
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             kwargs = {"title": title}
             if body:
@@ -216,16 +201,13 @@ class GitHubTool(BaseTool):
                 kwargs["assignees"] = assignees
             issue = r.create_issue(**kwargs)
             return {"success": True, "number": issue.number, "url": issue.html_url}
-        except GithubException as e:
-            return {"error": str(e)}
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def list_pull_requests(self, repo: str, state: str = "open", limit: int = 10) -> List[Dict[str, Any]]:
         if not repo:
             return [{"error": "Repository name required"}]
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             prs = r.get_pulls(state=state)
             results = []
@@ -238,16 +220,13 @@ class GitHubTool(BaseTool):
                     "user": pr.user.login,
                 })
             return results
-        except GithubException as e:
-            return [{"error": str(e)}]
         except Exception as e:
-            return [{"error": str(e)}]
+            return [{"error": error_text(e)}]
     
     def get_file(self, repo: str, path: str, ref: Optional[str] = None) -> Dict[str, Any]:
         if not repo or not path:
             return {"error": "Repository and path required"}
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             kwargs = {"path": path}
             if ref:
@@ -261,22 +240,17 @@ class GitHubTool(BaseTool):
                     "content": content.decoded_content.decode("utf-8") if content.size < 100000 else "[Too large]",
                 }
             return {"path": path, "type": "directory", "contents": [{"name": f.name, "type": f.type} for f in content]}
-        except GithubException as e:
-            return {"error": str(e)}
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def list_branches(self, repo: str) -> List[Dict[str, Any]]:
         if not repo:
             return [{"error": "Repository name required"}]
         try:
-            from github import GithubException
             r = self.client.get_repo(repo)
             return [{"name": b.name, "sha": b.commit.sha, "protected": b.protected} for b in r.get_branches()]
-        except GithubException as e:
-            return [{"error": str(e)}]
         except Exception as e:
-            return [{"error": str(e)}]
+            return [{"error": error_text(e)}]
 
 
 def search_github_repos(query: str, limit: int = 10) -> List[Dict[str, Any]]:

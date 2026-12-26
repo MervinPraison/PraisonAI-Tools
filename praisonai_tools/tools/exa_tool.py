@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -101,8 +102,8 @@ class ExaTool(BaseTool):
                 for r in results.results
             ]
         except Exception as e:
-            logger.error(f"Exa search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Exa search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def find_similar(self, url: str, num_results: int = 10) -> List[Dict[str, Any]]:
         """Find similar pages."""
@@ -120,8 +121,8 @@ class ExaTool(BaseTool):
                 for r in results.results
             ]
         except Exception as e:
-            logger.error(f"Exa find_similar error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Exa find_similar error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def get_contents(self, urls: List[str]) -> List[Dict[str, Any]]:
         """Get page contents."""
@@ -139,8 +140,8 @@ class ExaTool(BaseTool):
                 for r in results.results
             ]
         except Exception as e:
-            logger.error(f"Exa get_contents error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Exa get_contents error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def exa_search(query: str, num_results: int = 10) -> List[Dict[str, Any]]:

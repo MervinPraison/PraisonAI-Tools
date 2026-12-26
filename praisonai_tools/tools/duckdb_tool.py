@@ -17,6 +17,9 @@ from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
 
+_READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|metadata_info|database_list|database_size|"
+          r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
+
 
 class DuckDBTool(BaseTool):
     """Tool for DuckDB analytics."""
@@ -43,16 +46,24 @@ class DuckDBTool(BaseTool):
     run = _sql.run
     
     def query(self, sql: str) -> List[Dict[str, Any]]:
-        """Execute SQL query."""
+        """Execute one SQL query in a read-only transaction."""
         if not sql:
             return [{"error": "sql is required"}]
         
         try:
-            result = self.conn.execute(sql).fetchdf()
-            return result.to_dict(orient="records")
+            _sql.check_reads(sql, _READS)
+            with _sql.lock(self.conn):
+                if len(self.conn.extract_statements(sql)) > 1:
+                    raise ValueError(_sql.ONE_STATEMENT)
+                self.conn.execute("BEGIN TRANSACTION READ ONLY")
+                try:
+                    return self.conn.execute(sql).fetchdf().to_dict(orient="records")
+                finally:
+                    self.conn.rollback()
         except Exception as e:
             logger.error(f"DuckDB query error: {e}")
-            return [{"error": str(e)}]
+            hint = f". {_sql.USE_EXECUTE}" if "read-only" in str(e) else ""
+            return [{"error": f"{e}{hint}"}]
     
     def execute(self, sql: str) -> Dict[str, Any]:
         """Execute SQL statement."""
@@ -60,7 +71,8 @@ class DuckDBTool(BaseTool):
             return {"error": "sql is required"}
         
         try:
-            self.conn.execute(sql)
+            with _sql.lock(self.conn):
+                self.conn.execute(sql)
             return {"success": True}
         except Exception as e:
             logger.error(f"DuckDB execute error: {e}")
@@ -69,7 +81,8 @@ class DuckDBTool(BaseTool):
     def list_tables(self) -> List[Dict[str, Any]]:
         """List tables."""
         try:
-            result = self.conn.execute("SHOW TABLES").fetchall()
+            with _sql.lock(self.conn):
+                result = self.conn.execute("SHOW TABLES").fetchall()
             return [{"table_name": r[0]} for r in result]
         except Exception as e:
             logger.error(f"DuckDB list_tables error: {e}")
