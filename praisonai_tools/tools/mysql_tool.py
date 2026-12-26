@@ -18,8 +18,10 @@ Environment Variables:
 
 import os
 import logging
+from contextlib import closing
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -92,7 +94,7 @@ class MySQLTool(BaseTool):
             return {"error": f"Unknown action: {action}"}
     
     def query(self, sql: str, limit: int = 100) -> List[Dict[str, Any]]:
-        """Execute SELECT query."""
+        """Execute one SELECT query in a read-only transaction."""
         if not sql:
             return [{"error": "SQL query is required"}]
         
@@ -101,19 +103,19 @@ class MySQLTool(BaseTool):
             return [{"error": "Only SELECT queries allowed. Use execute() for other statements."}]
         
         try:
-            conn = self._get_connection()
-            cursor = conn.cursor(dictionary=True)
-            
             if "LIMIT" not in sql_upper:
-                sql = f"{sql.rstrip(';')} LIMIT {limit}"
+                sql = sql.rstrip("; \t\r\n") + f" LIMIT {limit}"
             
-            cursor.execute(sql)
-            results = cursor.fetchall()
-            cursor.close()
-            return results
+            return self._read(sql)
         except Exception as e:
             logger.error(f"MySQL query error: {e}")
             return [{"error": str(e)}]
+    
+    def _read(self, sql: str) -> List[Dict[str, Any]]:
+        with _sql.lock(self), closing(self._get_connection().cursor(dictionary=True)) as cursor:
+            with _sql.read_only(self._conn, sql, begin=lambda: cursor.execute("START TRANSACTION READ ONLY")):
+                cursor.execute(sql)
+                return cursor.fetchall()
     
     def execute(self, sql: str) -> Dict[str, Any]:
         """Execute SQL statement."""
@@ -121,27 +123,22 @@ class MySQLTool(BaseTool):
             return {"error": "SQL statement is required"}
         
         try:
-            conn = self._get_connection()
-            cursor = conn.cursor()
-            cursor.execute(sql)
-            rowcount = cursor.rowcount
-            conn.commit()
-            cursor.close()
+            with _sql.lock(self), closing(self._get_connection().cursor()) as cursor:
+                cursor.execute(sql)
+                rowcount = cursor.rowcount
+                self._conn.commit()
             return {"success": True, "rows_affected": rowcount}
         except Exception as e:
             logger.error(f"MySQL execute error: {e}")
             if self._conn:
-                self._conn.rollback()
+                with _sql.lock(self):
+                    self._conn.rollback()
             return {"error": str(e)}
     
     def list_tables(self) -> List[Dict[str, Any]]:
         """List all tables."""
         try:
-            conn = self._get_connection()
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute("SHOW TABLES")
-            rows = cursor.fetchall()
-            cursor.close()
+            rows = self._read("SHOW TABLES")
             
             tables = []
             for row in rows:
@@ -158,11 +155,7 @@ class MySQLTool(BaseTool):
             return {"error": "table name is required"}
         
         try:
-            conn = self._get_connection()
-            cursor = conn.cursor(dictionary=True)
-            cursor.execute(f"DESCRIBE {table}")
-            rows = cursor.fetchall()
-            cursor.close()
+            rows = self._read(f"DESCRIBE {_sql.identifier(table, '`')}")
             
             if not rows:
                 return {"error": f"Table '{table}' not found"}
@@ -183,9 +176,10 @@ class MySQLTool(BaseTool):
             return {"error": str(e)}
     
     def close(self):
-        if self._conn and self._conn.is_connected():
-            self._conn.close()
-            self._conn = None
+        with _sql.lock(self):
+            if self._conn and self._conn.is_connected():
+                self._conn.close()
+                self._conn = None
 
 
 def query_mysql(sql: str, limit: int = 100) -> List[Dict[str, Any]]:

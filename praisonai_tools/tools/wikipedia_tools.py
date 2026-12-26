@@ -15,6 +15,7 @@ import logging
 from typing import List, Dict, Union, Any
 from importlib import util
 import json
+import re
 
 class WikipediaTools:
     """Tools for accessing and searching Wikipedia content."""
@@ -201,6 +202,8 @@ class WikipediaTools:
             bool: True if successful, False if failed
         """
         try:
+            if not re.fullmatch(r"[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*", language):
+                raise ValueError("a language code has letters, digits and hyphens, such as 'en' or 'zh-yue'")
             wikipedia.set_lang(language)
             return True
         except Exception as e:

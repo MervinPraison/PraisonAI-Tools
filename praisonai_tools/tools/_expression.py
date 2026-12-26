@@ -263,6 +263,23 @@ def _power_of_two(bits: float) -> float:
     return _cap(2.0 ** min(bits, 1000))
 
 
+_DECIMAL = r"(\d+(?:\.\d*)?|\.\d+)(?![\w.])"
+_EXPONENT = re.compile(rf"\s*[-+]?\s*(?:{_DECIMAL}|\(\s*[-+]?\s*{_DECIMAL}\s*(?:/\s*\d+\s*)?\))")
+
+
+def check_unit(text: str) -> None:
+    """Raise when a unit, as Pint reads it, holds a power that takes long to compute."""
+    size = 1.0
+    parts = text.split("**")[1:]
+    for index, part in enumerate(parts, 1):
+        exponent = _EXPONENT.match(part)
+        if not exponent or index < len(parts) and not part[exponent.end():].strip():  # 9**9**9
+            raise ExpressionError("The power in a unit is one number, such as m**2 or m**(1/2)")
+        size *= max(1.0, float(exponent.group(1) or exponent.group(2)))
+    if len(text) > 500 or size * len(text) > MAX_BITS:
+        raise NumberTooLargeError("The unit is too large")
+
+
 # --- row filters for DataFrame.query ---------------------------------------------------------
 
 _METHODS = set("""

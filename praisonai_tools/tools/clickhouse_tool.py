@@ -68,12 +68,19 @@ class ClickHouseTool(BaseTool):
     run = _sql.run
     
     def query(self, sql: str) -> List[Dict[str, Any]]:
-        """Execute SQL query."""
+        """Execute one SQL query that reads."""
         if not sql:
             return [{"error": "sql is required"}]
         
         try:
-            result = self.client.execute(sql, with_column_types=True)
+            _sql.check_reads(sql, "from|exists|check")
+            try:  # 2: reads only, and a query may still have SETTINGS
+                result = self.client.execute(sql, with_column_types=True, settings={"readonly": 2})
+            except Exception as e:
+                # A user with readonly=1 can not change that setting, and reads only without it
+                if getattr(e, "code", None) != 164 or self.client.execute("SELECT getSetting('readonly')") != [(1,)]:
+                    raise
+                result = self.client.execute(sql, with_column_types=True)
             rows, columns = result
             col_names = [c[0] for c in columns]
             return [dict(zip(col_names, row)) for row in rows]

@@ -123,6 +123,9 @@ class CalculatorTools:
             # Import pint only when needed
             import pint
 
+            for unit in (from_unit, to_unit):
+                _expression.check_unit(pint.util.string_preprocessor(str(unit)))
+            
             # Create quantity with source unit
             ureg = pint.UnitRegistry()
             quantity = value * ureg(from_unit)

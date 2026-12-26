@@ -20,6 +20,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,8 @@ class PGVectorTool(BaseTool):
             return [{"error": "table and vector are required"}]
         
         try:
-            with self.conn.cursor() as cursor:
+            table, column = _sql.identifier(table), _sql.identifier(column)
+            with _sql.read_only(self.conn), self.conn.cursor() as cursor:
                 vector_str = "[" + ",".join(map(str, vector)) + "]"
                 sql = f"SELECT *, {column} <-> %s::vector AS distance FROM {table} ORDER BY distance LIMIT %s"
                 cursor.execute(sql, (vector_str, limit))
@@ -102,10 +104,11 @@ class PGVectorTool(BaseTool):
             return {"error": "table and vector are required"}
         
         try:
-            with self.conn.cursor() as cursor:
+            table, column = _sql.identifier(table), _sql.identifier(column)
+            with _sql.change(self.conn), self.conn.cursor() as cursor:
                 vector_str = "[" + ",".join(map(str, vector)) + "]"
                 if data:
-                    cols = list(data.keys()) + [column]
+                    cols = [_sql.identifier(key) for key in data] + [column]
                     vals = list(data.values()) + [vector_str]
                     placeholders = ", ".join(["%s"] * len(vals))
                     sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"

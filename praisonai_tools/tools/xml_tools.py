@@ -15,6 +15,12 @@ from importlib import util
 import xml.etree.ElementTree as ET
 import xml.dom.minidom as minidom
 
+
+def _hint(error: Exception) -> str:
+    blocked = type(error).__name__ == "XMLResourceBlocked"
+    return ". Download the file, or use XMLTools(allow_remote=True)" if blocked else ""
+
+
 class XMLTools:
     """Tools for working with XML files."""
 
@@ -24,9 +30,13 @@ class XMLTools:
         "xpath_query": None,
     }
     
-    def __init__(self):
-        """Initialize XMLTools."""
-        pass
+    def __init__(self, allow_remote: bool = False):
+        """Initialize XMLTools.
+        
+        Args:
+            allow_remote: Whether validation may load XML and XSD files from web addresses
+        """
+        self._allow = "all" if allow_remote else "local"
 
     def read_xml(
         self,
@@ -65,7 +75,7 @@ class XMLTools:
                     logging.error(error_msg)
                     return None
                 import xmlschema
-                schema = xmlschema.XMLSchema(validate_schema)
+                schema = xmlschema.XMLSchema(validate_schema, allow=self._allow)
                 if not schema.is_valid(filepath):
                     error_msg = f"XML file does not validate against schema: {schema.validate(filepath)}"
                     logging.error(error_msg)
@@ -74,7 +84,7 @@ class XMLTools:
             return root
 
         except Exception as e:
-            error_msg = f"Error reading XML file {filepath}: {str(e)}"
+            error_msg = f"Error reading XML file {filepath}: {str(e)}{_hint(e)}"
             logging.error(error_msg)
             return None
 
@@ -197,13 +207,13 @@ class XMLTools:
                 logging.error(error_msg)
                 return False, error_msg
             import xmlschema
-            schema = xmlschema.XMLSchema(schema_file)
-            schema.validate(xml_file)
+            schema = xmlschema.XMLSchema(schema_file, allow=self._allow)
+            schema.validate(xmlschema.XMLResource(xml_file, allow=self._allow))
             return True, None
         except xmlschema.validators.exceptions.XMLSchemaValidationError as e:
             return False, str(e)
         except Exception as e:
-            error_msg = f"Error validating XML: {str(e)}"
+            error_msg = f"Error validating XML: {str(e)}{_hint(e)}"
             logging.error(error_msg)
             return False, error_msg
 
