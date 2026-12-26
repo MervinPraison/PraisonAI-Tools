@@ -21,6 +21,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,9 @@ class SurrealDBTool(BaseTool):
                 data=sql,
                 timeout=30,
             )
+            failed = http_error(resp, "SurrealDB")
+            if failed:
+                return [failed]
             return resp.json()
         except Exception as e:
             logger.error(f"SurrealDB query error: {e}")

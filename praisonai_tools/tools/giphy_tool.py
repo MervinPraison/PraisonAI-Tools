@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,9 @@ class GiphyTool(BaseTool):
         try:
             params = {"api_key": self.api_key, "q": query, "limit": limit}
             resp = requests.get("https://api.giphy.com/v1/gifs/search", params=params, timeout=10)
+            failed = http_error(resp, "Giphy", self.api_key)
+            if failed:
+                return [failed]
             data = resp.json()
             
             gifs = []
@@ -90,6 +93,9 @@ class GiphyTool(BaseTool):
         try:
             params = {"api_key": self.api_key, "limit": limit}
             resp = requests.get("https://api.giphy.com/v1/gifs/trending", params=params, timeout=10)
+            failed = http_error(resp, "Giphy", self.api_key)
+            if failed:
+                return [failed]
             data = resp.json()
             
             gifs = []
@@ -120,6 +126,9 @@ class GiphyTool(BaseTool):
             if tag:
                 params["tag"] = tag
             resp = requests.get("https://api.giphy.com/v1/gifs/random", params=params, timeout=10)
+            failed = http_error(resp, "Giphy", self.api_key)
+            if failed:
+                return failed
             data = resp.json().get("data", {})
             
             return {

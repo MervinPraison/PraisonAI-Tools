@@ -15,10 +15,12 @@ Environment Variables:
 """
 
 import os
+import time
 import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -43,24 +45,62 @@ class ZoomTool(BaseTool):
         self.client_id = client_id or os.getenv("ZOOM_CLIENT_ID")
         self.client_secret = client_secret or os.getenv("ZOOM_CLIENT_SECRET")
         self._token = None
+        self._token_expires = 0.0
         super().__init__()
     
-    def _get_token(self) -> str:
-        if self._token:
-            return self._token
+    def _sign_in(self) -> Optional[Dict[str, Any]]:
+        """Get a new token when there is none or it is about to expire. Returns the error, if any."""
+        if self._token and time.time() < self._token_expires:
+            return None
         
         import requests
-        import base64
         
-        credentials = base64.b64encode(f"{self.client_id}:{self.client_secret}".encode()).decode()
         resp = requests.post(
             "https://zoom.us/oauth/token",
-            headers={"Authorization": f"Basic {credentials}"},
+            auth=(self.client_id, self.client_secret),
             data={"grant_type": "account_credentials", "account_id": self.account_id},
             timeout=10,
         )
-        self._token = resp.json().get("access_token")
-        return self._token
+        failed = http_error(resp, "Zoom sign-in", self.client_secret)
+        if failed:
+            return failed
+        reply = resp.json()
+        if not reply.get("access_token"):
+            return {"error": "Zoom sign-in sent no access token"}
+        self._token = reply["access_token"]
+        self._token_expires = time.time() + float(reply.get("expires_in") or 3600) - 60
+        return None
+    
+    def _request(self, method: str, path: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Call the Zoom API. A failure comes back as {"error": ...}."""
+        if not all([self.account_id, self.client_id, self.client_secret]):
+            return {"error": "ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET required"}
+        
+        try:
+            import requests
+        except ImportError:
+            return {"error": "requests not installed"}
+        
+        try:
+            failed = self._sign_in()
+            if failed:
+                return failed
+            resp = requests.request(
+                method,
+                f"https://api.zoom.us/v2/{path}",
+                headers={"Authorization": f"Bearer {self._token}"},
+                json=data,
+                timeout=10,
+            )
+            if resp.status_code == 401:
+                self._token_expires = 0.0  # sign in again on the next call
+            if method == "DELETE" and resp.status_code == 204:
+                return {"success": True}
+            reply = http_error(resp, "Zoom", self._token) or resp.json()
+            return reply if isinstance(reply, dict) else {"error": "Zoom sent an unexpected reply"}
+        except Exception as e:
+            logger.error(f"Zoom {method} error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def run(
         self,
@@ -82,110 +122,52 @@ class ZoomTool(BaseTool):
     
     def list_meetings(self) -> List[Dict[str, Any]]:
         """List meetings."""
-        if not all([self.account_id, self.client_id, self.client_secret]):
-            return [{"error": "ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET required"}]
+        result = self._request("GET", "users/me/meetings")
+        if "error" in result:
+            return [result]
         
-        try:
-            import requests
-        except ImportError:
-            return [{"error": "requests not installed"}]
-        
-        try:
-            token = self._get_token()
-            headers = {"Authorization": f"Bearer {token}"}
-            resp = requests.get("https://api.zoom.us/v2/users/me/meetings", headers=headers, timeout=10)
-            data = resp.json()
-            
-            meetings = []
-            for m in data.get("meetings", []):
-                meetings.append({
-                    "id": m.get("id"),
-                    "topic": m.get("topic"),
-                    "start_time": m.get("start_time"),
-                    "duration": m.get("duration"),
-                    "join_url": m.get("join_url"),
-                })
-            return meetings
-        except Exception as e:
-            logger.error(f"Zoom list error: {e}")
-            return [{"error": str(e)}]
+        return [
+            {
+                "id": m.get("id"),
+                "topic": m.get("topic"),
+                "start_time": m.get("start_time"),
+                "duration": m.get("duration"),
+                "join_url": m.get("join_url"),
+            }
+            for m in result.get("meetings") or []
+        ]
     
     def create_meeting(self, topic: str, duration: int = 60, start_time: str = None) -> Dict[str, Any]:
         """Create meeting."""
         if not topic:
             return {"error": "topic is required"}
-        if not all([self.account_id, self.client_id, self.client_secret]):
-            return {"error": "Zoom credentials required"}
         
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
+        data = {"topic": topic, "type": 2, "duration": duration}
+        if start_time:
+            data["start_time"] = start_time
         
-        try:
-            token = self._get_token()
-            headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-            data = {"topic": topic, "type": 2, "duration": duration}
-            if start_time:
-                data["start_time"] = start_time
-            
-            resp = requests.post(
-                "https://api.zoom.us/v2/users/me/meetings",
-                headers=headers,
-                json=data,
-                timeout=10,
-            )
-            result = resp.json()
-            
-            return {
-                "id": result.get("id"),
-                "topic": result.get("topic"),
-                "join_url": result.get("join_url"),
-                "start_url": result.get("start_url"),
-            }
-        except Exception as e:
-            logger.error(f"Zoom create error: {e}")
-            return {"error": str(e)}
+        result = self._request("POST", "users/me/meetings", data)
+        if "error" in result:
+            return result
+        
+        return {
+            "id": result.get("id"),
+            "topic": result.get("topic"),
+            "join_url": result.get("join_url"),
+            "start_url": result.get("start_url"),
+        }
     
     def get_meeting(self, meeting_id: str) -> Dict[str, Any]:
         """Get meeting details."""
         if not meeting_id:
             return {"error": "meeting_id is required"}
-        
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-        
-        try:
-            token = self._get_token()
-            headers = {"Authorization": f"Bearer {token}"}
-            resp = requests.get(f"https://api.zoom.us/v2/meetings/{meeting_id}", headers=headers, timeout=10)
-            return resp.json()
-        except Exception as e:
-            logger.error(f"Zoom get error: {e}")
-            return {"error": str(e)}
+        return self._request("GET", f"meetings/{meeting_id}")
     
     def delete_meeting(self, meeting_id: str) -> Dict[str, Any]:
         """Delete meeting."""
         if not meeting_id:
             return {"error": "meeting_id is required"}
-        
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-        
-        try:
-            token = self._get_token()
-            headers = {"Authorization": f"Bearer {token}"}
-            resp = requests.delete(f"https://api.zoom.us/v2/meetings/{meeting_id}", headers=headers, timeout=10)
-            if resp.status_code == 204:
-                return {"success": True}
-            return resp.json()
-        except Exception as e:
-            logger.error(f"Zoom delete error: {e}")
-            return {"error": str(e)}
+        return self._request("DELETE", f"meetings/{meeting_id}")
 
 
 def list_zoom_meetings() -> List[Dict[str, Any]]:
