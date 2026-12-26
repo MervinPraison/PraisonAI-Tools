@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import error_text, hide
+from praisonai_tools.tools._http import error_text, hide, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -42,16 +42,17 @@ class CalComTool(BaseTool):
         if not self.api_key:
             return {"error": "CALCOM_API_KEY required"}
         
-        url = f"https://api.cal.com/v1/{endpoint}?apiKey={self.api_key}"
+        url = f"https://api.cal.com/v1/{endpoint}"
+        key = {"apiKey": self.api_key}
         
         try:
             if method == "GET":
-                resp = requests.get(url, timeout=10)
+                resp = requests.get(url, params=key, timeout=10)
             elif method == "POST":
-                resp = requests.post(url, json=data, timeout=10)
+                resp = requests.post(url, params=key, json=data, timeout=10)
             else:
                 return {"error": f"Unknown method: {method}"}
-            return hide(resp.json(), self.api_key)
+            return hide(http_error(resp, "Cal.com", self.api_key) or resp.json(), self.api_key)
         except Exception as e:
             return {"error": error_text(e)}
     

@@ -18,7 +18,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import error_text, hide
+from praisonai_tools.tools._http import error_text, hide, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +67,7 @@ class TrelloTool(BaseTool):
             else:
                 return {"error": f"Unknown method: {method}"}
             
-            return hide(resp.json(), self.api_key, self.token)
+            return hide(http_error(resp, "Trello", self.api_key, self.token) or resp.json(), self.api_key, self.token)
         except Exception as e:
             return {"error": error_text(e)}
     

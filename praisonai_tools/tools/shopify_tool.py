@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class ShopifyTool(BaseTool):
                 resp = requests.put(url, headers=headers, json=data, timeout=10)
             else:
                 return {"error": f"Unknown method: {method}"}
-            return resp.json()
+            return http_error(resp, "Shopify", self.access_token) or resp.json()
         except Exception as e:
             return {"error": str(e)}
     

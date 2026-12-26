@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,15 @@ class LinearTool(BaseTool):
                 json={"query": query, "variables": variables or {}},
                 timeout=10,
             )
-            return resp.json()
+            failed = http_error(resp, "Linear", self.api_key, self.oauth_token)
+            if failed:
+                return failed
+            result = resp.json()
+            # GraphQL reports a failed query with HTTP 200 and "errors". A partial answer has data too.
+            if result.get("errors") and not any((result.get("data") or {}).values()):
+                messages = [e.get("message") or "unknown error" for e in result["errors"]]
+                return {"error": "Linear: " + "; ".join(messages)}
+            return result
         except Exception as e:
             return {"error": str(e)}
     
@@ -131,7 +140,7 @@ class LinearTool(BaseTool):
             {
                 "id": i["id"],
                 "title": i["title"],
-                "state": i.get("state", {}).get("name"),
+                "state": (i.get("state") or {}).get("name"),
                 "priority": i.get("priority"),
                 "assignee": i.get("assignee", {}).get("name") if i.get("assignee") else None,
             }
@@ -161,12 +170,14 @@ class LinearTool(BaseTool):
         if "error" in result:
             return result
         
-        issue = result.get("data", {}).get("issue", {})
+        issue = (result.get("data") or {}).get("issue")
+        if not issue:
+            return {"error": f"Issue {issue_id} not found"}
         return {
             "id": issue.get("id"),
             "title": issue.get("title"),
             "description": issue.get("description"),
-            "state": issue.get("state", {}).get("name"),
+            "state": (issue.get("state") or {}).get("name"),
             "priority": issue.get("priority"),
             "assignee": issue.get("assignee", {}).get("name") if issue.get("assignee") else None,
         }
@@ -204,7 +215,7 @@ class LinearTool(BaseTool):
         
         data = result.get("data", {}).get("issueCreate", {})
         if data.get("success"):
-            return {"success": True, "id": data.get("issue", {}).get("id")}
+            return {"success": True, "id": (data.get("issue") or {}).get("id")}
         return {"error": "Failed to create issue"}
     
     def list_teams(self) -> List[Dict[str, Any]]:
@@ -323,7 +334,7 @@ class LinearTool(BaseTool):
             return [result]
 
         team = result.get("data", {}).get("team") or {}
-        return list(team.get("cycles", {}).get("nodes", []))
+        return list((team.get("cycles") or {}).get("nodes", []))
 
     def list_issue_states(self, team_id: str) -> List[Dict[str, Any]]:
         """List workflow states for a team (Backlog/Todo/In Progress/Done/...)."""
@@ -342,7 +353,7 @@ class LinearTool(BaseTool):
             return [result]
 
         team = result.get("data", {}).get("team") or {}
-        return list(team.get("states", {}).get("nodes", []))
+        return list((team.get("states") or {}).get("nodes", []))
 
 
 def list_linear_issues(limit: int = 20) -> List[Dict[str, Any]]:

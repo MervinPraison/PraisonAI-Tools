@@ -35,17 +35,17 @@ def _reason(value: Any, depth: int = 0) -> str:
     return ""
 
 
-def http_error(response: Any, service: str) -> Optional[Dict[str, Any]]:
+def http_error(response: Any, service: str, *keys: Optional[str]) -> Optional[Dict[str, Any]]:
     """The error to return when ``service`` refused a request, or None when it accepted it.
 
     The text is made from the status and the body only. The request, its URL and its
-    headers can hold a key and must stay out of it.
+    headers can hold a key and must stay out of it. The body shows ``***`` for each of the ``keys``.
     """
     status = response.status_code
     if status < 400:
         return None
     try:
-        reason = _reason(response.json())[:_MAX_REASON]
+        reason = hide(_reason(response.json()), *keys)[:_MAX_REASON]
     except ValueError:  # an HTML error page, or no body
         reason = ""
     error: Dict[str, Any] = {

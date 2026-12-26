@@ -43,6 +43,7 @@ class TestAuthHeader:
 
 def _mock_response(payload):
     resp = MagicMock()
+    resp.status_code = 200
     resp.json.return_value = payload
     return resp
 

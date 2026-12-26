@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Union
 from dataclasses import dataclass
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -118,10 +119,8 @@ class SignalTool(BaseTool):
             if response.status_code == 201:
                 return {"success": True}
             
-            if not response.text:
-                return {"error": f"Empty response (status {response.status_code})"}
-            
-            return response.json()
+            # The health check answers 200 without a body.
+            return http_error(response, "Signal") or (response.json() if response.text else {"success": True})
         except Exception as e:
             logger.error(f"Signal API error: {e}")
             return {"error": str(e)}
@@ -152,13 +151,17 @@ class SignalTool(BaseTool):
             if response.status_code == 201:
                 return {"success": True}
             
+            failed = http_error(response, "Signal")
+            if failed:
+                return failed
+            
             result = response.json()
             if "error" in result:
                 code = result["error"].get("code", "unknown")
                 msg = result["error"].get("message", "Signal RPC error")
                 return {"error": f"Signal RPC {code}: {msg}"}
             
-            return result.get("result", {})
+            return result.get("result") or {}
         except Exception as e:
             logger.error(f"Signal RPC error: {e}")
             return {"error": str(e)}
