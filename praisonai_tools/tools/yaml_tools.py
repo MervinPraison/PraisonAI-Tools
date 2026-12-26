@@ -110,6 +110,7 @@ class YAMLTools:
                 error_msg = "pyyaml package is not available. Please install it using: pip install pyyaml"
                 logging.error(error_msg)
                 return None
+            import yaml
 
             def deep_merge(source: dict, destination: dict) -> dict:
                 """Deep merge two dictionaries."""
@@ -127,7 +128,9 @@ class YAMLTools:
             
             result = {}
             for file in files:
-                data = self.read_yaml(file)
+                # Not read_yaml: it returns None for a failure, as for an empty file
+                with open(file, 'r', encoding='utf-8') as f:
+                    data = yaml.safe_load(f)
                 if data is None:
                     continue
                 
@@ -319,6 +322,17 @@ merge_yaml = _yaml_tools.merge_yaml
 validate_yaml = _yaml_tools.validate_yaml
 analyze_yaml = _yaml_tools.analyze_yaml
 transform_yaml = _yaml_tools.transform_yaml
+
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "YAMLTools",
+    "read_yaml",
+    "write_yaml",
+    "merge_yaml",
+    "validate_yaml",
+    "analyze_yaml",
+    "transform_yaml",
+]
 
 if __name__ == "__main__":
     # Example usage

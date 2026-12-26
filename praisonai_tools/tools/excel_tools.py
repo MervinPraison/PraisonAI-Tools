@@ -9,6 +9,7 @@ from praisonaiagents.tools import read_excel, write_excel, merge_excel
 df = read_excel("data.xlsx")
 """
 
+import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING, Tuple
 from importlib import util
@@ -112,7 +113,8 @@ class ExcelTools:
             sheet_name: Sheet name if data is a list
             index: Whether to write row indices
             header: Whether to write column headers
-            mode: Write mode ('w' for write, 'a' for append)
+            mode: Write mode ('w' for write, 'a' to add sheets to the file). A sheet whose
+                name is taken gets a number after its name, and the old one stays.
             
         Returns:
             bool: Success status
@@ -122,56 +124,27 @@ class ExcelTools:
             if pd is None:
                 return False
 
-            # Convert data to DataFrame(s)
-            if isinstance(data, dict):
-                if mode == 'a' and os.path.exists(filepath):
-                    book = pd.ExcelFile(filepath)
-                    with pd.ExcelWriter(filepath, engine='openpyxl') as writer:
-                        # Copy existing sheets
-                        for sheet in book.sheet_names:
-                            pd.read_excel(filepath, sheet_name=sheet).to_excel(
-                                writer, sheet_name=sheet, index=index, header=header
-                            )
-                        # Add new sheets
-                        for name, sheet_data in data.items():
-                            df = pd.DataFrame(sheet_data)
-                            df.to_excel(
-                                writer, sheet_name=name, index=index, header=header
-                            )
-                else:
-                    with pd.ExcelWriter(filepath, engine='openpyxl') as writer:
-                        for name, sheet_data in data.items():
-                            df = pd.DataFrame(sheet_data)
-                            df.to_excel(
-                                writer, sheet_name=name, index=index, header=header
-                            )
-            else:
-                if mode == 'a' and os.path.exists(filepath):
-                    book = pd.ExcelFile(filepath)
-                    with pd.ExcelWriter(filepath, engine='openpyxl') as writer:
-                        # Copy existing sheets
-                        for sheet in book.sheet_names:
-                            pd.read_excel(filepath, sheet_name=sheet).to_excel(
-                                writer, sheet_name=sheet, index=index, header=header
-                            )
-                        # Add new sheet
-                        df = pd.DataFrame(data)
-                        df.to_excel(
-                            writer,
-                            sheet_name=sheet_name or 'Sheet1',
-                            index=index,
-                            header=header
-                        )
-                else:
-                    df = pd.DataFrame(data)
-                    df.to_excel(
-                        filepath,
-                        sheet_name=sheet_name or 'Sheet1',
-                        index=index,
-                        header=header,
-                        engine='openpyxl'
-                    )
-            
+            # pandas checks the name only when it opens the file itself
+            suffix = os.path.splitext(filepath)[1]
+            if suffix not in ('', '.xls', '.xlsx', '.xlsm'):
+                raise ValueError(f"Invalid extension for an Excel file: '{suffix}'")
+
+            sheets = data if isinstance(data, dict) else {sheet_name or 'Sheet1': data}
+            append = mode == 'a' and os.path.exists(filepath)
+
+            # Build the workbook in memory, so that an error leaves the old file as it was.
+            buffer = io.BytesIO()
+            if append:
+                with open(filepath, 'rb') as f:
+                    buffer.write(f.read())
+                buffer.seek(0)
+            options = {'mode': 'a', 'if_sheet_exists': 'new'} if append else {}
+            with pd.ExcelWriter(buffer, engine='openpyxl', **options) as writer:
+                for name, rows in sheets.items():
+                    pd.DataFrame(rows).to_excel(writer, sheet_name=name, index=index, header=header)
+            with open(filepath, 'wb') as f:
+                f.write(buffer.getvalue())
+
             return True
             
         except Exception as e:
@@ -239,6 +212,14 @@ _excel_tools = ExcelTools()
 read_excel = _excel_tools.read_excel
 write_excel = _excel_tools.write_excel
 merge_excel = _excel_tools.merge_excel
+
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "ExcelTools",
+    "read_excel",
+    "write_excel",
+    "merge_excel",
+]
 
 if __name__ == "__main__":
     print("\n==================================================")

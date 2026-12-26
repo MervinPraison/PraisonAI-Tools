@@ -9,6 +9,8 @@ from praisonaiagents.tools import read_csv, write_csv, merge_csv
 df = read_csv("data.csv")
 """
 
+import csv
+import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING
 from importlib import util
@@ -86,6 +88,18 @@ class CSVTools:
             logging.error(error_msg)
             return {"error": error_msg}
 
+    @staticmethod
+    def _is_compressed(filepath: str) -> bool:
+        """Say whether pandas compresses a file with this name."""
+        return Path(filepath).suffix.lower() in ('.gz', '.bz2', '.zip', '.xz', '.zst', '.tar')
+
+    @staticmethod
+    def _ends_with_newline(filepath: str) -> bool:
+        """Check the end of a file without reading all of it."""
+        with open(filepath, 'rb') as file:
+            file.seek(max(0, Path(filepath).stat().st_size - 4))
+            return file.read().rstrip(b'\0').endswith((b'\n', b'\r'))  # UTF-16 pads with zeros
+
     def write_csv(
         self,
         filepath: str,
@@ -120,6 +134,13 @@ class CSVTools:
             if pd is None:
                 return False
 
+            # Text of several lines is a table, and its first line holds the names
+            if isinstance(data, str) and '\n' in data.strip():
+                data = pd.read_csv(io.StringIO(data), sep=delimiter, dtype=str,
+                                   keep_default_na=False, skipinitialspace=True)
+                if not isinstance(data.index, pd.RangeIndex):  # pandas took the first values as row names
+                    raise ValueError("the rows have more values than the first line has names")
+
             # Handle string input
             if isinstance(data, str):
                 # Convert string to list of dicts
@@ -129,7 +150,7 @@ class CSVTools:
                     existing_cols = []
                     if mode == 'a' and Path(filepath).exists():
                         try:
-                            existing_df = pd.read_csv(filepath, nrows=1)
+                            existing_df = pd.read_csv(filepath, nrows=1, sep=delimiter, encoding=encoding)
                             existing_cols = existing_df.columns.tolist()
                         except:
                             pass
@@ -146,22 +167,63 @@ class CSVTools:
                     rows.append(row_dict)
                     data = rows
 
-                df = pd.DataFrame(data)
-                
-                # Handle append mode properly
-                write_header = header if mode == 'w' else (header and not Path(filepath).exists())
-                
-                df.to_csv(
-                    filepath,
-                    encoding=encoding,
-                    sep=delimiter,
-                    index=index,
-                    header=write_header,
-                    float_format=float_format,
-                    date_format=date_format,
-                    mode=mode
-                )
+            # One row, given as a dict without a list
+            if isinstance(data, dict) and not any(isinstance(v, (list, tuple)) for v in data.values()):
+                data = [data]
+            df = pd.DataFrame(data)
+
+            # New rows follow the columns of the file, whatever order their keys have
+            columns = []
+            if mode == 'a' and Path(filepath).exists():
+                try:
+                    # pandas skips blank lines and opens compressed files, as to_csv does
+                    first = pd.read_csv(filepath, sep=delimiter, encoding=encoding, header=None,
+                                        nrows=1, dtype=str, keep_default_na=False)
+                    columns = first.iloc[0].tolist()
+                except pd.errors.EmptyDataError:
+                    mode = 'w'  # a file without any record still needs its header
+            if columns and header and len(df.columns):
+                names = columns[1:] if index else columns
+                unknown = [str(name) for name in df.columns if str(name) not in names]
+                if unknown:
+                    raise ValueError(f"the file has no column {', '.join(unknown)}")
+                df = df.rename(columns=str).reindex(columns=names)
+            write_header = header and not columns
+
+            if columns and self._is_compressed(filepath):
+                # An archive can't simply grow: read its rows and write them with the new ones
+                text = {'header': None, 'dtype': str, 'keep_default_na': False}
+                new = df.to_csv(sep=delimiter, index=index, header=False,
+                                float_format=float_format, date_format=date_format)
+                parts = [pd.read_csv(filepath, sep=delimiter, encoding=encoding, **text)]
+                if len(df):
+                    parts.append(pd.read_csv(io.StringIO(new), sep=delimiter,
+                                             skip_blank_lines=False, **text))
+                rows = pd.concat(parts)
+                # Quotes keep a row that has only a space in its one column
+                options = {'sep': delimiter, 'index': False, 'header': False,
+                           'quoting': csv.QUOTE_ALL if len(columns) == 1 else csv.QUOTE_MINIMAL}
+                # Try the encoding first: to_csv replaces the archive while it encodes
+                rows.to_csv(**options).encode(encoding)
+                rows.to_csv(filepath, encoding=encoding, **options)
                 return True
+
+            # Only now, so that refused rows leave the file as it is
+            if columns and not self._ends_with_newline(filepath):
+                with open(filepath, 'a', encoding=encoding, newline='') as file:
+                    file.write('\n')
+
+            df.to_csv(
+                filepath,
+                encoding=encoding,
+                sep=delimiter,
+                index=index,
+                header=write_header,
+                float_format=float_format,
+                date_format=date_format,
+                mode=mode
+            )
+            return True
             
         except Exception as e:
             error_msg = f"Error writing CSV file {filepath}: {str(e)}"
@@ -226,6 +288,14 @@ _csv_tools = CSVTools()
 read_csv = _csv_tools.read_csv
 write_csv = _csv_tools.write_csv
 merge_csv = _csv_tools.merge_csv
+
+# The names that ``from praisonai_tools import ...`` finds.
+# read_csv comes from csv_tool.py, so it is not listed here.
+__all__ = [
+    "CSVTools",
+    "write_csv",
+    "merge_csv",
+]
 
 if __name__ == "__main__":
     print("\n==================================================")
