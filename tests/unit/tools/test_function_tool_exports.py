@@ -178,14 +178,14 @@ def test_the_table_functions_take_the_rows_of_read_csv(tmp_path):
     rows = read_csv(str(path))
     assert isinstance(rows, list)
     assert get_summary(rows)["shape"] == [3, 3]
-    assert group_by(rows, "city", {"age": "mean"}).to_dict("records") == [
+    assert group_by(rows, "city", {"age": "mean"}) == [
         {"city": "Oslo", "age": 40}, {"city": "Rome", "age": 25}]
-    assert pivot_table(rows, index="city", values="age")["age"].tolist() == [40, 25]
-    assert filter_data(rows, "age > 25")["code"].tolist() == ["010", "1"]
+    assert pivot_table(rows, index="city", values="age") == [{"city": "Oslo", "age": 40}, {"city": "Rome", "age": 25}]
+    assert [row["code"] for row in filter_data(rows, "age > 25")] == ["010", "1"]
     assert "list of rows" in get_summary("text")["error"]
 
     path.write_text("city,age\nRome,20\nRome\nRome,\nRome,30\n")
-    assert group_by(read_csv(str(path)), "city", {"age": "mean"})["age"].tolist() == [25]
+    assert group_by(read_csv(str(path)), "city", {"age": "mean"}) == [{"city": "Rome", "age": 25}]
 
 
 def test_write_csv_leaves_an_unfinished_file_alone_when_it_refuses(tmp_path):

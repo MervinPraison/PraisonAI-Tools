@@ -12,6 +12,7 @@ df = read_csv("data.csv")
 """
 
 import logging
+import math
 import re
 from typing import List, Dict, Union, Optional, Any
 from importlib import util
@@ -41,26 +42,71 @@ def _convert_to_serializable(obj: Any) -> Any:
         return obj.to_dict(orient='records')
     return obj
 
-def _table(data: Any) -> pd.DataFrame:
-    """The DataFrame of ``data``: itself, or one made of a list of rows.
+def _plain(value: Any) -> Any:
+    """Return a cell as text, number, bool, list, dict or None."""
+    if isinstance(value, (list, dict)):
+        return value
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if pd.api.types.is_scalar(value) and pd.isna(value):
+        return None
+    if hasattr(value, "isoformat"):  # dates
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value if isinstance(value, (str, int, float)) else str(value)
 
-    read_csv() returns every value as text. A column of numbers becomes numeric, one with codes such as 007 stays text.
-    """
+# The start of a code such as 007, which is not a number
+_CODE = r"\s*[+-]?0\d"
+
+def _to_frame(data: Any) -> pd.DataFrame:
+    """Return a DataFrame for a DataFrame, a list of rows, JSON text of rows, or the path of a CSV or Excel file."""
     if isinstance(data, pd.DataFrame):
         return data
-    if isinstance(data, list) and all(isinstance(row, dict) for row in data):
-        table = pd.DataFrame(data)
-        for name in table.columns:
-            # A short row has no value in its last columns
-            texts = table[name].dropna()
-            if len(texts) and all(isinstance(v, str) and not re.match(r"\s*[+-]?0\d", v) for v in texts):
-                try:
-                    table[name] = pd.to_numeric(table[name])
-                except ValueError:
-                    pass  # not numbers
-        return table
-    raise TypeError(f"Expected pandas DataFrame or a list of rows, got {type(data).__name__}")
+    if isinstance(data, str):
+        if os.path.isfile(data):
+            read = pd.read_excel if data.lower().endswith((".xlsx", ".xls")) else pd.read_csv
+            df = read(data)
+            # pandas takes 007 for 7 and the text NA for an empty cell. Numbers with empty cells stay numbers.
+            texts = read(data, dtype=str, keep_default_na=False, na_values=[""])
+            for column in df.columns:
+                text, empty = texts[column], df[column].isna()
+                if pd.api.types.is_numeric_dtype(df[column]) and not empty.all():
+                    if text.str.match(_CODE, na=False).any():
+                        df[column] = text
+                elif (empty & text.notna()).any():
+                    df[column] = df[column].astype(object).where(~empty, text)
+            return df
+        try:
+            data = json.loads(data)
+        except ValueError:
+            raise ValueError("Expected a list of rows, JSON text of rows, or the path of an existing CSV or Excel file") from None
+    df = pd.DataFrame(data)
+    for column in df.columns:
+        # read_csv of praisonai_tools returns numbers as text. Codes such as 007 stay text.
+        texts = df[column].dropna()
+        if len(texts) and all(isinstance(v, str) and not re.match(_CODE, v) for v in texts):
+            try:
+                df[column] = pd.to_numeric(df[column])
+            except ValueError:
+                pass  # not numbers
+    return df
 
+def _like_input(result: pd.DataFrame, data: Any) -> Any:
+    """Return a DataFrame to a caller that gave one, and otherwise a list of rows."""
+    if isinstance(data, pd.DataFrame):
+        return result
+    names = []
+    for column in result.columns:
+        label = "_".join(str(part) for part in column if part != "") if isinstance(column, tuple) else str(column)
+        name, number = label, 0
+        while name in names:  # sales_sum can be a column and the sum of the column sales
+            number += 1
+            name = f"{label}_{number}"
+        names.append(name)
+    return [{name: _plain(value) for name, value in zip(names, row)} for row in result.itertuples(index=False, name=None)]
 
 class PandasTools:
     """Tools for data manipulation and analysis using pandas."""
@@ -166,14 +212,14 @@ class PandasTools:
         Filter DataFrame using a query string.
         
         Args:
-            df: DataFrame, or a list of rows as read_csv() returns it
+            df: DataFrame, list of rows, JSON text of rows, or path of a CSV or Excel file
             query: Query string (e.g., "column > 5 and other_column == 'value'")
             
         Returns:
             pd.DataFrame or Dict: Filtered DataFrame if successful, error dict if failed
         """
         try:
-            return _expression.filter_rows(_table(df), query)
+            return _like_input(_expression.filter_rows(_to_frame(df), query), df)
         except Exception as e:
             error_msg = f"Error filtering data with query '{query}': {str(e)}"
             logging.error(error_msg)
@@ -184,13 +230,13 @@ class PandasTools:
         Get a summary of the DataFrame including basic statistics and info.
         
         Args:
-            df: DataFrame, or a list of rows as read_csv() returns it
+            df: DataFrame, list of rows, JSON text of rows, or path of a CSV or Excel file
             
         Returns:
             Dict: Summary statistics and information
         """
         try:
-            df = _table(df)
+            df = _to_frame(df)
             numeric_summary = df.describe().to_dict()
             # Convert numpy types to native Python types
             for col in numeric_summary:
@@ -221,7 +267,7 @@ class PandasTools:
         Group DataFrame by columns and apply aggregation functions.
         
         Args:
-            df: DataFrame, or a list of rows as read_csv() returns it
+            df: DataFrame, list of rows, JSON text of rows, or path of a CSV or Excel file
             columns: Column(s) to group by
             agg_dict: Dictionary of column:function pairs for aggregation
             
@@ -229,7 +275,7 @@ class PandasTools:
             pd.DataFrame or Dict: Grouped DataFrame if successful, error dict if failed
         """
         try:
-            return _table(df).groupby(columns).agg(agg_dict).reset_index()
+            return _like_input(_to_frame(df).groupby(columns).agg(agg_dict).reset_index(), df)
         except Exception as e:
             error_msg = f"Error grouping data: {str(e)}"
             logging.error(error_msg)
@@ -247,7 +293,7 @@ class PandasTools:
         Create a pivot table from DataFrame.
         
         Args:
-            df: DataFrame, or a list of rows as read_csv() returns it
+            df: DataFrame, list of rows, JSON text of rows, or path of a CSV or Excel file
             index: Column(s) to use as index
             columns: Column(s) to use as columns
             values: Column(s) to aggregate
@@ -257,13 +303,13 @@ class PandasTools:
             pd.DataFrame or Dict: Pivot table if successful, error dict if failed
         """
         try:
-            return pd.pivot_table(
-                _table(df),
+            return _like_input(pd.pivot_table(
+                _to_frame(df),
                 index=index,
                 columns=columns,
                 values=values,
                 aggfunc=aggfunc
-            ).reset_index()
+            ).reset_index(), df)
         except Exception as e:
             error_msg = f"Error creating pivot table: {str(e)}"
             logging.error(error_msg)

@@ -9,6 +9,7 @@ from praisonaiagents.tools import read_json, write_json, merge_json
 data = read_json("data.json")
 """
 
+import copy
 import logging
 from typing import List, Dict, Union, Optional, Any, Tuple
 from importlib import util
@@ -92,19 +93,21 @@ class JSONTools:
             True if successful, False otherwise
         """
         try:
-            with open(filepath, 'w', encoding=encoding) as f:
-                json.dump(
-                    data,
-                    f,
-                    indent=indent,
-                    sort_keys=sort_keys,
-                    ensure_ascii=ensure_ascii
-                )
+            # Before the file is opened, so that an error leaves the old file as it was.
+            text = json.dumps(data, indent=indent, sort_keys=sort_keys, ensure_ascii=ensure_ascii).encode(encoding)
+            with open(filepath, 'wb') as f:
+                f.write(text)
             return True
         except Exception as e:
             error_msg = f"Error writing JSON file {filepath}: {str(e)}"
             logging.error(error_msg)
             return False
+
+    @staticmethod
+    def _load(filepath: str) -> Any:
+        """Read a file and raise on an error. read_json returns the error as data."""
+        with open(filepath, 'r', encoding='utf-8') as f:
+            return json.load(f)
 
     def merge_json(
         self,
@@ -128,14 +131,12 @@ class JSONTools:
             if len(files) < 2:
                 raise ValueError("At least two files are required for merging")
             
-            # Not read_json: it returns a failure as data, which would be merged and written
-            contents = []
-            for file in files:
-                with open(file, 'r', encoding='utf-8') as f:
-                    contents.append(json.load(f))
+            # Read first file
+            result = self._load(files[0])
             
-            result = contents[0]
-            for data in contents[1:]:
+            # Merge with remaining files
+            for file in files[1:]:
+                data = self._load(file)
                 result = self._deep_merge(
                     result,
                     data,
@@ -214,8 +215,7 @@ class JSONTools:
 
             # Load data if filepath provided
             if isinstance(data, str):
-                with open(data, 'r') as f:
-                    data = json.load(f)
+                data = self._load(data)
             
             jsonschema.validate(instance=data, schema=schema)
             return True, None
@@ -247,7 +247,7 @@ class JSONTools:
         try:
             # Load data if filepath provided
             if isinstance(data, str):
-                data = self.read_json(data)
+                data = self._load(data)
             
             def analyze_value(value: Any, depth: int = 0) -> Dict[str, Any]:
                 if depth >= max_depth:
@@ -316,9 +316,9 @@ class JSONTools:
         try:
             # Load data if filepath provided
             if isinstance(data, str):
-                data = self.read_json(data)
+                data = self._load(data)
             
-            result = data.copy()
+            result = copy.deepcopy(data)
             
             for transform in transformations:
                 op = transform.get('operation')
@@ -342,7 +342,7 @@ class JSONTools:
         except Exception as e:
             error_msg = f"Error transforming JSON: {str(e)}"
             logging.error(error_msg)
-            return data
+            return {"error": error_msg} if isinstance(data, str) else data
 
     def _set_value(self, data: Dict[str, Any], path: List[str], value: Any):
         """Set a value at the specified path."""

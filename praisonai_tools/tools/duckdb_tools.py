@@ -10,6 +10,7 @@ df = query_db("SELECT * FROM my_table")
 """
 
 import logging
+import threading
 from typing import List, Dict, Any, Optional, Union, TYPE_CHECKING
 from importlib import util
 import re
@@ -31,6 +32,7 @@ class DuckDBTools:
         """
         self.database = database
         self._conn = None
+        self._lock = threading.RLock()  # a connection takes one call at a time
     
     def _validate_identifier(self, identifier: str) -> str:
         """Validate and quote a SQL identifier to prevent injection.
@@ -71,17 +73,18 @@ class DuckDBTools:
 
     def _get_connection(self) -> Optional['duckdb.DuckDBPyConnection']:
         """Get or create database connection"""
-        if self._conn is None:
-            duckdb = self._get_duckdb()
-            if duckdb is None:
-                return None
-            try:
-                self._conn = duckdb.connect(self.database)
-            except Exception as e:
-                error_msg = f"Error connecting to database {self.database}: {str(e)}"
-                logging.error(error_msg)
-                return None
-        return self._conn
+        with self._lock:
+            if self._conn is None:
+                duckdb = self._get_duckdb()
+                if duckdb is None:
+                    return None
+                try:
+                    self._conn = duckdb.connect(self.database)
+                except Exception as e:
+                    error_msg = f"Error connecting to database {self.database}: {str(e)}"
+                    logging.error(error_msg)
+                    return None
+            return self._conn
 
     def execute_query(
         self,
@@ -104,18 +107,13 @@ class DuckDBTools:
             if conn is None:
                 return {"error": "Could not connect to database"}
 
-            if params:
-                result = conn.execute(query, params)
-            else:
-                result = conn.execute(query)
+            if return_df and self._get_pandas() is None:
+                return {"error": "pandas package is not available. Please install it using: pip install pandas"}
 
-            if return_df:
-                pd = self._get_pandas()
-                if pd is None:
-                    return {"error": "pandas package not available"}
-                df = result.df()
-                return df.to_dict('records')
-            else:
+            with self._lock:
+                result = conn.execute(query, params) if params else conn.execute(query)
+                if return_df:
+                    return result.df().to_dict('records')
                 labels = [column[0] for column in result.description]
                 names = []
                 for label in labels:
@@ -155,50 +153,64 @@ class DuckDBTools:
             if conn is None:
                 return False
 
-            # Check if table exists using parameterized query
-            exists = conn.execute("""
-                SELECT name FROM sqlite_master 
-                WHERE type='table' AND name=?
-            """, [table_name]).fetchone() is not None
+            # Check the schema first: a refused one must not leave a dropped table in a transaction of the caller.
+            column_defs = []
+            for col_name, col_type in (schema or {}).items():
+                safe_col = self._validate_identifier(col_name)
+                # Validate column type to prevent injection
+                if not re.match(r'^[A-Z][A-Z0-9_]*(\s*\([0-9, ]+\))?(\s+(PRIMARY\s+KEY|NOT\s+NULL|UNIQUE))*$', col_type.upper()):
+                    raise ValueError(f"Invalid column type: {col_type}")
+                column_defs.append(f"{safe_col} {col_type}")
+            columns = ', '.join(column_defs)
 
-            if exists:
-                if if_exists == 'fail':
-                    raise ValueError(f"Table {table_name} already exists")
-                elif if_exists == 'replace':
-                    # Validate and quote table name to prevent injection
+            with self._lock:
+                # Two statements share an id only in a transaction of the caller, which a second BEGIN would abort.
+                first, second = (conn.execute("SELECT txid_current()").fetchone() for _ in range(2))
+                own = first != second
+                if own:
+                    conn.begin()  # a failed load must leave the old table as it was
+                try:
+                    # Check if table exists using parameterized query
+                    exists = conn.execute("""
+                        SELECT name FROM sqlite_master 
+                        WHERE type='table' AND name=?
+                    """, [table_name]).fetchone() is not None
+
+                    if exists:
+                        if if_exists == 'fail':
+                            raise ValueError(f"Table {table_name} already exists")
+                        elif if_exists == 'replace':
+                            # Validate and quote table name to prevent injection
+                            safe_table = self._validate_identifier(table_name)
+                            conn.execute(f"DROP TABLE IF EXISTS {safe_table}")
+                        elif if_exists != 'append':
+                            raise ValueError("if_exists must be 'fail', 'replace', or 'append'")
+
+                    # Create table if needed
+                    if not exists or if_exists == 'replace':
+                        safe_table = self._validate_identifier(table_name)
+                        if schema:
+                            conn.execute(f"CREATE TABLE {safe_table} ({columns})")
+                        else:
+                            # Infer schema from CSV - use parameterized query for filepath
+                            conn.execute(f"""
+                                CREATE TABLE {safe_table} AS 
+                                SELECT * FROM read_csv_auto(?)
+                                WHERE 1=0
+                            """, [filepath])
+
+                    # Load data - use validated table name and parameterized filepath
                     safe_table = self._validate_identifier(table_name)
-                    conn.execute(f"DROP TABLE IF EXISTS {safe_table}")
-                elif if_exists != 'append':
-                    raise ValueError("if_exists must be 'fail', 'replace', or 'append'")
-
-            # Create table if needed
-            if not exists or if_exists == 'replace':
-                safe_table = self._validate_identifier(table_name)
-                if schema:
-                    # Create table with schema - validate column names
-                    column_defs = []
-                    for col_name, col_type in schema.items():
-                        safe_col = self._validate_identifier(col_name)
-                        # Validate column type to prevent injection
-                        if not re.match(r'^[A-Z][A-Z0-9_]*(\([0-9,]+\))?$', col_type.upper()):
-                            raise ValueError(f"Invalid column type: {col_type}")
-                        column_defs.append(f"{safe_col} {col_type}")
-                    columns = ', '.join(column_defs)
-                    conn.execute(f"CREATE TABLE {safe_table} ({columns})")
-                else:
-                    # Infer schema from CSV - use parameterized query for filepath
                     conn.execute(f"""
-                        CREATE TABLE {safe_table} AS 
+                        INSERT INTO {safe_table}
                         SELECT * FROM read_csv_auto(?)
-                        WHERE 1=0
                     """, [filepath])
-
-            # Load data - use validated table name and parameterized filepath
-            safe_table = self._validate_identifier(table_name)
-            conn.execute(f"""
-                INSERT INTO {safe_table}
-                SELECT * FROM read_csv_auto(?)
-            """, [filepath])
+                    if own:
+                        conn.commit()
+                except Exception:
+                    if own:
+                        conn.rollback()
+                    raise
 
             return True
 

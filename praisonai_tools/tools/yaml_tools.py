@@ -131,8 +131,10 @@ class YAMLTools:
                 # Not read_yaml: it returns None for a failure, as for an empty file
                 with open(file, 'r', encoding='utf-8') as f:
                     data = yaml.safe_load(f)
-                if data is None:
-                    continue
+                if data is None or (result and isinstance(data, (dict, list)) and not data):
+                    continue  # nothing to add
+                if result and type(data) is not type(result):
+                    raise ValueError(f"{file} holds a {type(data).__name__}, the files before it a {type(result).__name__}")
                 
                 if strategy == 'deep':
                     if isinstance(data, dict):

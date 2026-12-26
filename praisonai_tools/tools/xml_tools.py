@@ -10,6 +10,7 @@ tree = read_xml("data.xml")
 """
 
 import logging
+import re
 from typing import List, Dict, Union, Optional, Any, Tuple
 from importlib import util
 import xml.etree.ElementTree as ET
@@ -37,6 +38,56 @@ class XMLTools:
             allow_remote: Whether validation may load XML and XSD files from web addresses
         """
         self._allow = "all" if allow_remote else "local"
+
+    @staticmethod
+    def _to_text(root) -> str:
+        """Element (of lxml or the standard library) or XML text to XML text."""
+        if isinstance(root, (str, bytes)):
+            return XMLTools._nodes(root.strip(), lambda node: node.toxml())
+        if isinstance(root, ET.Element):
+            return ET.tostring(root, encoding='unicode')
+        import lxml.etree as lxml_etree
+        return lxml_etree.tostring(root, encoding='unicode', with_tail=False)
+
+    @staticmethod
+    def _nodes(xml, to_text) -> str:
+        """The root of XML text, with the comments and instructions around it. Entities are resolved."""
+        document = minidom.parseString(xml)
+        whole = document.toxml()
+        # minidom writes tabs and line breaks in values as they are, and the next reader makes spaces of them.
+        # Characters that the document does not have hold their places.
+        unused = (char for char in map(chr, range(0xE000, 0xF900)) if char not in whole)
+        places = {char: next(unused) for char in "\t\n\r"}
+        for element in document.getElementsByTagName("*"):
+            for attribute in element.attributes.values():
+                attribute.value = attribute.value.translate(str.maketrans(places))
+            # CDATA next to text is one value: pretty printing must not put line breaks between the two.
+            for node in list(element.childNodes):
+                if node.nodeType == node.CDATA_SECTION_NODE:
+                    element.replaceChild(document.createTextNode(node.data), node)
+            element.normalize()
+            for node in element.childNodes:
+                if node.nodeType == node.TEXT_NODE:
+                    node.data = node.data.replace("\r", places["\r"])
+        text = "".join(to_text(node) for node in document.childNodes if node.nodeType != node.DOCUMENT_TYPE_NODE)
+        for char, place in places.items():
+            text = text.replace(place, f"&#{ord(char)};")
+        return text
+
+    def _parse(self, source: str):
+        """Parse XML text or a file with lxml. Entities of the document itself are resolved, other files never read."""
+        import lxml.etree as lxml_etree
+        is_text = source.lstrip().startswith('<')
+        if lxml_etree.LXML_VERSION < (5,):  # it would read other files too
+            if not is_text:
+                with open(source, 'rb') as f:
+                    source = f.read()
+            return lxml_etree.fromstring(self._to_text(source))
+        parser = lxml_etree.XMLParser(resolve_entities='internal', no_network=True)
+        if is_text:
+            # lxml refuses an encoding declaration in text, which is already decoded
+            return lxml_etree.fromstring(re.sub(r"^<\?xml\s[^>]*\?>", "", source.strip()), parser)
+        return lxml_etree.parse(source, parser)
 
     def read_xml(
         self,
@@ -110,27 +161,22 @@ class XMLTools:
         """
         try:
             # Convert to string
+            xml_str = self._to_text(root)
             if pretty:
-                xml_str = minidom.parseString(
-                    ET.tostring(root, encoding='unicode')
-                ).toprettyxml(indent='  ')
-            else:
-                xml_str = ET.tostring(
-                    root,
-                    encoding='unicode'
-                )
+                xml_str = self._nodes(xml_str, lambda node: node.toprettyxml(indent='  '))
             
             # Add declaration if requested
             if xml_declaration:
-                if not xml_str.startswith('<?xml'):
+                if not xml_str.startswith('<?xml '):
                     xml_str = (
                         f'<?xml version="1.0" encoding="{encoding}"?>\n'
                         + xml_str
                     )
             
-            # Write to file
-            with open(filepath, 'w', encoding=encoding) as f:
-                f.write(xml_str)
+            # Encode before the file is opened, so that an error leaves the old file as it was.
+            xml_bytes = xml_str.encode(encoding)
+            with open(filepath, 'wb') as f:
+                f.write(xml_bytes)
             
             return True
         except Exception as e:
@@ -174,6 +220,11 @@ class XMLTools:
                 result = transform(xml_doc)
             
             # Write result
+            if result.getroot() is None:  # <xsl:output method="text"/>
+                text = str(result).encode('utf-8')  # an error leaves the old file as it was
+                with open(output_file, 'wb') as f:
+                    f.write(text)
+                return True
             result.write(
                 output_file,
                 pretty_print=True,
@@ -246,7 +297,7 @@ class XMLTools:
                 result['@attributes'] = dict(root.attrib)
             
             # Add children
-            children = list(root)
+            children = [child for child in root if isinstance(child.tag, str)]
             if not children:
                 text = root.text
                 if text is not None and text.strip():
@@ -326,7 +377,7 @@ class XMLTools:
         """Execute XPath query on XML.
         
         Args:
-            root: XML string or Element tree root
+            root: XML text, path of an XML file, or element
             query: XPath query string
             namespaces: Optional namespace mappings
             
@@ -334,26 +385,12 @@ class XMLTools:
             List of matching elements
         """
         try:
-            # Parse XML if string
-            if isinstance(root, str):
-                if root.startswith('<'):
-                    if util.find_spec('lxml') is None:
-                        error_msg = "lxml package is not available. Please install it using: pip install lxml"
-                        logging.error(error_msg)
-                        return []
-                    import lxml.etree as lxml_etree
-                    tree = lxml_etree.fromstring(root)
-                else:
-                    tree = ET.parse(root)
-            else:
-                if util.find_spec('lxml') is None:
-                    error_msg = "lxml package is not available. Please install it using: pip install lxml"
-                    logging.error(error_msg)
-                    return []
-                import lxml.etree as lxml_etree
-                tree = lxml_etree.fromstring(
-                    ET.tostring(root, encoding='unicode')
-                )
+            if util.find_spec('lxml') is None:
+                error_msg = "lxml package is not available. Please install it using: pip install lxml"
+                logging.error(error_msg)
+                return []
+            import lxml.etree as lxml_etree
+            tree = self._parse(root) if isinstance(root, str) else lxml_etree.fromstring(self._to_text(root))
             
             # Execute query
             results = tree.xpath(
@@ -361,9 +398,11 @@ class XMLTools:
                 namespaces=namespaces or {}
             )
             
-            # Convert results to standard ElementTree elements
+            # Convert results to standard ElementTree elements; text and numbers stay as they are, and comments become text
+            if not isinstance(results, list):
+                return [results]
             return [
-                ET.fromstring(lxml_etree.tostring(elem, encoding='unicode'))
+                ET.fromstring(self._to_text(elem)) if isinstance(getattr(elem, 'tag', None), str) else str(elem)
                 for elem in results
             ]
         except Exception as e:

@@ -12,10 +12,10 @@ summary = wiki_summary("Python programming language")
 """
 
 import logging
+import re
 from typing import List, Dict, Union, Any
 from importlib import util
 import json
-import re
 
 class WikipediaTools:
     """Tools for accessing and searching Wikipedia content."""
@@ -69,6 +69,24 @@ class WikipediaTools:
             logging.error(error_msg)
             return {"error": error_msg}
 
+    @staticmethod
+    def _exact_first(get, title: str, auto_suggest: bool, **options):
+        """Take the page with this title, and the suggestion of the search only if there is none."""
+        try:
+            return get(title, auto_suggest=False, **options)
+        except wikipedia.exceptions.PageError:
+            if not auto_suggest:
+                raise
+            return get(title, auto_suggest=True, **options)
+
+    @staticmethod
+    def _listed(page: Any, name: str) -> List[str]:
+        """The wikipedia package raises KeyError for a page that has none of these."""
+        try:
+            return getattr(page, name)
+        except KeyError:
+            return []
+
     def wiki_summary(
         self, 
         title: str, 
@@ -87,7 +105,7 @@ class WikipediaTools:
             str or Dict: Page summary if successful, error dict if failed
         """
         try:
-            return wikipedia.summary(title, sentences=sentences, auto_suggest=auto_suggest)
+            return self._exact_first(wikipedia.summary, title, auto_suggest, sentences=sentences)
         except wikipedia.exceptions.DisambiguationError as e:
             return {
                 "error": "Disambiguation page",
@@ -114,16 +132,16 @@ class WikipediaTools:
             Dict: Page information if successful, error dict if failed
         """
         try:
-            page = wikipedia.page(title, auto_suggest=auto_suggest)
+            page = self._exact_first(wikipedia.page, title, auto_suggest)
             return {
                 "title": page.title,
                 "url": page.url,
                 "content": page.content,
                 "summary": page.summary,
-                "references": page.references,
-                "categories": page.categories,
-                "links": page.links,
-                "images": page.images,
+                "references": self._listed(page, "references"),
+                "categories": self._listed(page, "categories"),
+                "links": self._listed(page, "links"),
+                "images": self._listed(page, "images"),
                 "sections": self.get_sections(page)
             }
         except wikipedia.exceptions.DisambiguationError as e:
@@ -146,33 +164,19 @@ class WikipediaTools:
         Returns:
             List[Dict]: List of sections with their titles and content
         """
-        sections = []
-        content = page.content
-        section_titles = [s.strip() for s in content.split("==")[1::2]]
-        section_contents = [s.strip() for s in content.split("==")[2::2]]
-        
-        # Add introduction section
-        intro = content.split("==")[0].strip()
-        if intro:
-            sections.append({
-                "title": "Introduction",
-                "level": 0,
-                "content": intro
-            })
-        
-        # Process remaining sections
-        for title, content in zip(section_titles, section_contents):
-            # Count leading '=' to determine section level
-            level = title.count("=") // 2
-            clean_title = title.strip("= ")
-            
-            sections.append({
-                "title": clean_title,
-                "level": level,
-                "content": content.strip()
-            })
-        
-        return sections
+        # A heading stands on a line of its own: "== Title ==", "=== Subtitle ===".
+        sections = [{"title": "Introduction", "level": 0, "content": []}]
+        for line in page.content.split("\n"):
+            heading = line.rstrip()
+            marks = min(len(heading) - len(heading.lstrip("=")), len(heading) - len(heading.rstrip("=")), 6)
+            title = heading[marks:-marks].strip() if marks > 1 else ""
+            if title:
+                sections.append({"title": title, "level": marks - 1, "content": []})
+            else:
+                sections[-1]["content"].append(line)
+        for section in sections:
+            section["content"] = "\n".join(section["content"]).strip()
+        return sections if sections[0]["content"] else sections[1:]
 
     def wiki_random(self, pages: int = 1) -> Union[List[str], Dict[str, str]]:
         """
@@ -185,7 +189,8 @@ class WikipediaTools:
             List[str] or Dict: List of random page titles or error dict
         """
         try:
-            return wikipedia.random(pages)
+            titles = wikipedia.random(pages)
+            return [titles] if isinstance(titles, str) else titles
         except Exception as e:
             error_msg = f"Error getting random pages: {str(e)}"
             logging.error(error_msg)

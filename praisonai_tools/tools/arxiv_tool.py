@@ -62,7 +62,7 @@ class ArxivTool(BaseTool):
             )
             
             results = []
-            for paper in search.results():
+            for paper in arxiv.Client().results(search):
                 results.append({
                     "id": paper.entry_id.split("/")[-1],
                     "title": paper.title,
@@ -89,7 +89,7 @@ class ArxivTool(BaseTool):
         
         try:
             search = arxiv.Search(id_list=[paper_id])
-            paper = next(search.results(), None)
+            paper = next(arxiv.Client().results(search), None)
             
             if not paper:
                 return {"error": f"Paper '{paper_id}' not found"}
