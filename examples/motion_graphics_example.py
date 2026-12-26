@@ -168,7 +168,7 @@ def example_agent_factory():
         agent = create_motion_graphics_agent(
             backend="html",
             max_retries=3,
-            llm="claude-sonnet-4"
+            # llm="anthropic/claude-sonnet-5-5",  # default: the default model of praisonaiagents
         )
         
         print("✓ Motion graphics agent created successfully!")

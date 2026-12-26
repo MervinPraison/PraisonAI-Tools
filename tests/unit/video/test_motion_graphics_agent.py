@@ -129,7 +129,7 @@ class TestCreateMotionGraphicsAgent:
             agent = create_motion_graphics_agent(workspace=tmpdir)
             
             assert isinstance(agent, MockAgent)
-            assert agent.llm == "claude-sonnet-4"
+            assert agent.llm is None  # praisonaiagents chooses
             # Tools are now exposed as individual callables (bound methods +
             # sync render wrappers): read_file, write_file, list_files,
             # lint_composition, render_composition.
@@ -241,3 +241,17 @@ class TestCreateMotionGraphicsAgent:
             tool_names = {getattr(t, "__name__", "") for t in agent.tools}
             assert {"read_file", "write_file", "list_files",
                     "lint_composition", "render_composition"} <= tool_names
+
+
+@pytest.mark.parametrize("given", [None, "anthropic/some-model"])
+def test_model_is_the_general_default_unless_named(monkeypatch, tmp_path, given):
+    from praisonaiagents import Agent
+
+    monkeypatch.setenv("OPENAI_MODEL_NAME", "my-model")
+    # Agent reads the variable once and keeps the answer.
+    monkeypatch.setattr(Agent, "_default_model", None, raising=False)
+    monkeypatch.setattr(Agent, "_default_model_checked", False, raising=False)
+    kwargs = {"llm": given} if given else {}
+    agent = create_motion_graphics_agent(workspace=tmp_path, backend=MockBackend(), **kwargs)
+    assert isinstance(agent, Agent)
+    assert agent.llm == (given or "my-model")

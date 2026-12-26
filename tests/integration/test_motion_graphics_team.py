@@ -294,3 +294,31 @@ class TestMotionGraphicsTeam:
             assert "never fabricate" in instructions
             assert "concrete file path" in instructions
             assert "route" in instructions or "routing" in instructions
+
+
+@pytest.mark.parametrize("given", [None, "anthropic/some-model"])
+def test_team_model_is_the_general_default_unless_named(monkeypatch, tmp_path, given):
+    from praisonaiagents import Agent
+
+    monkeypatch.setenv("OPENAI_MODEL_NAME", "my-model")
+    # Agent reads the variable once and keeps the answer.
+    monkeypatch.setattr(Agent, "_default_model", None, raising=False)
+    monkeypatch.setattr(Agent, "_default_model_checked", False, raising=False)
+    kwargs = {"llm": given} if given else {}
+    team = motion_graphics_team(workspace=tmp_path, backend=object(), **kwargs)
+    expected = given or "my-model"
+    assert {agent.llm for agent in team.agents} == {expected}
+    assert team.manager_llm == expected
+
+
+def test_the_manager_takes_the_model_of_the_agents(monkeypatch, tmp_path):
+    """Agent also reads PRAISONAI_MODEL and the API keys, AgentTeam does not."""
+    from praisonaiagents import Agent
+
+    monkeypatch.delenv("OPENAI_MODEL_NAME", raising=False)
+    monkeypatch.setenv("PRAISONAI_MODEL", "my-model")
+    monkeypatch.setattr(Agent, "_default_model", None, raising=False)
+    monkeypatch.setattr(Agent, "_default_model_checked", False, raising=False)
+    team = motion_graphics_team(workspace=tmp_path, backend=object())
+    assert {agent.llm for agent in team.agents} == {team.manager_llm}
+    assert motion_graphics_team(workspace=tmp_path, backend=object(), model="other").manager_llm == "other"

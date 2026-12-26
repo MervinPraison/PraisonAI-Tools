@@ -3,7 +3,7 @@
 import asyncio
 import tempfile
 from pathlib import Path
-from typing import Union, Any
+from typing import Optional, Union, Any
 
 try:
     from praisonaiagents import Agent
@@ -142,7 +142,7 @@ def create_motion_graphics_agent(
     backend: Union[RenderBackendProtocol, str] = "html",
     workspace: Union[str, Path] = None,
     max_retries: int = 3,
-    llm: str = "claude-sonnet-4",
+    llm: Optional[str] = None,
     **agent_kwargs: Any
 ) -> Any:
     """Create a motion graphics agent.
@@ -151,7 +151,9 @@ def create_motion_graphics_agent(
         backend: Render backend or backend name
         workspace: Workspace directory for compositions
         max_retries: Maximum render retry attempts
-        llm: LLM model to use
+        llm: Model to use, with its provider, for example "anthropic/claude-sonnet-5-5".
+            Default: the default model of praisonaiagents, or OPENAI_MODEL_NAME.
+            Writing a composition is demanding, so a stronger model gives better videos.
         **agent_kwargs: Additional arguments for Agent constructor
         
     Returns:
