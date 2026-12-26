@@ -418,6 +418,8 @@ def test_write_xml_keeps_what_stands_before_the_root(xml, tmp_path):
         assert 'xmlns:t="urn:t"' in path.read_text()
         assert xml.read_xml(str(path)).get("label") == 'x\ty\n\r"'
         assert xml.read_xml(str(path)).find("b").text == "1\r2"
+    assert xml.write_xml("<a><b>Hello <![CDATA[world]]>!</b></a>", str(path)) is True
+    assert xml.read_xml(str(path)).find("b").text == "Hello world!"
 
 
 def test_transform_xml_keeps_the_old_file_after_an_error(xml, tmp_path):

@@ -61,6 +61,11 @@ class XMLTools:
         for element in document.getElementsByTagName("*"):
             for attribute in element.attributes.values():
                 attribute.value = attribute.value.translate(str.maketrans(places))
+            # CDATA next to text is one value: pretty printing must not put line breaks between the two.
+            for node in list(element.childNodes):
+                if node.nodeType == node.CDATA_SECTION_NODE:
+                    element.replaceChild(document.createTextNode(node.data), node)
+            element.normalize()
             for node in element.childNodes:
                 if node.nodeType == node.TEXT_NODE:
                     node.data = node.data.replace("\r", places["\r"])
