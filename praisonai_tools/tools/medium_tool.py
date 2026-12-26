@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools._http import short_request_errors
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ API_BASE = "https://api.medium.com/v1"
 
 
 @short_request_errors("token")
+@requests.no_answer_as_error
 class MediumTool(BaseTool):
     """Tool for Medium API operations."""
 
@@ -58,11 +60,6 @@ class MediumTool(BaseTool):
         """Get the authenticated Medium user info."""
         if not self.token:
             return {"error": "MEDIUM_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
 
         resp = requests.get(f"{API_BASE}/me", headers=self._headers())
         if resp.status_code == 200:
@@ -110,11 +107,6 @@ class MediumTool(BaseTool):
         # LLM fallback: empty strings → defaults
         content_format = content_format or "markdown"
         publish_status = publish_status or "draft"
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         user_id = self._get_user_id()
         if not user_id:
@@ -181,11 +173,6 @@ class MediumTool(BaseTool):
         content_format = content_format or "markdown"
         publish_status = publish_status or "draft"
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         data = {
             "title": title,
             "contentFormat": content_format,
@@ -212,11 +199,6 @@ class MediumTool(BaseTool):
         """List publications the user contributes to."""
         if not self.token:
             return {"error": "MEDIUM_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         user_id = self._get_user_id()
         if not user_id:

@@ -117,7 +117,7 @@ def test_answer_shows_stars_for_the_key(monkeypatch, output, call):
 def test_cause_stays_when_one_method_calls_another(monkeypatch, output):
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", refuse)
     for call in (tools.MediumTool(KEY).get_user, tools.MediumTool(KEY).list_publications):
-        assert output(call)[0].startswith("ConnectionError at api.medium.com (Connection refused)")
+        assert "ConnectionError at api.medium.com (Connection refused)" in output(call)[1]
 
 
 def httpx_error(request):

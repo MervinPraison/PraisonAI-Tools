@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools._token_file import save_token_file
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -102,13 +103,9 @@ class OutlookTool(BaseTool):
 
         raise ValueError(f"Failed to acquire token: {result.get('error_description', result)}")
 
+    @requests.no_answer_as_error
     def _graph_request(self, method: str, endpoint: str, json_body: dict = None) -> dict:
         """Make a Microsoft Graph API request."""
-        try:
-            import requests
-        except ImportError:
-            raise ImportError("requests package required. Install with: pip install requests")
-
         url = f"{self.GRAPH_BASE}{endpoint}"
         headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
 

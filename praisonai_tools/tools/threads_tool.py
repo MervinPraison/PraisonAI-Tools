@@ -18,6 +18,7 @@ import time
 import logging
 from typing import Any, Dict, List, Optional
 
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -28,6 +29,7 @@ GRAPH_API_BASE = f"https://graph.threads.net/{GRAPH_API_VERSION}"
 
 
 @short_request_errors("access_token")
+@requests.no_answer_as_error
 class ThreadsTool(BaseTool):
     """Tool for Meta Threads API operations."""
 
@@ -67,11 +69,6 @@ class ThreadsTool(BaseTool):
         if not self.user_id:
             return {"error": "THREADS_USER_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
-
         # Step 1: Create container
         resp = requests.post(
             f"{GRAPH_API_BASE}/{self.user_id}/threads",
@@ -110,11 +107,6 @@ class ThreadsTool(BaseTool):
         if not self.access_token or not self.user_id:
             return {"error": "THREADS_ACCESS_TOKEN and THREADS_USER_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         data = {
             "media_type": "IMAGE",
             "image_url": image_url,
@@ -149,11 +141,6 @@ class ThreadsTool(BaseTool):
             return {"error": "video_url is required (must be public URL)"}
         if not self.access_token or not self.user_id:
             return {"error": "THREADS_ACCESS_TOKEN and THREADS_USER_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         data = {
             "media_type": "VIDEO",
@@ -204,11 +191,6 @@ class ThreadsTool(BaseTool):
             return {"error": "Maximum 20 items per carousel"}
         if not self.access_token or not self.user_id:
             return {"error": "THREADS_ACCESS_TOKEN and THREADS_USER_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         # Create child containers
         children_ids = []
@@ -261,11 +243,6 @@ class ThreadsTool(BaseTool):
         if not self.access_token or not self.user_id:
             return {"error": "Credentials required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(
             f"{GRAPH_API_BASE}/{self.user_id}/threads",
             params={
@@ -282,11 +259,6 @@ class ThreadsTool(BaseTool):
         """Get Threads user profile."""
         if not self.access_token or not self.user_id:
             return {"error": "Credentials required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.get(
             f"{GRAPH_API_BASE}/{self.user_id}",
