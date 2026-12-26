@@ -21,10 +21,6 @@ class YFinanceTools:
 
     approval_actions = {"get_stock_price": None, "get_stock_info": None, "get_historical_data": None}
 
-    def __init__(self):
-        """Initialize YFinanceTools"""
-        self._tickers = {}
-
     def _get_yfinance(self):
         """Get yfinance module, installing if needed"""
         if util.find_spec('yfinance') is None:
@@ -35,13 +31,10 @@ class YFinanceTools:
         return yf
 
     def _get_ticker(self, symbol: str):
-        """Get or create ticker instance"""
-        if symbol not in self._tickers:
-            yf = self._get_yfinance()
-            if yf is None:
-                return None
-            self._tickers[symbol] = yf.Ticker(symbol)
-        return self._tickers[symbol]
+        """Create a ticker instance"""
+        # Always a new one: a Ticker keeps its first answer, so a cached one returns old prices.
+        yf = self._get_yfinance()
+        return None if yf is None else yf.Ticker(symbol)
 
     def get_stock_price(self, symbol: str) -> Dict[str, float]:
         """
@@ -123,7 +116,7 @@ class YFinanceTools:
     def get_historical_data(
         self, 
         symbol: str, 
-        period: str = "1y",
+        period: Optional[str] = None,
         interval: str = "1d",
         start: Optional[datetime] = None,
         end: Optional[datetime] = None
@@ -133,7 +126,8 @@ class YFinanceTools:
         
         Args:
             symbol (str): Stock ticker symbol
-            period (str): Data period e.g. 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max
+            period (str): Data period e.g. 1d, 5d, 1mo, 3mo, 6mo, 1y, 2y, 5y, 10y, ytd, max.
+                Without a period and a start date, one year is returned.
             interval (str): Data interval e.g. 1m, 2m, 5m, 15m, 30m, 60m, 90m, 1h, 1d, 5d, 1wk, 1mo, 3mo
             start (datetime, optional): Start date for data
             end (datetime, optional): End date for data
@@ -146,6 +140,10 @@ class YFinanceTools:
             if ticker is None:
                 return [{"error": "yfinance package not available"}]
 
+            if start and end:
+                period = None  # yfinance refuses period, start and end together
+            elif not start:
+                period = period or "1y"
             hist = ticker.history(period=period, interval=interval, start=start, end=end)
             data = hist.reset_index().to_dict('records')
             

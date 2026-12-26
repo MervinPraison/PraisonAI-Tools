@@ -232,8 +232,28 @@ class ArxivTools:
 
 # Create instance for direct function access
 _arxiv_tools = ArxivTools()
-search_arxiv = _arxiv_tools.search
-get_arxiv_paper = _arxiv_tools.get_paper
+
+# Functions and not aliases: an agent shows a tool under its __name__, and "search" is
+# a name that the user's own tools often have.
+def search_arxiv(
+    query: str,
+    max_results: int = 10,
+    sort_by: str = "relevance",
+    sort_order: str = "descending",
+    include_fields: Optional[List[str]] = None
+) -> Union[List[Dict[str, Any]], Dict[str, str]]:
+    return _arxiv_tools.search(query, max_results, sort_by, sort_order, include_fields)
+
+
+def get_arxiv_paper(
+    paper_id: str,
+    include_fields: Optional[List[str]] = None
+) -> Union[Dict[str, Any], Dict[str, str]]:
+    return _arxiv_tools.get_paper(paper_id, include_fields)
+
+
+search_arxiv.__doc__ = ArxivTools.search.__doc__
+get_arxiv_paper.__doc__ = ArxivTools.get_paper.__doc__
 get_papers_by_author = _arxiv_tools.get_papers_by_author
 get_papers_by_category = _arxiv_tools.get_papers_by_category
 

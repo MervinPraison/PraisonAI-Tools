@@ -37,7 +37,7 @@ UNCHANGED = {
     "extract_article": "newspaper_tool",
     "get_stock_price": "yfinance_tool",
 }
-OPTIONAL = ("arxiv", "sympy", "pint", "newspaper", "pandas", "numpy", "wikipedia")
+OPTIONAL = ("arxiv", "sympy", "pint", "newspaper", "pandas", "numpy", "wikipedia", "jsonschema")
 
 
 class FakeFrame:
@@ -63,17 +63,20 @@ def optional_packages(monkeypatch):
         monkeypatch.setitem(sys.modules, name, module)
     for name in DOCUMENTED:
         monkeypatch.delitem(sys.modules, f"praisonai_tools.tools.{name}", raising=False)
+        monkeypatch.delattr(tools_pkg, name, raising=False)
     FakeFrame.written = []
     yield
     # The next test must not get a module that holds the stand-ins.
     for name in DOCUMENTED:
         sys.modules.pop(f"praisonai_tools.tools.{name}", None)
+        vars(tools_pkg).pop(name, None)
 
 
 @pytest.mark.parametrize("module, name", [(m, n) for m, names in DOCUMENTED.items() for n in names])
 def test_documented_function_is_exported(optional_packages, module, name):
     assert tools_pkg._TOOL_MANIFEST[name] == module
-    assert callable(getattr(praisonai_tools, name))
+    # An agent shows the tool under this name, and calls it by it.
+    assert getattr(praisonai_tools, name).__name__ == name
     assert name in praisonai_tools.__all__
 
 
@@ -109,3 +112,90 @@ def test_write_csv_still_takes_a_line_of_text(optional_packages, tmp_path):
     path = str(tmp_path / "people.csv")
     assert praisonai_tools.write_csv(path, "Alice, 25") is True
     assert FakeFrame.written == [(path, [{"col0": "Alice", "col1": "25"}], "w", True)]
+
+
+def test_write_csv_appends_rows_without_a_second_header(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv"
+    assert write_csv(str(path), [{"name": "Alice", "age": 25}], mode="a") is True
+    # Another order of the keys, and a missing key, stay in the columns of the file.
+    assert write_csv(str(path), [{"age": 30, "name": "Bob"}, {"name": "Cem"}], mode="a") is True
+    assert path.read_text().splitlines()[:3] == ["name,age", "Alice,25", "Bob,30.0"]
+    assert path.read_text().splitlines()[3] == "Cem,"
+    # A column that the file does not have is refused, and the file stays as it is.
+    before = path.read_text()
+    assert write_csv(str(path), [{"name": "Dana", "city": "Rome"}], mode="a") is False
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("start, expected", [
+    ("", "name\nAlice\n"),
+    ("\n", "name\nAlice\n"),
+    ("name\nBob", "name\nBob\nAlice\n"),
+])
+def test_write_csv_appends_to_empty_and_unfinished_files(tmp_path, start, expected):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv"
+    path.write_text(start)
+    assert write_csv(str(path), [{"name": "Alice"}], mode="a") is True
+    assert path.read_text() == expected
+
+
+def test_write_csv_takes_one_row_and_a_table_as_text(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv"
+    assert write_csv(str(path), {"name": "Alice", "age": 25}) is True
+    assert path.read_text() == "name,age\nAlice,25\n"
+    assert write_csv(str(path), "name,age\nAlice,25\nBob,30") is True
+    assert path.read_text() == "name,age\nAlice,25\nBob,30\n"
+
+
+@pytest.fixture
+def yahoo(monkeypatch):
+    """A stand-in for yfinance that counts prices and records the arguments of history()."""
+    calls = []
+
+    class Ticker:
+        made = 0
+
+        def __init__(self, symbol):
+            Ticker.made += 1
+            self.info = {"regularMarketPrice": Ticker.made}
+
+        def history(self, **arguments):
+            calls.append(arguments)
+            raise ValueError("no network in this test")
+
+    module = types.ModuleType("yfinance")
+    module.__spec__ = importlib.machinery.ModuleSpec("yfinance", None)
+    module.Ticker = Ticker
+    monkeypatch.setitem(sys.modules, "yfinance", module)
+    return calls
+
+
+def test_a_second_call_asks_yahoo_for_a_new_price(yahoo):
+    from praisonai_tools.tools.yfinance_tools import YFinanceTools
+
+    finance = YFinanceTools()
+    first, second = (finance.get_stock_price("AAPL")["price"] for _ in range(2))
+    assert (first, second) == (1, 2)
+
+
+@pytest.mark.parametrize("given, period", [
+    ({}, "1y"),
+    ({"period": "5d"}, "5d"),
+    ({"start": "2026-01-01"}, None),
+    ({"start": "2026-01-01", "end": "2026-02-01"}, None),
+    ({"period": "1y", "start": "2026-01-01", "end": "2026-02-01"}, None),
+])
+def test_history_never_sends_period_start_and_end_together(yahoo, given, period):
+    from praisonai_tools.tools.yfinance_tools import YFinanceTools
+
+    YFinanceTools().get_historical_data("AAPL", **given)
+    assert yahoo[-1]["period"] == period

@@ -9,6 +9,8 @@ from praisonaiagents.tools import read_csv, write_csv, merge_csv
 df = read_csv("data.csv")
 """
 
+import csv
+import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING
 from importlib import util
@@ -120,6 +122,11 @@ class CSVTools:
             if pd is None:
                 return False
 
+            # Text of several lines is a table, and its first line holds the names
+            if isinstance(data, str) and '\n' in data.strip():
+                data = pd.read_csv(io.StringIO(data), sep=delimiter, dtype=str,
+                                   keep_default_na=False, skipinitialspace=True)
+
             # Handle string input
             if isinstance(data, str):
                 # Convert string to list of dicts
@@ -129,7 +136,7 @@ class CSVTools:
                     existing_cols = []
                     if mode == 'a' and Path(filepath).exists():
                         try:
-                            existing_df = pd.read_csv(filepath, nrows=1)
+                            existing_df = pd.read_csv(filepath, nrows=1, sep=delimiter, encoding=encoding)
                             existing_cols = existing_df.columns.tolist()
                         except:
                             pass
@@ -146,10 +153,29 @@ class CSVTools:
                     rows.append(row_dict)
                     data = rows
 
+            # One row, given as a dict without a list
+            if isinstance(data, dict) and not any(isinstance(v, (list, tuple)) for v in data.values()):
+                data = [data]
             df = pd.DataFrame(data)
 
-            # Handle append mode properly
-            write_header = header if mode == 'w' else (header and not Path(filepath).exists())
+            # New rows follow the columns of the file, whatever order their keys have
+            columns = []
+            if mode == 'a' and Path(filepath).exists():
+                with open(filepath, encoding=encoding, newline='') as file:
+                    text = file.read().lstrip('\ufeff')
+                columns = next(csv.reader(text.splitlines(keepends=True), delimiter=delimiter), [])
+                if not columns:
+                    mode = 'w'  # an empty file still needs its header
+                elif not text.endswith(('\n', '\r')):
+                    with open(filepath, 'a', encoding=encoding, newline='') as file:
+                        file.write('\n')
+            if columns and header and len(df.columns):
+                names = columns[1:] if index else columns
+                unknown = [str(name) for name in df.columns if str(name) not in names]
+                if unknown:
+                    raise ValueError(f"the file has no column {', '.join(unknown)}")
+                df = df.rename(columns=str).reindex(columns=names)
+            write_header = header and not columns
 
             df.to_csv(
                 filepath,
