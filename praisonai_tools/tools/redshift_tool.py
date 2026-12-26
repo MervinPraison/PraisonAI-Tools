@@ -52,7 +52,7 @@ class RedshiftTool(_sql.CursorSQLTool):
     
     @property
     def conn(self):
-        if self._conn is None:
+        if self._conn is None or self._conn.closed:
             try:
                 import psycopg2
             except ImportError:

@@ -186,9 +186,7 @@ class PostgresTool(BaseTool):
             return {"success": True, "rows_affected": rowcount}
         except Exception as e:
             logger.error(f"PostgreSQL execute error: {e}")
-            if self._conn:
-                with _sql.lock(self._conn):
-                    self._conn.rollback()
+            _sql.undo(self._conn)
             return {"error": str(e)}
     
     def list_tables(self, schema: str = "public") -> List[Dict[str, Any]]:
@@ -274,8 +272,9 @@ class PostgresTool(BaseTool):
     
     def close(self):
         """Close database connection."""
-        if self._conn and not self._conn.closed:
-            self._conn.close()
+        conn = getattr(self, "_conn", None)  # missing when __init__ failed
+        if conn and not conn.closed:
+            conn.close()
             self._conn = None
     
     def __del__(self):

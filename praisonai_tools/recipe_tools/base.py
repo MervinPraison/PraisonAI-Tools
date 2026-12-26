@@ -44,6 +44,11 @@ class RecipeToolResult:
     warnings: List[str] = field(default_factory=list)
     duration_seconds: float = 0.0
     
+    @property
+    def error(self) -> Optional[str]:
+        """The errors as one text, or None."""
+        return "; ".join(self.errors) or None
+    
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for JSON serialization."""
         return {

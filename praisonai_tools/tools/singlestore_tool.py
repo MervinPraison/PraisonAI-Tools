@@ -52,7 +52,7 @@ class SingleStoreTool(_sql.CursorSQLTool):
     
     @property
     def conn(self):
-        if self._conn is None:
+        if self._conn is None or not self._conn.open:
             try:
                 import pymysql
             except ImportError:
