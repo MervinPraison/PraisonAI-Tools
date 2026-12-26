@@ -6,6 +6,26 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Optional, List, Dict, Any
+from urllib.parse import quote
+
+
+def _without_login(text: str) -> str:
+    """``text`` with ``https://host`` for each ``https://login@host``."""
+    return re.sub(r"(https?://)[^/\s]*@", r"\1", text)
+
+
+def _revision(value: str) -> str:
+    """``value`` as the name of a branch, tag or commit. ``git branch`` and ``git tag`` allow no leading ``-``."""
+    value = os.fsdecode(value)
+    if value.startswith("-"):
+        raise ValueError(f"Invalid revision: {value!r}. Give a branch, a tag or a commit.")
+    return value
+
+
+def _reason(error: subprocess.CalledProcessError, path: Optional[str]) -> str:
+    """What git says about a failed ``diff`` or ``show``."""
+    hint = "" if path else ". A file goes in path, not in place of a commit."
+    return (error.stderr or str(error)).strip() + hint
 
 
 class GitTools:
@@ -115,7 +135,7 @@ class GitTools:
             
             return {
                 "name": repo_name,
-                "remote_url": remote_url,
+                "remote_url": _without_login(remote_url),
                 "current_branch": current_branch,
                 "commit_count": int(commit_count),
                 "last_commit": {
@@ -193,8 +213,8 @@ class GitTools:
         
         Args:
             repo_name: Repository name
-            commit1: First commit hash
-            commit2: Second commit hash (if None, compares with working tree)
+            commit1: First commit, branch or tag
+            commit2: Second commit, branch or tag (if None, compares with working tree)
             path: Only diff for this path
             
         Returns:
@@ -202,28 +222,26 @@ class GitTools:
         """
         repo_path = self._get_repo_path(repo_name)
         
-        cmd = ["diff"]
+        cmd = ["diff", _revision(commit1)]
         
         if commit2:
-            cmd.extend([commit1, commit2])
-        else:
-            cmd.append(commit1)
+            cmd.append(_revision(commit2))
         
+        cmd.append("--")  # what stands before it is a revision, what follows is a path
         if path:
-            safe_path = self._validate_file_path(path)
-            cmd.extend(["--", safe_path])
+            cmd.append(self._validate_file_path(path))
         
         try:
             return self._run_git_command(cmd, repo_path)
         except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Failed to get git diff: {e}")
+            raise RuntimeError(f"Failed to get git diff: {_reason(e, path)}")
     
     def git_show(self, repo_name: str, commit: str, path: Optional[str] = None) -> str:
         """Show git commit or file content.
         
         Args:
             repo_name: Repository name
-            commit: Commit hash
+            commit: Commit, branch or tag
             path: Optional file path
             
         Returns:
@@ -233,14 +251,14 @@ class GitTools:
         
         if path:
             safe_path = self._validate_file_path(path)
-            ref = f"{commit}:{safe_path}"
+            cmd = ["show", _revision(f"{commit}:{safe_path}")]
         else:
-            ref = commit
+            cmd = ["show", _revision(commit), "--"]
         
         try:
-            return self._run_git_command(["show", ref], repo_path)
+            return self._run_git_command(cmd, repo_path)
         except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Failed to show git object: {e}")
+            raise RuntimeError(f"Failed to show git object: {_reason(e, path)}")
     
     def git_blame(self, repo_name: str, file_path: str) -> List[Dict[str, str]]:
         """Get git blame for a file.
@@ -257,7 +275,7 @@ class GitTools:
         
         try:
             output = self._run_git_command(
-                ["blame", "--porcelain", safe_path], repo_path
+                ["blame", "--porcelain", "--", safe_path], repo_path
             )
             
             blame_data = []
@@ -272,7 +290,7 @@ class GitTools:
                 
                 # Parse blame entry
                 parts = line.split(" ", 3)
-                if len(parts) >= 3:
+                if len(parts) >= 3 and re.fullmatch("[0-9a-f]{40,64}", parts[0]):  # not "author Ada Smith"
                     commit_hash = parts[0]
                     line_num = int(parts[2])
                     
@@ -346,9 +364,9 @@ class GitTools:
         """
         try:
             repo_path = self._get_repo_path(repo_name)
-            remote_url = self._run_git_command(
+            remote_url = _without_login(self._run_git_command(
                 ["remote", "get-url", "origin"], repo_path
-            ).strip()
+            )).strip()
             
             # Parse GitHub URL
             github_match = re.match(
@@ -400,8 +418,9 @@ class GitTools:
             repo_name = f"{owner}_{repo}"
             
             # Build GitHub URL with token if available
-            if self.github_token:
-                repo_url = f"https://{self.github_token}@github.com/{owner}/{repo}.git"
+            token = (self.github_token or "").strip()
+            if token:
+                repo_url = f"https://{quote(token, safe=':%')}@github.com/{owner}/{repo}.git"
             else:
                 repo_url = f"https://github.com/{owner}/{repo}.git"
         else:
@@ -455,20 +474,20 @@ class GitTools:
         cmd = ["git", "clone"]
         
         if branch:
-            cmd.extend(["-b", branch])
+            cmd.extend(["-b", _revision(branch)])
         
-        cmd.extend([repo_url, str(repo_path)])
+        cmd.extend(["--", repo_url, str(repo_path)])
         
         try:
             subprocess.run(cmd, check=True, capture_output=True, text=True)
         except subprocess.CalledProcessError as e:
-            raise RuntimeError(f"Failed to clone repository: {e.stderr}")
+            raise RuntimeError(f"Failed to clone repository: {_without_login(e.stderr or '')}") from None
     
     def _git_pull(self, repo_path: Path, branch: Optional[str] = None):
         """Pull latest changes."""
         if branch:
             # Checkout specific branch
-            self._run_git_command(["checkout", branch], repo_path)
+            self._run_git_command(["checkout", _revision(branch), "--"], repo_path)
         
         # Pull latest changes
         self._run_git_command(["pull"], repo_path)
@@ -488,6 +507,5 @@ class GitTools:
             )
             return result.stdout
         except subprocess.CalledProcessError as e:
-            raise subprocess.CalledProcessError(
-                e.returncode, e.cmd, e.stdout, e.stderr
-            )
+            e.stderr = _without_login(e.stderr or "")
+            raise
