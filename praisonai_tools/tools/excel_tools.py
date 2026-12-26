@@ -124,6 +124,11 @@ class ExcelTools:
             if pd is None:
                 return False
 
+            # pandas checks the name only when it opens the file itself
+            suffix = os.path.splitext(filepath)[1]
+            if suffix not in ('', '.xls', '.xlsx', '.xlsm'):
+                raise ValueError(f"Invalid extension for an Excel file: '{suffix}'")
+
             sheets = data if isinstance(data, dict) else {sheet_name or 'Sheet1': data}
             append = mode == 'a' and os.path.exists(filepath)
 

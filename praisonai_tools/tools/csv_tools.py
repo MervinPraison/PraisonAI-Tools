@@ -9,6 +9,7 @@ from praisonaiagents.tools import read_csv, write_csv, merge_csv
 df = read_csv("data.csv")
 """
 
+import csv
 import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING
@@ -193,10 +194,16 @@ class CSVTools:
                 new = df.to_csv(sep=delimiter, index=index, header=False,
                                 float_format=float_format, date_format=date_format)
                 parts = [pd.read_csv(filepath, sep=delimiter, encoding=encoding, **text)]
-                if new.strip():
-                    parts.append(pd.read_csv(io.StringIO(new), sep=delimiter, **text))
-                pd.concat(parts).to_csv(filepath, sep=delimiter, encoding=encoding,
-                                        index=False, header=False)
+                if len(df):
+                    parts.append(pd.read_csv(io.StringIO(new), sep=delimiter,
+                                             skip_blank_lines=False, **text))
+                rows = pd.concat(parts)
+                # Quotes keep a row that has only a space in its one column
+                options = {'sep': delimiter, 'index': False, 'header': False,
+                           'quoting': csv.QUOTE_ALL if len(columns) == 1 else csv.QUOTE_MINIMAL}
+                # Try the encoding first: to_csv replaces the archive while it encodes
+                rows.to_csv(**options).encode(encoding)
+                rows.to_csv(filepath, encoding=encoding, **options)
                 return True
 
             # Only now, so that refused rows leave the file as it is

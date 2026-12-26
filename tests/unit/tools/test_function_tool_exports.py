@@ -188,6 +188,28 @@ def test_write_csv_appends_to_a_compressed_file(tmp_path, name, start):
     assert rows == [{"name": "Alice", "zip": "007"}, {"name": "Bob", "zip": "008"}]
 
 
+def test_write_csv_keeps_a_row_of_one_space_in_a_compressed_file(tmp_path):
+    pandas = pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = str(tmp_path / "one.csv.gz")
+    assert write_csv(path, [{"name": "Alice"}]) is True
+    for name in (" ", "Bob"):
+        assert write_csv(path, [{"name": name}], mode="a") is True
+    assert pandas.read_csv(path)["name"].tolist() == ["Alice", " ", "Bob"]
+
+
+def test_write_csv_keeps_the_archive_when_the_encoding_does_not_fit(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv.gz"
+    assert write_csv(str(path), [{"name": "Alice"}], encoding="ascii") is True
+    before = path.read_bytes()
+    assert write_csv(str(path), [{"name": "Bob"}, {"name": "Zoë"}], encoding="ascii", mode="a") is False
+    assert path.read_bytes() == before
+
+
 @pytest.mark.parametrize("data", [[{"b": 2}], {"Sheet1": [{"b": 2}]}])
 def test_write_excel_append_keeps_the_old_sheets(tmp_path, data):
     pandas = pytest.importorskip("pandas")
@@ -212,6 +234,17 @@ def test_write_excel_failure_keeps_the_old_file(tmp_path, mode):
     before = path.read_bytes()
     assert write_excel(str(path), [{"a": 1}, None], mode=mode) is False
     assert path.read_bytes() == before
+
+
+def test_write_excel_refuses_a_csv_file(tmp_path):
+    pytest.importorskip("pandas")
+    pytest.importorskip("openpyxl")
+    from praisonai_tools import write_excel
+
+    path = tmp_path / "report.csv"
+    path.write_text("a\n1\n")
+    assert write_excel(str(path), [{"a": 2}]) is False
+    assert path.read_text() == "a\n1\n"
 
 
 @pytest.mark.parametrize("bad", [None, "{"])
@@ -252,7 +285,7 @@ def test_execute_query_names_the_columns_without_pandas():
     rows = DuckDBTools().execute_query("SELECT 1 AS n, 'xy' AS word", return_df=False)
     assert rows == [{"n": 1, "word": "xy"}]
     rows = DuckDBTools().execute_query("SELECT 1 AS id, 2 AS id, 3 AS id_1", return_df=False)
-    assert list(rows[0].values()) == [1, 2, 3]
+    assert rows == [{"id": 1, "id_2": 2, "id_1": 3}]
 
 
 @pytest.fixture
