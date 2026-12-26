@@ -311,6 +311,9 @@ class EmailTool(BaseTool):
         """
         if not self.username or not self.password:
             return [{"error": "Email credentials not configured."}]
+        # A line break would start another IMAP command, which could delete mail.
+        if set("\r\n") & set(f"{folder}"):
+            return [{"error": "folder must be one line"}]
         
         try:
             import imaplib
@@ -323,7 +326,7 @@ class EmailTool(BaseTool):
             # Connect to IMAP server
             mail = imaplib.IMAP4_SSL(self.imap_host, self.imap_port)
             mail.login(self.username, self.password)
-            mail.select(folder)
+            mail.select(folder, readonly=True)  # marks nothing as read, and close() deletes nothing
             
             # Search for emails
             search_criteria = "UNSEEN" if unread_only else "ALL"
@@ -397,6 +400,9 @@ class EmailTool(BaseTool):
         """
         if not self.username or not self.password:
             return [{"error": "Email credentials not configured."}]
+        # A line break would start another IMAP command, which could delete mail.
+        if set("\r\n") & set(f"{query}{folder}"):
+            return [{"error": "query and folder must be one line"}]
         
         try:
             import imaplib
@@ -408,7 +414,7 @@ class EmailTool(BaseTool):
         try:
             mail = imaplib.IMAP4_SSL(self.imap_host, self.imap_port)
             mail.login(self.username, self.password)
-            mail.select(folder)
+            mail.select(folder, readonly=True)  # marks nothing as read, and close() deletes nothing
             
             # Search by subject or from
             _, subject_nums = mail.search(None, f'SUBJECT "{query}"')

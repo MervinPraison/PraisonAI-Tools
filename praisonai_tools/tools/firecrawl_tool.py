@@ -26,7 +26,7 @@ class FirecrawlTool(BaseTool):
     
     name = "firecrawl"
     description = "Scrape, crawl, and search the web using Firecrawl."
-    approval_actions = {"scrape": None, "crawl": None, "search": None}
+    approval_actions = {"crawl": "high", "scrape": None, "search": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("FIRECRAWL_API_KEY")

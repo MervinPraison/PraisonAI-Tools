@@ -243,10 +243,12 @@ def test_a_tool_with_one_action_always_asks(name):
         "PostgresTool", "RedshiftTool", "SingleStoreTool", "SurrealDBTool")),
     ("DockerTool", "pull_image", "medium"),
     ("DuckDBTools", "load_csv", "high"),
+    ("FirecrawlTool", "crawl", "high"),  # starts a paid job
     ("LangExtractTool", "extract", "medium"),
     ("MongoDBTools", "text_search", "medium"),  # makes an index
     ("MySQLTool", "describe_table", "high"),
     ("PGVectorTool", "search", "high"),
+    ("SpiderTool", "crawl", "high"),  # starts a paid job
     ("SurrealDBTool", "select", "high"),
     ("WebBrowserTool", "screenshot", "medium"),  # writes a file
     ("WebToolsTool", "fetch", "medium"),  # can also post
@@ -296,6 +298,50 @@ def test_the_list_of_chats_takes_a_number_as_its_limit(monkeypatch):
     for limit in ("many", None, float("inf")):
         assert tool.list_chats(limit=limit) == [{"error": "limit must be a number"}]
     assert len(scripts) == 1
+
+
+@pytest.mark.parametrize("arguments", [{"action": "read"}, {"action": "search", "query": "ann"}])
+def test_reading_mail_changes_no_mail(monkeypatch, arguments):
+    """A folder opened to write marks fetched mail as read, and its close() deletes mail."""
+    opened = []
+
+    class Mailbox:
+        def __init__(self, host, port):
+            pass
+
+        def login(self, username, password):
+            pass
+
+        def select(self, folder, readonly=False):
+            opened.append((folder, readonly))
+
+        def search(self, charset, criteria):
+            return "OK", [b"1"]
+
+        def fetch(self, number, parts):
+            return "OK", [(b"1", b"Subject: Hi\r\nFrom: ann@example.com\r\n\r\nHello")]
+
+        def close(self):
+            pass
+
+        logout = close
+
+    monkeypatch.setattr("imaplib.IMAP4_SSL", Mailbox)
+    found = tools_package.EmailTool(username="me", password="x").run(**arguments)
+    assert [mail["subject"] for mail in found] == ["Hi"]
+    assert opened == [("INBOX", True)]
+
+
+@pytest.mark.parametrize("arguments", [
+    {"action": "read", "folder": "INBOX\r\nA9 DELETE Archive"},
+    {"action": "search", "query": "ann", "folder": "INBOX\nA9 DELETE Archive"},
+    {"action": "search", "query": 'x"\r\nA9 DELETE Archive'},
+])
+def test_reading_mail_sends_no_second_command(monkeypatch, arguments):
+    connected = []
+    monkeypatch.setattr("imaplib.IMAP4_SSL", lambda *args: connected.append(args))
+    found = tools_package.EmailTool(username="me", password="x").run(**arguments)
+    assert "must be one line" in found[0]["error"] and not connected
 
 
 def test_a_direct_call_does_not_ask(tmp_path):
