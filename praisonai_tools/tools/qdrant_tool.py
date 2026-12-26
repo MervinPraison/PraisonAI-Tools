@@ -104,7 +104,11 @@ class QdrantTool(BaseTool):
             if filter_dict:
                 search_params["query_filter"] = Filter(**filter_dict)
             
-            results = self.client.search(**search_params)
+            if hasattr(self.client, "query_points"):  # search() is gone in qdrant-client 1.16
+                search_params["query"] = search_params.pop("query_vector")
+                results = self.client.query_points(**search_params).points
+            else:
+                results = self.client.search(**search_params)
             
             return [
                 {

@@ -203,7 +203,7 @@ class ArxivTools:
         paper = {}
         
         # Always include these basic fields
-        paper["arxiv_id"] = result.entry_id.split("/")[-1]
+        paper["arxiv_id"] = result.entry_id.split("/abs/")[-1]  # old numbers hold a slash
         paper["updated"] = result.updated.isoformat() if result.updated else None
         paper["published"] = result.published.isoformat() if result.published else None
         
@@ -224,8 +224,9 @@ class ArxivTools:
             paper["primary_category"] = result.primary_category
         if "categories" in include_fields:
             paper["categories"] = result.categories
-        if "links" in include_fields:
+        if "links" in include_fields or "pdf_url" in include_fields:
             paper["pdf_url"] = result.pdf_url
+        if "links" in include_fields:
             paper["abstract_url"] = f"https://arxiv.org/abs/{paper['arxiv_id']}"
         
         return paper

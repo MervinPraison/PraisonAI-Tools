@@ -56,7 +56,7 @@ class CalculatorTools:
 
             variables = variables or {}
             variables = {**{name.lower(): value for name, value in variables.items()}, **variables}  # x goes before X
-            result = _expression.evaluate(expression.lower(), variables)
+            result = _expression.evaluate(expression.lower().replace("^", "**"), variables)
             
             # Round to specified precision
             if isinstance(result, (int, float)):
@@ -98,6 +98,8 @@ class CalculatorTools:
             # Convert complex solutions to real if possible
             real_solutions = []
             for sol in solutions:
+                if sol.is_real is None and sol.is_number:
+                    sol = sol.evalf(chop=True)  # a cubic has real solutions in complex form
                 if sol.is_real:
                     real_solutions.append(float(sol))
             
@@ -128,7 +130,8 @@ class CalculatorTools:
             
             # Create quantity with source unit
             ureg = pint.UnitRegistry()
-            quantity = value * ureg(from_unit)
+            unit = ureg(from_unit)
+            quantity = ureg.Quantity(value * unit.magnitude, unit.units)  # value * unit fails for °C and °F
             
             # Convert to target unit
             result = quantity.to(to_unit)

@@ -104,6 +104,7 @@ class XTool(BaseTool):
             response = self.client.search_recent_tweets(
                 query=query,
                 max_results=min(max_results, 100),
+                user_auth=True,  # signed with the four keys, there is no bearer token
                 tweet_fields=["created_at", "author_id", "public_metrics"],
             )
             
@@ -130,6 +131,7 @@ class XTool(BaseTool):
             response = self.client.get_user(
                 username=username,
                 user_fields=["description", "public_metrics", "created_at"],
+                user_auth=True,  # signed with the four keys, there is no bearer token
             )
             user = response.data
             return {

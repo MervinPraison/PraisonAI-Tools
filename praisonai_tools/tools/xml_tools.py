@@ -38,6 +38,16 @@ class XMLTools:
         """
         self._allow = "all" if allow_remote else "local"
 
+    @staticmethod
+    def _to_text(root) -> str:
+        """Element (of lxml or the standard library) or XML text to XML text."""
+        if isinstance(root, str):
+            root = ET.fromstring(root.strip())
+        if isinstance(root, ET.Element):
+            return ET.tostring(root, encoding='unicode')
+        import lxml.etree as lxml_etree
+        return lxml_etree.tostring(root, encoding='unicode', with_tail=False)
+
     def read_xml(
         self,
         filepath: str,
@@ -110,15 +120,9 @@ class XMLTools:
         """
         try:
             # Convert to string
+            xml_str = self._to_text(root)
             if pretty:
-                xml_str = minidom.parseString(
-                    ET.tostring(root, encoding='unicode')
-                ).toprettyxml(indent='  ')
-            else:
-                xml_str = ET.tostring(
-                    root,
-                    encoding='unicode'
-                )
+                xml_str = minidom.parseString(xml_str).documentElement.toprettyxml(indent='  ')
             
             # Add declaration if requested
             if xml_declaration:
@@ -174,6 +178,10 @@ class XMLTools:
                 result = transform(xml_doc)
             
             # Write result
+            if result.getroot() is None:  # <xsl:output method="text"/>
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    f.write(str(result))
+                return True
             result.write(
                 output_file,
                 pretty_print=True,
@@ -246,7 +254,7 @@ class XMLTools:
                 result['@attributes'] = dict(root.attrib)
             
             # Add children
-            children = list(root)
+            children = [child for child in root if isinstance(child.tag, str)]
             if not children:
                 text = root.text
                 if text is not None and text.strip():
@@ -326,7 +334,7 @@ class XMLTools:
         """Execute XPath query on XML.
         
         Args:
-            root: XML string or Element tree root
+            root: XML text, path of an XML file, or element
             query: XPath query string
             namespaces: Optional namespace mappings
             
@@ -342,9 +350,10 @@ class XMLTools:
                         logging.error(error_msg)
                         return []
                     import lxml.etree as lxml_etree
-                    tree = lxml_etree.fromstring(root)
+                    tree = lxml_etree.fromstring(self._to_text(root))
                 else:
-                    tree = ET.parse(root)
+                    import lxml.etree as lxml_etree
+                    tree = lxml_etree.parse(root, lxml_etree.XMLParser(resolve_entities=False, no_network=True))
             else:
                 if util.find_spec('lxml') is None:
                     error_msg = "lxml package is not available. Please install it using: pip install lxml"
@@ -352,7 +361,7 @@ class XMLTools:
                     return []
                 import lxml.etree as lxml_etree
                 tree = lxml_etree.fromstring(
-                    ET.tostring(root, encoding='unicode')
+                    self._to_text(root)
                 )
             
             # Execute query
@@ -361,9 +370,11 @@ class XMLTools:
                 namespaces=namespaces or {}
             )
             
-            # Convert results to standard ElementTree elements
+            # Convert results to standard ElementTree elements; text and numbers stay as they are
+            if not isinstance(results, list):
+                return [results]
             return [
-                ET.fromstring(lxml_etree.tostring(elem, encoding='unicode'))
+                ET.fromstring(self._to_text(elem)) if hasattr(elem, 'tag') else str(elem)
                 for elem in results
             ]
         except Exception as e:

@@ -133,6 +133,8 @@ class YAMLTools:
                     data = yaml.safe_load(f)
                 if data is None:
                     continue
+                if result and type(data) is not type(result):
+                    raise ValueError(f"{file} holds a {type(data).__name__}, the files before it a {type(result).__name__}")
                 
                 if strategy == 'deep':
                     if isinstance(data, dict):

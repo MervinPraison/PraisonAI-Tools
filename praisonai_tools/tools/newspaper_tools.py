@@ -78,7 +78,7 @@ class NewspaperTools:
     def _check_newspaper(self):
         """Check if newspaper package is installed."""
         if util.find_spec("newspaper") is None:
-            raise ImportError("newspaper3k package is not available. Please install it using: pip install newspaper3k")
+            raise ImportError("newspaper3k package is not available. Please install it using: pip install newspaper3k lxml_html_clean")
         global newspaper
         import newspaper
 
@@ -217,10 +217,13 @@ class NewspaperTools:
             config.browser_user_agent = 'Mozilla/5.0'
             config.language = language
             config.fetch_images = False  # Speed up processing
+            config.memoize_articles = False  # otherwise a second call leaves out the articles of the first
             
             # Build news source
             source = Source(source_url, config=config)
             source.build()
+            if not source.html:
+                raise ConnectionError("The page could not be loaded")
             
             # Get articles
             articles = []
@@ -271,6 +274,7 @@ class NewspaperTools:
             
             # Collect keywords from articles
             all_keywords = []
+            errors = []
             for source_url in sources:
                 try:
                     articles = self.get_articles_from_source(source_url, limit=5, language=language)
@@ -278,10 +282,15 @@ class NewspaperTools:
                         for article in articles:
                             if "keywords" in article:
                                 all_keywords.extend(article["keywords"])
+                    else:
+                        errors.append(articles["error"])
                 except Exception as e:
                     logging.warning(f"Error processing source {source_url}: {str(e)}")
                     continue
             
+            if errors and len(errors) == len(sources):
+                return {"error": "; ".join(errors)}
+
             # Get most common keywords
             trending = Counter(all_keywords).most_common(limit)
             return [topic for topic, count in trending]
