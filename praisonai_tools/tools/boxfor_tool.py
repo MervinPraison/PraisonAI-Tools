@@ -16,7 +16,7 @@ Usage:
     )
 
 Environment Variables:
-    BOXFOR_TOKEN: Optional bearer token returned by guest deploys or account API keys.
+    BOXFOR_TOKEN: Optional bearer token for managing existing boxes or authenticated deploys.
 """
 
 from __future__ import annotations
@@ -32,13 +32,7 @@ from urllib.parse import quote, urlsplit
 from praisonai_tools.tools._http import error_text, hide
 from praisonai_tools.tools.base import BaseTool, ToolResult
 
-__all__ = [
-    "BoxforTool",
-    "boxfor_deploy_app",
-    "boxfor_deploy_repo",
-    "boxfor_exec_command",
-    "boxfor_get_box",
-]
+__all__ = ["BoxforTool"]
 
 _DEFAULT_BASE_URL = "https://boxfor.ai"
 _SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$")
@@ -113,12 +107,27 @@ class BoxforTool(BaseTool):
         box_id: Optional[str] = None,
         command: Optional[str] = None,
         env: Optional[Dict[str, str]] = None,
+        authenticated: bool = False,
     ) -> ToolResult:
         """Dispatch a boxfor.ai operation and return a ``ToolResult``."""
         if action == "deploy_app":
-            return self.deploy_app(files=files, start=start, port=port, slug=slug, env=env)
+            return self.deploy_app(
+                files=files,
+                start=start,
+                port=port,
+                slug=slug,
+                env=env,
+                authenticated=authenticated,
+            )
         elif action == "deploy_repo":
-            return self.deploy_repo(repo=repo or "", slug=slug, branch=branch, start=start, port=port)
+            return self.deploy_repo(
+                repo=repo or "",
+                slug=slug,
+                branch=branch,
+                start=start,
+                port=port,
+                authenticated=authenticated,
+            )
         elif action == "exec_command":
             return self.exec_command(box_id=box_id or "", command=command or "")
         elif action == "get_box":
@@ -134,18 +143,20 @@ class BoxforTool(BaseTool):
         method: str,
         path: str,
         payload: Optional[Dict[str, Any]] = None,
-        require_auth: bool = False,
-        token_override: Optional[str] = None,
+        use_auth: bool = False,
     ) -> ToolResult:
-        token = token_override if token_override is not None else self._api_key
-        if token is not None and not _valid_secret(token):
-            return ToolResult(None, success=False, error="Invalid BOXFOR_TOKEN configuration.")
-        if require_auth and not token:
-            return ToolResult(
-                None,
-                success=False,
-                error="Configure BOXFOR_TOKEN (returned as token by deploy_app/deploy_repo) for this action.",
-            )
+        if not isinstance(use_auth, bool):
+            return ToolResult(None, success=False, error="authenticated must be a boolean.")
+        token: Optional[str] = self._api_key if use_auth else None
+        if use_auth:
+            if not token:
+                return ToolResult(
+                    None,
+                    success=False,
+                    error="Configure BOXFOR_TOKEN (returned as token by deploy_app/deploy_repo) for this action.",
+                )
+            if not _valid_secret(token):
+                return ToolResult(None, success=False, error="Invalid BOXFOR_TOKEN configuration.")
         if not isinstance(self._timeout, (int, float)) or isinstance(self._timeout, bool) or self._timeout <= 0:
             return ToolResult(None, success=False, error="timeout must be a positive number.")
         try:
@@ -167,6 +178,7 @@ class BoxforTool(BaseTool):
 
         req = urllib.request.Request(f"{base_url}{path}", data=body_bytes, headers=headers, method=method)
         opener = urllib.request.build_opener(_NoRedirectHandler)
+        redact_keys = (token, self._api_key if isinstance(self._api_key, str) else None)
         try:
             with opener.open(req, timeout=float(self._timeout)) as resp:
                 status = getattr(resp, "status", 200)
@@ -180,7 +192,7 @@ class BoxforTool(BaseTool):
                     if isinstance(parsed, dict):
                         msg = parsed.get("detail") or parsed.get("error") or parsed.get("message")
                         if isinstance(msg, str) and msg.strip():
-                            detail = f": {hide(' '.join(msg.split()), token)[:200]}"
+                            detail = f": {hide(' '.join(msg.split()), *redact_keys)[:200]}"
             except Exception:
                 detail = ""
             return ToolResult(None, success=False, error=f"boxfor.ai HTTP {exc.code}{detail}")
@@ -188,14 +200,14 @@ class BoxforTool(BaseTool):
             return ToolResult(
                 None,
                 success=False,
-                error=f"boxfor.ai request failed: {hide(error_text(exc), token)}",
+                error=f"boxfor.ai request failed: {hide(error_text(exc), *redact_keys)}",
             )
 
         if status < 200 or status >= 300:
             return ToolResult(None, success=False, error=f"boxfor.ai HTTP {status}.")
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):
             return ToolResult(None, success=False, error="boxfor.ai returned invalid JSON.")
         if not isinstance(data, (dict, list)):
             return ToolResult(None, success=False, error="boxfor.ai returned an unexpected response shape.")
@@ -208,8 +220,11 @@ class BoxforTool(BaseTool):
         port: Optional[int] = None,
         slug: Optional[str] = None,
         env: Optional[Dict[str, str]] = None,
+        authenticated: bool = False,
     ) -> ToolResult:
         """Deploy source files to a live ``https://<slug>.boxfor.ai`` Linux VM via ``POST /api/v1/drop``."""
+        if not isinstance(authenticated, bool):
+            return ToolResult(None, success=False, error="authenticated must be a boolean.")
         if not isinstance(files, dict) or not files:
             return ToolResult(None, success=False, error="files must be a non-empty mapping of relative paths to contents.")
         for rel_path, content in files.items():
@@ -236,7 +251,7 @@ class BoxforTool(BaseTool):
             payload["slug"] = slug
         if env is not None:
             payload["env"] = env
-        return self._request("POST", "/api/v1/drop", payload=payload, require_auth=False)
+        return self._request("POST", "/api/v1/drop", payload=payload, use_auth=authenticated)
 
     def deploy_repo(
         self,
@@ -245,8 +260,11 @@ class BoxforTool(BaseTool):
         branch: Optional[str] = None,
         start: Optional[str] = None,
         port: Optional[int] = None,
+        authenticated: bool = False,
     ) -> ToolResult:
         """Deploy a public GitHub repository (``owner/repo``) to a live ``https://<slug>.boxfor.ai`` VM."""
+        if not isinstance(authenticated, bool):
+            return ToolResult(None, success=False, error="authenticated must be a boolean.")
         if not isinstance(repo, str) or "/" not in repo:
             return ToolResult(None, success=False, error="repo must be in 'owner/repo' format.")
         cleaned = repo.strip()
@@ -276,7 +294,7 @@ class BoxforTool(BaseTool):
         if port is not None:
             payload["port"] = port
         path = f"/gh/{quote(parts[0], safe='')}/{quote(parts[1], safe='')}"
-        return self._request("POST", path, payload=payload, require_auth=False)
+        return self._request("POST", path, payload=payload, use_auth=authenticated)
 
     def exec_command(self, box_id: str, command: str) -> ToolResult:
         """Execute a shell command inside an existing Linux box (requires ``BOXFOR_TOKEN``)."""
@@ -285,55 +303,31 @@ class BoxforTool(BaseTool):
         if not isinstance(command, str) or not command.strip():
             return ToolResult(None, success=False, error="command is required.")
         path = f"/api/v1/boxes/{quote(box_id, safe='')}/exec"
-        return self._request("POST", path, payload={"command": command}, require_auth=True)
+        res = self._request("POST", path, payload={"command": command}, use_auth=True)
+        if res.success and isinstance(res.output, dict):
+            exit_code = res.output.get("exit_code")
+            if isinstance(exit_code, int) and not isinstance(exit_code, bool) and exit_code != 0:
+                return ToolResult(
+                    res.output,
+                    success=False,
+                    error=f"Command exited with status {exit_code}.",
+                )
+        return res
 
     def get_box(self, box_id: str) -> ToolResult:
         """Inspect status, routes, and remaining hours for an existing box (requires ``BOXFOR_TOKEN``)."""
         if not isinstance(box_id, str) or not _ID_RE.fullmatch(box_id):
             return ToolResult(None, success=False, error="box_id must be a valid box identifier.")
         path = f"/api/v1/boxes/{quote(box_id, safe='')}"
-        return self._request("GET", path, require_auth=True)
+        return self._request("GET", path, use_auth=True)
 
     def list_boxes(self) -> ToolResult:
         """List all boxes owned by the configured ``BOXFOR_TOKEN``."""
-        return self._request("GET", "/api/v1/boxes", require_auth=True)
+        return self._request("GET", "/api/v1/boxes", use_auth=True)
 
     def delete_box(self, box_id: str) -> ToolResult:
         """Terminate and delete a box owned by ``BOXFOR_TOKEN``."""
         if not isinstance(box_id, str) or not _ID_RE.fullmatch(box_id):
             return ToolResult(None, success=False, error="box_id must be a valid box identifier.")
         path = f"/api/v1/boxes/{quote(box_id, safe='')}"
-        return self._request("DELETE", path, require_auth=True)
-
-
-def boxfor_deploy_app(
-    files: Dict[str, str],
-    start: Optional[str] = None,
-    port: Optional[int] = None,
-    slug: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> ToolResult:
-    """Deploy files to a live ``https://<slug>.boxfor.ai`` Ubuntu 24.04 Linux box."""
-    return BoxforTool(api_key=api_key).deploy_app(files=files, start=start, port=port, slug=slug)
-
-
-def boxfor_deploy_repo(
-    repo: str,
-    slug: Optional[str] = None,
-    branch: Optional[str] = None,
-    start: Optional[str] = None,
-    port: Optional[int] = None,
-    api_key: Optional[str] = None,
-) -> ToolResult:
-    """Deploy a public GitHub ``owner/repo`` to a live ``https://<slug>.boxfor.ai`` Linux box."""
-    return BoxforTool(api_key=api_key).deploy_repo(repo=repo, slug=slug, branch=branch, start=start, port=port)
-
-
-def boxfor_exec_command(box_id: str, command: str, api_key: Optional[str] = None) -> ToolResult:
-    """Execute a shell command inside an existing boxfor.ai Linux box."""
-    return BoxforTool(api_key=api_key).exec_command(box_id=box_id, command=command)
-
-
-def boxfor_get_box(box_id: str, api_key: Optional[str] = None) -> ToolResult:
-    """Fetch metadata and URLs for an existing boxfor.ai Linux box."""
-    return BoxforTool(api_key=api_key).get_box(box_id=box_id)
+        return self._request("DELETE", path, use_auth=True)

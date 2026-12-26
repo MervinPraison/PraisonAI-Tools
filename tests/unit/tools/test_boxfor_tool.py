@@ -9,15 +9,7 @@ import urllib.request
 
 import pytest
 
-from praisonai_tools import (
-    BoxforTool,
-    boxfor_deploy_app,
-    boxfor_deploy_repo,
-    boxfor_exec_command,
-    boxfor_get_box,
-    get_tool_names,
-    list_tools,
-)
+from praisonai_tools import BoxforTool, get_tool_names, list_tools
 from praisonai_tools.tools.base import ToolResult
 
 SECRET = "boxfor_test_secret_token_99"
@@ -73,7 +65,8 @@ def test_catalogue_discovery_and_zero_extras():
     assert SECRET not in repr(tool) + str(tool)
 
 
-def test_guest_deploy_app_requires_no_api_key(transport):
+def test_guest_deploy_app_never_forwards_env_token_by_default(transport, monkeypatch):
+    monkeypatch.setenv("BOXFOR_TOKEN", SECRET)
     payload = {
         "box_id": "ins_abc123",
         "url": "https://hello-demo.boxfor.ai",
@@ -81,7 +74,7 @@ def test_guest_deploy_app_requires_no_api_key(transport):
         "claim_url": "https://boxfor.ai/claim/tok",
     }
     transport["response"] = _FakeHTTPResponse(200, json.dumps(payload).encode("utf-8"))
-    result = boxfor_deploy_app(
+    result = BoxforTool().deploy_app(
         files={"index.html": "<h1>Hello</h1>"},
         start="python3 -m http.server 8000",
         port=8000,
@@ -94,7 +87,7 @@ def test_guest_deploy_app_requires_no_api_key(transport):
     req = transport["requests"][0]
     assert req.get_method() == "POST"
     assert req.full_url == "https://boxfor.ai/api/v1/drop"
-    assert "Authorization" not in req.headers
+    assert not req.has_header("Authorization")
     sent = json.loads(req.data.decode("utf-8"))
     assert sent == {
         "files": {"index.html": "<h1>Hello</h1>"},
@@ -105,17 +98,27 @@ def test_guest_deploy_app_requires_no_api_key(transport):
     assert transport["timeouts"] == [30.0]
 
 
-def test_deploy_repo_accepts_full_github_url_and_encodes_segments(transport):
+def test_authenticated_deploy_opt_in_attaches_bearer(transport, monkeypatch):
+    monkeypatch.setenv("BOXFOR_TOKEN", SECRET)
+    transport["response"] = _FakeHTTPResponse(200, json.dumps({"url": "https://authed.boxfor.ai"}).encode("utf-8"))
+    result = BoxforTool().deploy_app(files={"index.html": "ok"}, authenticated=True)
+    assert result.success is True
+    assert transport["requests"][0].get_header("Authorization") == f"Bearer {SECRET}"
+
+
+def test_deploy_repo_accepts_full_github_url_and_stays_guest_by_default(transport, monkeypatch):
+    monkeypatch.setenv("BOXFOR_TOKEN", SECRET)
     transport["response"] = _FakeHTTPResponse(200, json.dumps({"url": "https://my-app.boxfor.ai"}).encode("utf-8"))
-    result = boxfor_deploy_repo("https://github.com/acme/demo-app.git", slug="my-app", branch="main", port=3000)
+    result = BoxforTool().deploy_repo("https://github.com/acme/demo-app.git", slug="my-app", branch="main", port=3000)
     assert result.success is True
     req = transport["requests"][0]
     assert req.get_method() == "POST"
     assert req.full_url == "https://boxfor.ai/gh/acme/demo-app"
+    assert not req.has_header("Authorization")
     assert json.loads(req.data.decode("utf-8")) == {"slug": "my-app", "branch": "main", "port": 3000}
 
 
-def test_authenticated_box_operations_and_run_dispatch(transport, monkeypatch):
+def test_authenticated_box_operations_and_nonzero_exit_code(transport, monkeypatch):
     monkeypatch.setenv("BOXFOR_TOKEN", SECRET)
     tool = BoxforTool()
 
@@ -127,10 +130,18 @@ def test_authenticated_box_operations_and_run_dispatch(transport, monkeypatch):
     assert transport["requests"][-1].get_header("Authorization") == f"Bearer {SECRET}"
 
     transport["response"] = _FakeHTTPResponse(200, json.dumps({"exit_code": 0, "stdout": "ok\n"}).encode("utf-8"))
-    exec_res = boxfor_exec_command("ins_1", "uname -a")
+    exec_res = tool.exec_command("ins_1", "uname -a")
     assert exec_res.success is True
     assert exec_res.output["exit_code"] == 0
     assert transport["requests"][-1].full_url == "https://boxfor.ai/api/v1/boxes/ins_1/exec"
+
+    transport["response"] = _FakeHTTPResponse(
+        200, json.dumps({"exit_code": 127, "stdout": "", "stderr": "not found"}).encode("utf-8")
+    )
+    failed_exec = tool.exec_command("ins_1", "missing-cmd")
+    assert failed_exec.success is False
+    assert failed_exec.output["exit_code"] == 127
+    assert "127" in failed_exec.error
 
     transport["response"] = _FakeHTTPResponse(200, json.dumps({"boxes": []}).encode("utf-8"))
     assert tool.run(action="list_boxes").success is True
@@ -144,10 +155,11 @@ def test_authenticated_box_operations_and_run_dispatch(transport, monkeypatch):
 def test_missing_token_blocks_authenticated_actions_without_network(transport):
     tool = BoxforTool()
     for call in (
-        lambda: boxfor_get_box("ins_1"),
-        lambda: boxfor_exec_command("ins_1", "ls"),
+        lambda: tool.get_box("ins_1"),
+        lambda: tool.exec_command("ins_1", "ls"),
         lambda: tool.list_boxes(),
         lambda: tool.delete_box("ins_1"),
+        lambda: tool.deploy_app(files={"a.txt": "x"}, authenticated=True),
     ):
         res = call()
         assert res.success is False
@@ -162,10 +174,9 @@ def test_missing_token_blocks_authenticated_actions_without_network(transport):
     " secret",
     "secret ",
     "secret\tvalue",
-    "",
 ])
 def test_invalid_token_is_rejected_without_network_or_leak(transport, bad_token):
-    res = BoxforTool(api_key=bad_token).deploy_app(files={"a.txt": "hi"})
+    res = BoxforTool(api_key=bad_token).list_boxes()
     assert res.success is False
     assert res.error == "Invalid BOXFOR_TOKEN configuration."
     assert "secret" not in str(res.to_dict())
@@ -219,7 +230,7 @@ def test_http_errors_and_redirects_mask_secret(transport, code):
     assert SECRET not in str(res.to_dict())
 
 
-def test_transport_and_json_errors_mask_secret(transport):
+def test_transport_json_and_deep_nesting_errors_mask_secret(transport, monkeypatch):
     transport["response"] = urllib.error.URLError(f"connection failed for {SECRET}")
     res = BoxforTool(api_key=SECRET).list_boxes()
     assert res.success is False
@@ -229,3 +240,9 @@ def test_transport_and_json_errors_mask_secret(transport):
     res2 = BoxforTool(api_key=SECRET).list_boxes()
     assert res2.success is False
     assert res2.error == "boxfor.ai returned invalid JSON."
+
+    transport["response"] = _FakeHTTPResponse(200, b"[]")
+    monkeypatch.setattr(json, "loads", lambda _s: (_ for _ in ()).throw(RecursionError("max depth")))
+    res3 = BoxforTool(api_key=SECRET).list_boxes()
+    assert res3.success is False
+    assert res3.error == "boxfor.ai returned invalid JSON."
