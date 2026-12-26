@@ -1,9 +1,13 @@
 """A plain pytest run must not call paid services or change real accounts."""
 
+import ast
 import os
+import runpy
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 LIVE = [
@@ -39,9 +43,19 @@ def test_live_tests_run_only_when_asked_for():
         assert test in live
 
 
-def test_keys_are_removed():
+@pytest.mark.parametrize("expression", ["", "not (live)"])
+def test_keys_are_removed(expression):
     # Runs the next test in a process that has a key.
-    assert "1 passed" in _pytest(f"{__file__}::test_no_key_in_this_process", OPENAI_API_KEY="sk-dummy")
+    args = ["-m", expression] if expression else []
+    assert "1 passed" in _pytest(f"{__file__}::test_no_key_in_this_process", *args, OPENAI_API_KEY="sk-dummy")
+
+
+@pytest.mark.parametrize("expression,asked", [
+    ("live", True), ("live and not slow", True), ("not (not live)", True),
+    ("not live", False), ("not (live)", False), ("not (slow or live)", False), ("not live_view", False), ("live_view", False),
+])
+def test_which_expressions_ask_for_live_tests(expression, asked):
+    assert runpy.run_path(str(ROOT / "conftest.py"))["_asks_for_live"](ast.parse(expression, mode="eval")) is asked
 
 
 def test_no_key_in_this_process():

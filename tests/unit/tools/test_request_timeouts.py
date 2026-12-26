@@ -2,6 +2,8 @@
 
 import ast
 import socket
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -41,6 +43,8 @@ CALLS = [
     (LinkedInTool, {**META, "person_urn": "1"}, "get_profile", {}),
     (LinkedInTool, {**META, "person_urn": "1"}, "delete_post", {"post_urn": "1"}),
     (MediumTool, {"token": "test-token"}, "get_user", {}),
+    (MediumTool, {"token": "test-token"}, "publish_post", {"title": "a", "content": "a"}),
+    (MediumTool, {"token": "test-token"}, "list_publications", {}),
     (PinterestTool, META, "create_pin", {"board_id": "1", "image_url": URL}),
     (PinterestTool, META, "create_video_pin", {"board_id": "1", "video_url": URL}),
     (PinterestTool, META, "list_boards", {}),
@@ -124,6 +128,17 @@ def test_uploads_get_more_time(tmp_path):
         TikTokTool(access_token="test-token").post_video(video_path=str(video))
         assert post.call_args.kwargs["timeout"] == _requests.REQUEST_TIMEOUT
         assert put.call_args.kwargs["timeout"] == _requests.UPLOAD_TIMEOUT
+
+
+def test_tools_load_without_requests():
+    code = (
+        "import sys; sys.modules['requests'] = None\n"
+        "from praisonai_tools import FacebookTool, OutlookTool\n"
+        "print(FacebookTool(page_access_token='test-token', page_id='1').post_text(text='a'))\n"
+        "print(OutlookTool().send_email(to='a@example.com', subject='a', body='a'))\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=100)
+    assert done.stdout.count("requests not installed") == 2, done.stderr
 
 
 def _calls_without_timeout(source):

@@ -69,6 +69,8 @@ class WeaviateTool(BaseTool):
                 raise ImportError("weaviate-client not installed. Install with: pip install weaviate-client")
             
             address = urlparse(self.url if "://" in self.url else f"//{self.url}")
+            if address.path.strip("/"):
+                raise ValueError("WEAVIATE_URL must not have a path: version 4 of the client does not support one")
             host = address.hostname or ""
             if host.endswith((".weaviate.cloud", ".weaviate.network")):
                 self._client = weaviate.connect_to_weaviate_cloud(
@@ -165,18 +167,9 @@ class WeaviateTool(BaseTool):
             return {"error": error_text(e)}
     
     def get_database_schema(self) -> Dict[str, Any]:
-        """List the classes of the database with their properties."""
+        """List the classes of the database with their properties and settings."""
         try:
-            return {
-                "classes": [
-                    {
-                        "class": config.name,
-                        "description": config.description,
-                        "properties": [p.to_dict() for p in [*config.properties, *config.references]],
-                    }
-                    for config in self.client.collections.list_all().values()
-                ]
-            }
+            return {"classes": [config.to_dict() for config in self.client.collections.list_all(simple=False).values()]}
         except Exception as e:
             logger.error(f"Weaviate get_schema error: {error_text(e)}")
             return {"error": error_text(e)}

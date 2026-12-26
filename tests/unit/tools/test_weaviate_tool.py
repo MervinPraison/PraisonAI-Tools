@@ -14,6 +14,13 @@ from praisonai_tools import BaseTool, WeaviateTool
 from praisonai_tools.tools.weaviate_tool import weaviate_search
 
 ID = uuid.UUID(int=1)
+DOCUMENT = {
+    "class": "Document",
+    "description": "Texts",
+    "properties": [{"name": "title", "dataType": ["text"]}],
+    "vectorizer": "none",
+    "multiTenancyConfig": {"enabled": False},
+}
 
 
 @pytest.fixture
@@ -25,10 +32,7 @@ def weaviate(monkeypatch):
     collection.query.near_text.return_value = found
     collection.query.near_vector.return_value = found
     collection.data.insert.return_value = ID
-    title = SimpleNamespace(to_dict=lambda: {"name": "title", "dataType": ["text"]})
-    client.collections.list_all.return_value = {
-        "Document": SimpleNamespace(name="Document", description="Texts", properties=[title], references=[]),
-    }
+    client.collections.list_all.return_value = {"Document": SimpleNamespace(to_dict=lambda: DOCUMENT)}
     module = MagicMock(spec=["connect_to_custom", "connect_to_weaviate_cloud"], client=client)
     module.connect_to_custom.return_value = module.connect_to_weaviate_cloud.return_value = client
     monkeypatch.setitem(sys.modules, "weaviate", module)
@@ -77,11 +81,8 @@ def test_add(weaviate):
 
 
 def test_get_schema_action_describes_the_database(weaviate):
-    assert WeaviateTool().run(action="get_schema") == {
-        "classes": [
-            {"class": "Document", "description": "Texts", "properties": [{"name": "title", "dataType": ["text"]}]}
-        ]
-    }
+    assert WeaviateTool().run(action="get_schema") == {"classes": [DOCUMENT]}
+    weaviate.client.collections.list_all.assert_called_once_with(simple=False)  # with all settings
 
 
 @pytest.mark.parametrize("url,host,port,secure", [
@@ -129,6 +130,12 @@ def test_a_failure_is_an_error_result(weaviate):
     weaviate.connect_to_custom.side_effect = RuntimeError("no connection")
     assert WeaviateTool().run(action="search", class_name="D", query="a") == [{"error": "no connection"}]
     assert WeaviateTool().run(action="get_schema") == {"error": "no connection"}
+
+
+def test_an_address_with_a_path_is_refused(weaviate):
+    result = WeaviateTool(url="https://example.com/weaviate").run(action="get_schema")
+    assert "must not have a path" in result["error"]
+    weaviate.connect_to_custom.assert_not_called()
 
 
 def test_weaviate_search_closes_the_connection(weaviate):

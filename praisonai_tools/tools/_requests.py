@@ -10,8 +10,6 @@ import inspect
 import io
 import logging
 
-import requests
-
 from praisonai_tools.tools._http import error_text
 
 logger = logging.getLogger(__name__)
@@ -29,9 +27,11 @@ NO_ANSWER = (
 )
 
 
-def _limited(call, *args, upload=False, **kwargs):
+def _limited(verb, *args, upload=False, **kwargs):
+    import requests
+
     kwargs.setdefault("timeout", UPLOAD_TIMEOUT if upload else REQUEST_TIMEOUT)
-    return call(*args, **kwargs)
+    return getattr(requests, verb)(*args, **kwargs)
 
 
 def _in_parts(body):
@@ -40,34 +40,37 @@ def _in_parts(body):
 
 
 def get(url, **kwargs):
-    return _limited(requests.get, url, **kwargs)
+    return _limited("get", url, **kwargs)
 
 
 def post(url, **kwargs):
     if not kwargs.get("files"):
-        return _limited(requests.post, url, **kwargs)
+        return _limited("post", url, **kwargs)
+    import requests
+
     form = requests.Request("POST", url, data=kwargs.pop("data", None), files=kwargs.pop("files")).prepare()
     headers = {**(kwargs.pop("headers", None) or {}), "Content-Type": form.headers["Content-Type"]}
-    return _limited(requests.post, url, upload=True, data=_in_parts(form.body), headers=headers, **kwargs)
+    return _limited("post", url, upload=True, data=_in_parts(form.body), headers=headers, **kwargs)
 
 
 def put(url, **kwargs):
     kwargs["data"] = _in_parts(kwargs.get("data"))
-    return _limited(requests.put, url, upload=True, **kwargs)
+    return _limited("put", url, upload=True, **kwargs)
 
 
 def delete(url, **kwargs):
-    return _limited(requests.delete, url, **kwargs)
+    return _limited("delete", url, **kwargs)
 
 
 def request(method, url, **kwargs):
-    return _limited(requests.request, method, url, **kwargs)
+    return _limited("request", method, url, **kwargs)
 
 
 def no_answer_as_error(function):
     """Return ``{"error": NO_ANSWER}`` when the service cannot be reached or does not answer in time.
 
     The log names the cause. On a class it applies to each public method.
+    Without the optional package ``requests`` the result is an error that says how to install it.
     """
     if inspect.isclass(function):
         for name, method in list(vars(function).items()):
@@ -77,6 +80,10 @@ def no_answer_as_error(function):
 
     @functools.wraps(function)
     def wrapper(*args, **kwargs):
+        try:
+            import requests
+        except ImportError:
+            return {"error": "requests not installed. Install with: pip install requests"}
         try:
             return function(*args, **kwargs)
         except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as exc:
