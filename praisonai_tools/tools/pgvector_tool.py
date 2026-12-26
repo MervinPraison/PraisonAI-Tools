@@ -51,7 +51,7 @@ class PGVectorTool(BaseTool):
     
     @property
     def conn(self):
-        if self._conn is None:
+        if self._conn is None or self._conn.closed:
             try:
                 import psycopg2
             except ImportError:
@@ -105,10 +105,10 @@ class PGVectorTool(BaseTool):
         
         try:
             table, column = _sql.identifier(table), _sql.identifier(column)
+            cols = [_sql.identifier(key) for key in data or ()] + [column]
             with _sql.change(self.conn), self.conn.cursor() as cursor:
                 vector_str = "[" + ",".join(map(str, vector)) + "]"
                 if data:
-                    cols = [_sql.identifier(key) for key in data] + [column]
                     vals = list(data.values()) + [vector_str]
                     placeholders = ", ".join(["%s"] * len(vals))
                     sql = f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({placeholders})"

@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._sql import one_at_a_time
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,7 @@ class SQLiteTool(BaseTool):
         import sqlite3
         
         if self._conn is None:
-            self._conn = sqlite3.connect(self.database)
+            self._conn = sqlite3.connect(self.database, check_same_thread=False)  # one_at_a_time below
             self._conn.row_factory = sqlite3.Row
         return self._conn
     
@@ -66,6 +67,7 @@ class SQLiteTool(BaseTool):
         else:
             return {"error": f"Unknown action: {action}"}
     
+    @one_at_a_time
     def query(self, sql: str, limit: int = 100) -> List[Dict[str, Any]]:
         """Execute SELECT query."""
         if not sql:
@@ -91,6 +93,7 @@ class SQLiteTool(BaseTool):
             logger.error(f"SQLite query error: {e}")
             return [{"error": str(e)}]
     
+    @one_at_a_time
     def execute(self, sql: str) -> Dict[str, Any]:
         """Execute SQL statement."""
         if not sql:
@@ -99,15 +102,18 @@ class SQLiteTool(BaseTool):
         try:
             conn = self._get_connection()
             cursor = conn.cursor()
-            cursor.execute(sql)
+            with conn:  # commits, or rolls back after an error
+                cursor.execute(sql)
+                for _ in cursor:  # SQLite refuses the commit while rows of RETURNING are unread
+                    pass
             rowcount = cursor.rowcount
-            conn.commit()
             cursor.close()
             return {"success": True, "rows_affected": rowcount}
         except Exception as e:
             logger.error(f"SQLite execute error: {e}")
             return {"error": str(e)}
     
+    @one_at_a_time
     def list_tables(self) -> List[Dict[str, Any]]:
         """List all tables."""
         try:
@@ -121,6 +127,7 @@ class SQLiteTool(BaseTool):
             logger.error(f"SQLite list_tables error: {e}")
             return [{"error": str(e)}]
     
+    @one_at_a_time
     def describe_table(self, table: str) -> Dict[str, Any]:
         """Get table schema."""
         if not table:

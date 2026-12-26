@@ -132,7 +132,7 @@ def test_missing_package(monkeypatch, helper, module):
 class Database:
     """A DB-API connection that notes what happens to it, in order."""
 
-    closed = False
+    closed, open = False, True
 
     def __init__(self):
         self.events, self.error = [], None
