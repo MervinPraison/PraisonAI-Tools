@@ -1,10 +1,12 @@
 """The function tools that the documentation names can be imported from ``praisonai_tools``."""
 
+import gzip
 import importlib.machinery
 import json
 import subprocess
 import sys
 import types
+import zipfile
 
 import pytest
 
@@ -168,14 +170,22 @@ def test_write_csv_leaves_an_unfinished_file_alone_when_it_refuses(tmp_path):
     assert path.read_text() == "name\nBob"
 
 
-def test_write_csv_appends_to_a_compressed_file(tmp_path):
+@pytest.mark.parametrize("name", ["people.csv.gz", "people.csv.zip"])
+@pytest.mark.parametrize("start", ["name,zip\nAlice,007\n", "name,zip\nAlice,007"])
+def test_write_csv_appends_to_a_compressed_file(tmp_path, name, start):
     pandas = pytest.importorskip("pandas")
     from praisonai_tools import write_csv
 
-    path = str(tmp_path / "people.csv.gz")
-    assert write_csv(path, [{"name": "Alice"}]) is True
-    assert write_csv(path, [{"name": "Bob"}], mode="a") is True
-    assert pandas.read_csv(path)["name"].tolist() == ["Alice", "Bob"]
+    path = str(tmp_path / name)
+    if name.endswith(".gz"):
+        with gzip.open(path, "wt") as file:
+            file.write(start)
+    else:
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("people.csv", start)
+    assert write_csv(path, [{"zip": "008", "name": "Bob"}], mode="a") is True
+    rows = pandas.read_csv(path, dtype=str).to_dict("records")
+    assert rows == [{"name": "Alice", "zip": "007"}, {"name": "Bob", "zip": "008"}]
 
 
 @pytest.mark.parametrize("data", [[{"b": 2}], {"Sheet1": [{"b": 2}]}])
@@ -189,6 +199,19 @@ def test_write_excel_append_keeps_the_old_sheets(tmp_path, data):
     assert write_excel(path, data, mode="a") is True
     sheets = pandas.read_excel(path, sheet_name=None)
     assert [sheet.to_dict("records") for sheet in sheets.values()] == [[{"a": 1}], [{"b": 2}]]
+
+
+@pytest.mark.parametrize("mode", ["w", "a"])
+def test_write_excel_failure_keeps_the_old_file(tmp_path, mode):
+    pytest.importorskip("pandas")
+    pytest.importorskip("openpyxl")
+    from praisonai_tools import write_excel
+
+    path = tmp_path / "book.xlsx"
+    assert write_excel(str(path), [{"a": 1}]) is True
+    before = path.read_bytes()
+    assert write_excel(str(path), [{"a": 1}, None], mode=mode) is False
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("bad", [None, "{"])
@@ -228,6 +251,8 @@ def test_execute_query_names_the_columns_without_pandas():
 
     rows = DuckDBTools().execute_query("SELECT 1 AS n, 'xy' AS word", return_df=False)
     assert rows == [{"n": 1, "word": "xy"}]
+    rows = DuckDBTools().execute_query("SELECT 1 AS id, 2 AS id, 3 AS id_1", return_df=False)
+    assert list(rows[0].values()) == [1, 2, 3]
 
 
 @pytest.fixture

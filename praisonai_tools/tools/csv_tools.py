@@ -88,10 +88,13 @@ class CSVTools:
             return {"error": error_msg}
 
     @staticmethod
+    def _is_compressed(filepath: str) -> bool:
+        """Say whether pandas compresses a file with this name."""
+        return Path(filepath).suffix.lower() in ('.gz', '.bz2', '.zip', '.xz', '.zst', '.tar')
+
+    @staticmethod
     def _ends_with_newline(filepath: str) -> bool:
         """Check the end of a file without reading all of it."""
-        if Path(filepath).suffix.lower() in ('.gz', '.bz2', '.zip', '.xz', '.zst', '.tar'):
-            return True  # the last bytes of a compressed file say nothing about its text
         with open(filepath, 'rb') as file:
             file.seek(max(0, Path(filepath).stat().st_size - 4))
             return file.read().rstrip(b'\0').endswith((b'\n', b'\r'))  # UTF-16 pads with zeros
@@ -183,6 +186,18 @@ class CSVTools:
                     raise ValueError(f"the file has no column {', '.join(unknown)}")
                 df = df.rename(columns=str).reindex(columns=names)
             write_header = header and not columns
+
+            if columns and self._is_compressed(filepath):
+                # An archive can't simply grow: read its rows and write them with the new ones
+                text = {'header': None, 'dtype': str, 'keep_default_na': False}
+                new = df.to_csv(sep=delimiter, index=index, header=False,
+                                float_format=float_format, date_format=date_format)
+                parts = [pd.read_csv(filepath, sep=delimiter, encoding=encoding, **text)]
+                if new.strip():
+                    parts.append(pd.read_csv(io.StringIO(new), sep=delimiter, **text))
+                pd.concat(parts).to_csv(filepath, sep=delimiter, encoding=encoding,
+                                        index=False, header=False)
+                return True
 
             # Only now, so that refused rows leave the file as it is
             if columns and not self._ends_with_newline(filepath):

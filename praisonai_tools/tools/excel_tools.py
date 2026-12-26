@@ -9,6 +9,7 @@ from praisonaiagents.tools import read_excel, write_excel, merge_excel
 df = read_excel("data.xlsx")
 """
 
+import io
 import logging
 from typing import List, Dict, Union, Optional, Any, TYPE_CHECKING, Tuple
 from importlib import util
@@ -124,12 +125,20 @@ class ExcelTools:
                 return False
 
             sheets = data if isinstance(data, dict) else {sheet_name or 'Sheet1': data}
-            options = {}
-            if mode == 'a' and os.path.exists(filepath):
-                options = {'mode': 'a', 'if_sheet_exists': 'new'}
-            with pd.ExcelWriter(filepath, engine='openpyxl', **options) as writer:
+            append = mode == 'a' and os.path.exists(filepath)
+
+            # Build the workbook in memory, so that an error leaves the old file as it was.
+            buffer = io.BytesIO()
+            if append:
+                with open(filepath, 'rb') as f:
+                    buffer.write(f.read())
+                buffer.seek(0)
+            options = {'mode': 'a', 'if_sheet_exists': 'new'} if append else {}
+            with pd.ExcelWriter(buffer, engine='openpyxl', **options) as writer:
                 for name, rows in sheets.items():
                     pd.DataFrame(rows).to_excel(writer, sheet_name=name, index=index, header=header)
+            with open(filepath, 'wb') as f:
+                f.write(buffer.getvalue())
 
             return True
             

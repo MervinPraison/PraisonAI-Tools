@@ -116,7 +116,14 @@ class DuckDBTools:
                 df = result.df()
                 return df.to_dict('records')
             else:
-                names = [column[0] for column in result.description]
+                names = []
+                for column in result.description:
+                    # Two columns can have one name, for example after a join: id, id_1
+                    name, number = column[0], 0
+                    while name in names:
+                        number += 1
+                        name = f"{column[0]}_{number}"
+                    names.append(name)
                 return [dict(zip(names, row)) for row in result.fetchall()]
 
         except Exception as e:
