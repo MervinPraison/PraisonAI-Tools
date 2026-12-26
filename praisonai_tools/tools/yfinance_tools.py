@@ -161,6 +161,20 @@ class YFinanceTools:
             logging.error(error_msg)
             return [{"error": error_msg}]
 
+# Create instance for direct function access
+_yfinance_tools = YFinanceTools()
+get_stock_price = _yfinance_tools.get_stock_price
+get_stock_info = _yfinance_tools.get_stock_info
+get_historical_data = _yfinance_tools.get_historical_data
+
+# The names that ``from praisonai_tools import ...`` finds.
+# get_stock_price comes from yfinance_tool.py, so it is not listed here.
+__all__ = [
+    "YFinanceTools",
+    "get_stock_info",
+    "get_historical_data",
+]
+
 if __name__ == "__main__":
     # Example usage
     print("\n==================================================")

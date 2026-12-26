@@ -297,6 +297,15 @@ get_news_sources = _newspaper_tools.get_news_sources
 get_articles_from_source = _newspaper_tools.get_articles_from_source
 get_trending_topics = _newspaper_tools.get_trending_topics
 
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "NewspaperTools",
+    "get_article",
+    "get_news_sources",
+    "get_articles_from_source",
+    "get_trending_topics",
+]
+
 if __name__ == "__main__":
     # Example usage
     print("\n==================================================")

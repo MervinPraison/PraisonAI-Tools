@@ -246,6 +246,14 @@ execute_query = _duckdb_tools.execute_query
 load_csv = _duckdb_tools.load_csv
 export_csv = _duckdb_tools.export_csv
 
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "DuckDBTools",
+    "execute_query",
+    "load_csv",
+    "export_csv",
+]
+
 if __name__ == "__main__":
     print("\n==================================================")
     print("DuckDBTools Demonstration")

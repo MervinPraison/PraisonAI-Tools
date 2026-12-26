@@ -1,0 +1,111 @@
+"""The function tools that the documentation names can be imported from ``praisonai_tools``."""
+
+import importlib.machinery
+import subprocess
+import sys
+import types
+
+import pytest
+
+import praisonai_tools
+from praisonai_tools import tools as tools_pkg
+
+DOCUMENTED = {
+    "arxiv_tools": ["search_arxiv", "get_arxiv_paper", "get_papers_by_author", "get_papers_by_category"],
+    "calculator_tools": [
+        "evaluate", "solve_equation", "convert_units", "calculate_statistics", "calculate_financial",
+    ],
+    "csv_tools": ["write_csv", "merge_csv"],
+    "duckdb_tools": ["execute_query", "load_csv", "export_csv"],
+    "excel_tools": ["read_excel", "write_excel", "merge_excel"],
+    "json_tools": ["write_json", "merge_json", "validate_json", "analyze_json", "transform_json"],
+    "newspaper_tools": ["get_article", "get_news_sources", "get_articles_from_source", "get_trending_topics"],
+    "pandas_tools": ["filter_data", "get_summary", "group_by", "pivot_table"],
+    "wikipedia_tools": ["wiki_search", "wiki_summary", "wiki_page", "wiki_random", "wiki_language"],
+    "xml_tools": [
+        "read_xml", "write_xml", "transform_xml", "validate_xml", "xml_to_dict", "dict_to_xml", "xpath_query",
+    ],
+    "yaml_tools": [
+        "read_yaml", "write_yaml", "merge_yaml", "validate_yaml", "analyze_yaml", "transform_yaml",
+    ],
+    "yfinance_tools": ["get_stock_info", "get_historical_data"],
+}
+# These names had an owner before, which must stay.
+UNCHANGED = {
+    "read_csv": "csv_tool",
+    "read_json": "json_tool",
+    "extract_article": "newspaper_tool",
+    "get_stock_price": "yfinance_tool",
+}
+OPTIONAL = ("arxiv", "sympy", "pint", "newspaper", "pandas", "numpy", "wikipedia")
+
+
+class FakeFrame:
+    """Just enough of pandas.DataFrame for write_csv."""
+
+    written = []
+
+    def __init__(self, data=None):
+        self.data = data
+
+    def to_csv(self, path, **options):
+        FakeFrame.written.append((path, self.data, options["mode"], options["header"]))
+
+
+@pytest.fixture
+def optional_packages(monkeypatch):
+    """Stand-ins, so that the modules load on a machine without the optional packages."""
+    for name in OPTIONAL:
+        module = types.ModuleType(name)
+        module.__spec__ = importlib.machinery.ModuleSpec(name, None)
+        module.DataFrame = FakeFrame
+        module.set_lang = lambda language: None
+        monkeypatch.setitem(sys.modules, name, module)
+    for name in DOCUMENTED:
+        monkeypatch.delitem(sys.modules, f"praisonai_tools.tools.{name}", raising=False)
+    FakeFrame.written = []
+    yield
+    # The next test must not get a module that holds the stand-ins.
+    for name in DOCUMENTED:
+        sys.modules.pop(f"praisonai_tools.tools.{name}", None)
+
+
+@pytest.mark.parametrize("module, name", [(m, n) for m, names in DOCUMENTED.items() for n in names])
+def test_documented_function_is_exported(optional_packages, module, name):
+    assert tools_pkg._TOOL_MANIFEST[name] == module
+    assert callable(getattr(praisonai_tools, name))
+    assert name in praisonai_tools.__all__
+
+
+def test_names_with_an_owner_keep_it():
+    assert {name: tools_pkg._TOOL_MANIFEST[name] for name in UNCHANGED} == UNCHANGED
+
+
+def test_classes_stay_exported():
+    for name in (
+        "ArxivTools", "CalculatorTools", "CSVTools", "DuckDBTools", "ExcelTools", "JSONTools",
+        "NewspaperTools", "PandasTools", "WikipediaTools", "XMLTools", "YAMLTools", "YFinanceTools",
+    ):
+        assert name in tools_pkg._TOOL_MANIFEST
+
+
+def test_import_loads_no_tool_module():
+    code = (
+        "import sys, praisonai_tools; "
+        "print([m for m in sys.modules if m.startswith('praisonai_tools.tools.') and m.endswith('_tools')])"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == "[]"
+
+
+def test_write_csv_writes_a_list_of_rows(optional_packages, tmp_path):
+    rows = [{"name": "Alice", "age": 25}]
+    path = tmp_path / "people.csv"
+    assert praisonai_tools.write_csv(str(path), rows) is True
+    assert FakeFrame.written == [(str(path), rows, "w", True)]
+
+
+def test_write_csv_still_takes_a_line_of_text(optional_packages, tmp_path):
+    path = str(tmp_path / "people.csv")
+    assert praisonai_tools.write_csv(path, "Alice, 25") is True
+    assert FakeFrame.written == [(path, [{"col0": "Alice", "col1": "25"}], "w", True)]

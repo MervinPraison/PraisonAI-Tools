@@ -237,6 +237,15 @@ get_arxiv_paper = _arxiv_tools.get_paper
 get_papers_by_author = _arxiv_tools.get_papers_by_author
 get_papers_by_category = _arxiv_tools.get_papers_by_category
 
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "ArxivTools",
+    "search_arxiv",
+    "get_arxiv_paper",
+    "get_papers_by_author",
+    "get_papers_by_category",
+]
+
 if __name__ == "__main__":
     # Example usage
     print("\n==================================================")

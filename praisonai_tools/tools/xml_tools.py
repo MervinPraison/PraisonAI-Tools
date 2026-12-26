@@ -371,6 +371,18 @@ xml_to_dict = _xml_tools.xml_to_dict
 dict_to_xml = _xml_tools.dict_to_xml
 xpath_query = _xml_tools.xpath_query
 
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "XMLTools",
+    "read_xml",
+    "write_xml",
+    "transform_xml",
+    "validate_xml",
+    "xml_to_dict",
+    "dict_to_xml",
+    "xpath_query",
+]
+
 if __name__ == "__main__":
     print("\n==================================================")
     print("XMLTools Demonstration")

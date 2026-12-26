@@ -146,22 +146,22 @@ class CSVTools:
                     rows.append(row_dict)
                     data = rows
 
-                df = pd.DataFrame(data)
-                
-                # Handle append mode properly
-                write_header = header if mode == 'w' else (header and not Path(filepath).exists())
-                
-                df.to_csv(
-                    filepath,
-                    encoding=encoding,
-                    sep=delimiter,
-                    index=index,
-                    header=write_header,
-                    float_format=float_format,
-                    date_format=date_format,
-                    mode=mode
-                )
-                return True
+            df = pd.DataFrame(data)
+
+            # Handle append mode properly
+            write_header = header if mode == 'w' else (header and not Path(filepath).exists())
+
+            df.to_csv(
+                filepath,
+                encoding=encoding,
+                sep=delimiter,
+                index=index,
+                header=write_header,
+                float_format=float_format,
+                date_format=date_format,
+                mode=mode
+            )
+            return True
             
         except Exception as e:
             error_msg = f"Error writing CSV file {filepath}: {str(e)}"
@@ -226,6 +226,14 @@ _csv_tools = CSVTools()
 read_csv = _csv_tools.read_csv
 write_csv = _csv_tools.write_csv
 merge_csv = _csv_tools.merge_csv
+
+# The names that ``from praisonai_tools import ...`` finds.
+# read_csv comes from csv_tool.py, so it is not listed here.
+__all__ = [
+    "CSVTools",
+    "write_csv",
+    "merge_csv",
+]
 
 if __name__ == "__main__":
     print("\n==================================================")
