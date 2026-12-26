@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -61,67 +62,50 @@ class HackerNewsTool(BaseTool):
         
         try:
             resp = requests.get(f"{self.base_url}/{endpoint}.json", timeout=10)
-            return resp.json()
+            return http_error(resp, "Hacker News") or resp.json()
         except Exception as e:
             return {"error": str(e)}
     
-    def get_top_stories(self, limit: int = 10) -> List[Dict[str, Any]]:
-        """Get top stories."""
-        ids = self._fetch("topstories")
-        if isinstance(ids, dict) and "error" in ids:
-            return [ids]
+    def _get_stories(self, endpoint: str, limit: int, count_comments: bool = False) -> List[Dict[str, Any]]:
+        """Read the first stories of a list. A story that cannot be read is left out."""
+        ids = self._fetch(endpoint)
+        if isinstance(ids, dict):
+            return [ids if "error" in ids else {"error": "Hacker News sent an unexpected reply"}]
         
         stories = []
-        for story_id in ids[:limit]:
+        failed = None
+        for story_id in (ids or [])[:limit]:
             story = self._fetch(f"item/{story_id}")
-            if story and not isinstance(story, dict) or "error" not in story:
-                stories.append({
-                    "id": story.get("id"),
-                    "title": story.get("title"),
-                    "url": story.get("url"),
-                    "score": story.get("score"),
-                    "by": story.get("by"),
-                    "descendants": story.get("descendants", 0),
-                })
+            if not story or story.get("deleted"):
+                continue
+            if "error" in story:
+                failed = failed or story
+                continue
+            row = {
+                "id": story.get("id"),
+                "title": story.get("title"),
+                "url": story.get("url"),
+                "score": story.get("score"),
+                "by": story.get("by"),
+            }
+            if count_comments:
+                row["descendants"] = story.get("descendants", 0)
+            stories.append(row)
+        if failed and not stories:
+            return [failed]
         return stories
+    
+    def get_top_stories(self, limit: int = 10) -> List[Dict[str, Any]]:
+        """Get top stories."""
+        return self._get_stories("topstories", limit, count_comments=True)
     
     def get_new_stories(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Get new stories."""
-        ids = self._fetch("newstories")
-        if isinstance(ids, dict) and "error" in ids:
-            return [ids]
-        
-        stories = []
-        for story_id in ids[:limit]:
-            story = self._fetch(f"item/{story_id}")
-            if story:
-                stories.append({
-                    "id": story.get("id"),
-                    "title": story.get("title"),
-                    "url": story.get("url"),
-                    "score": story.get("score"),
-                    "by": story.get("by"),
-                })
-        return stories
+        return self._get_stories("newstories", limit)
     
     def get_best_stories(self, limit: int = 10) -> List[Dict[str, Any]]:
         """Get best stories."""
-        ids = self._fetch("beststories")
-        if isinstance(ids, dict) and "error" in ids:
-            return [ids]
-        
-        stories = []
-        for story_id in ids[:limit]:
-            story = self._fetch(f"item/{story_id}")
-            if story:
-                stories.append({
-                    "id": story.get("id"),
-                    "title": story.get("title"),
-                    "url": story.get("url"),
-                    "score": story.get("score"),
-                    "by": story.get("by"),
-                })
-        return stories
+        return self._get_stories("beststories", limit)
     
     def get_story(self, story_id: int) -> Dict[str, Any]:
         """Get story details."""
@@ -129,7 +113,9 @@ class HackerNewsTool(BaseTool):
             return {"error": "story_id is required"}
         
         story = self._fetch(f"item/{story_id}")
-        if isinstance(story, dict) and "error" in story:
+        if not story or story.get("deleted"):
+            return {"error": f"Story {story_id} not found"}
+        if "error" in story:
             return story
         
         return {
@@ -149,22 +135,27 @@ class HackerNewsTool(BaseTool):
         if not story_id:
             return [{"error": "story_id is required"}]
         
-        story = self._fetch(f"item/{story_id}")
-        if isinstance(story, dict) and "error" in story:
+        story = self._fetch(f"item/{story_id}") or {"error": f"Story {story_id} not found"}
+        if "error" in story:
             return [story]
         
         comment_ids = story.get("kids", [])[:limit]
         comments = []
+        failed = None
         
         for cid in comment_ids:
             comment = self._fetch(f"item/{cid}")
-            if comment and comment.get("type") == "comment":
+            if comment and "error" in comment:
+                failed = failed or comment
+            elif comment and comment.get("type") == "comment" and not comment.get("deleted"):
                 comments.append({
                     "id": comment.get("id"),
                     "by": comment.get("by"),
                     "text": comment.get("text", "")[:500],
                     "time": comment.get("time"),
                 })
+        if failed and not comments:
+            return [failed]
         return comments
 
 
