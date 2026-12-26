@@ -2,7 +2,7 @@
 
 import tempfile
 from pathlib import Path
-from typing import Union, Any
+from typing import Optional, Union, Any
 
 try:
     from praisonaiagents import Agent, AgentTeam
@@ -25,7 +25,7 @@ def motion_graphics_team(
     code_exploration: bool = True,
     backend: str = "html",
     workspace: Union[str, Path] = None,
-    llm: str = "claude-sonnet-4",
+    llm: Optional[str] = None,
     **team_kwargs: Any
 ) -> Any:
     """Create a motion graphics team preset.
@@ -46,7 +46,9 @@ def motion_graphics_team(
         code_exploration: Include code exploration specialist
         backend: Render backend name
         workspace: Workspace directory
-        llm: LLM model to use
+        llm: Model for all agents and the manager, with its provider, for example
+            "anthropic/claude-sonnet-5-5". Default: the default model of
+            praisonaiagents, or OPENAI_MODEL_NAME.
         **team_kwargs: Additional arguments for AgentTeam
         
     Returns:
@@ -157,11 +159,17 @@ Focus on extracting the essential concepts that can be animated visually.
     animator.name = "animator"
     agents.append(animator)
     
+    # Without a model AgentTeam reads only OPENAI_MODEL_NAME, an Agent also
+    # PRAISONAI_MODEL and the API keys. The manager takes the model of the agents.
+    manager_llm = llm
+    if not llm and team_kwargs.get("manager_model") is None:
+        manager_llm = team_kwargs.get("model") or coordinator.llm
+    
     # Create team with coordinator as manager via hierarchical process
     team = AgentTeam(
         agents=agents,
         process="hierarchical",
-        manager_llm=llm,
+        manager_llm=manager_llm,
         **team_kwargs
     )
     

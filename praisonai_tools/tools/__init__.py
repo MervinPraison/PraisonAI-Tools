@@ -10,7 +10,7 @@ Ready-to-use tools:
 - SlackTool: Send messages to Slack
 - DiscordTool: Send messages to Discord
 - GitHubTool: Interact with GitHub repos/issues
-- ImageTool: Generate images with DALL-E
+- ImageTool: Generate and edit images with GPT-Image models
 - WeatherTool: Get weather data
 - YouTubeTool: Search YouTube, get transcripts
 - TTSTool: Text-to-speech conversion
