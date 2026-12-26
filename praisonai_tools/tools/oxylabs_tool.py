@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,9 @@ class OxylabsTool(BaseTool):
                 json=payload,
                 timeout=60,
             )
+            failed = http_error(resp, "Oxylabs", self.password)
+            if failed:
+                return failed
             data = resp.json()
             results = data.get("results", [{}])
             return {

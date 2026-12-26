@@ -38,6 +38,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._http import http_error
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +255,9 @@ class ElevenLabsTool(BaseTool):
                 headers=headers,
                 timeout=10,
             )
+            failed = http_error(resp, "ElevenLabs", self.api_key)
+            if failed:
+                return [failed]
             data = resp.json()
 
             voices = []
@@ -294,7 +298,7 @@ class ElevenLabsTool(BaseTool):
                 headers={"xi-api-key": self.api_key},
                 timeout=10,
             )
-            return resp.json()
+            return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
             logger.error(f"ElevenLabs get_voice error: {e}")
             return {"error": str(e)}
@@ -315,7 +319,8 @@ class ElevenLabsTool(BaseTool):
                 headers={"xi-api-key": self.api_key},
                 timeout=10,
             )
-            return resp.json()
+            failed = http_error(resp, "ElevenLabs", self.api_key)
+            return [failed] if failed else resp.json()
         except Exception as e:
             logger.error(f"ElevenLabs list_models error: {e}")
             return [{"error": str(e)}]
@@ -341,7 +346,7 @@ class ElevenLabsTool(BaseTool):
                 params={"page_size": page_size},
                 timeout=10,
             )
-            return resp.json()
+            return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
             logger.error(f"ElevenLabs get_history error: {e}")
             return {"error": str(e)}
@@ -362,7 +367,7 @@ class ElevenLabsTool(BaseTool):
                 headers={"xi-api-key": self.api_key},
                 timeout=10,
             )
-            return resp.json()
+            return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
             logger.error(f"ElevenLabs get_user_info error: {e}")
             return {"error": str(e)}

@@ -11,7 +11,7 @@ from urllib.parse import quote
 # Where services put the reason for a refusal, most telling first.
 _REASON_KEYS = (
     "message", "msg", "reason", "error_description", "error", "errors", "errorMessages",
-    "detail", "details", "information", "title", "err", "meta",
+    "information", "detail", "details", "title", "err", "meta",
 )
 _MAX_REASON = 300
 
