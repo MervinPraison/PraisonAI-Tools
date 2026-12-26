@@ -43,20 +43,29 @@ class XMLTools:
     def _to_text(root) -> str:
         """Element (of lxml or the standard library) or XML text to XML text."""
         if isinstance(root, str):
-            parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
-            root = ET.fromstring(root.strip(), parser)
+            return XMLTools._nodes(minidom.parseString(root.strip()), lambda node: node.toxml())
         if isinstance(root, ET.Element):
             return ET.tostring(root, encoding='unicode')
         import lxml.etree as lxml_etree
         return lxml_etree.tostring(root, encoding='unicode', with_tail=False)
 
     @staticmethod
-    def _parser():
-        """Parser of lxml that resolves the entities of the document itself, and never reads other files."""
+    def _nodes(document, to_text) -> str:
+        """The root of a document as text, with the comments and instructions around it. Entities are resolved."""
+        return "".join(to_text(node) for node in document.childNodes if node.nodeType != node.DOCUMENT_TYPE_NODE)
+
+    def _parse(self, source: str):
+        """Parse XML text or a file with lxml. Entities of the document itself are resolved, other files never read."""
         import lxml.etree as lxml_etree
-        # lxml before 5 takes 'internal' for True, and reads files
-        entities = 'internal' if lxml_etree.LXML_VERSION >= (5,) else False
-        return lxml_etree.XMLParser(resolve_entities=entities, no_network=True)
+        is_text = source.lstrip().startswith('<')
+        if lxml_etree.LXML_VERSION < (5,):  # it would read other files too
+            document = minidom.parseString(source.strip()) if is_text else minidom.parse(source)
+            return lxml_etree.fromstring(self._nodes(document, lambda node: node.toxml()))
+        parser = lxml_etree.XMLParser(resolve_entities='internal', no_network=True)
+        if is_text:
+            # lxml refuses an encoding declaration in text, which is already decoded
+            return lxml_etree.fromstring(re.sub(r"^<\?xml\s[^>]*\?>", "", source.strip()), parser)
+        return lxml_etree.parse(source, parser)
 
     def read_xml(
         self,
@@ -132,11 +141,11 @@ class XMLTools:
             # Convert to string
             xml_str = self._to_text(root)
             if pretty:
-                xml_str = minidom.parseString(xml_str).documentElement.toprettyxml(indent='  ')
+                xml_str = self._nodes(minidom.parseString(xml_str), lambda node: node.toprettyxml(indent='  '))
             
             # Add declaration if requested
             if xml_declaration:
-                if not xml_str.startswith('<?xml'):
+                if not xml_str.startswith('<?xml '):
                     xml_str = (
                         f'<?xml version="1.0" encoding="{encoding}"?>\n'
                         + xml_str
@@ -190,8 +199,9 @@ class XMLTools:
             
             # Write result
             if result.getroot() is None:  # <xsl:output method="text"/>
-                with open(output_file, 'w', encoding='utf-8') as f:
-                    f.write(str(result))
+                text = str(result).encode('utf-8')  # an error leaves the old file as it was
+                with open(output_file, 'wb') as f:
+                    f.write(text)
                 return True
             result.write(
                 output_file,
@@ -353,29 +363,12 @@ class XMLTools:
             List of matching elements
         """
         try:
-            # Parse XML if string
-            if isinstance(root, str):
-                if root.lstrip().startswith('<'):
-                    if util.find_spec('lxml') is None:
-                        error_msg = "lxml package is not available. Please install it using: pip install lxml"
-                        logging.error(error_msg)
-                        return []
-                    import lxml.etree as lxml_etree
-                    # lxml refuses an encoding declaration in text, which is already decoded
-                    text = re.sub(r"^<\?xml\s[^>]*\?>", "", root.strip())
-                    tree = lxml_etree.fromstring(text, self._parser())
-                else:
-                    import lxml.etree as lxml_etree
-                    tree = lxml_etree.parse(root, self._parser())
-            else:
-                if util.find_spec('lxml') is None:
-                    error_msg = "lxml package is not available. Please install it using: pip install lxml"
-                    logging.error(error_msg)
-                    return []
-                import lxml.etree as lxml_etree
-                tree = lxml_etree.fromstring(
-                    self._to_text(root)
-                )
+            if util.find_spec('lxml') is None:
+                error_msg = "lxml package is not available. Please install it using: pip install lxml"
+                logging.error(error_msg)
+                return []
+            import lxml.etree as lxml_etree
+            tree = self._parse(root) if isinstance(root, str) else lxml_etree.fromstring(self._to_text(root))
             
             # Execute query
             results = tree.xpath(

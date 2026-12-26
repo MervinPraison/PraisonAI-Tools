@@ -16,10 +16,12 @@ def load(monkeypatch, name, **stand_ins):
     for package, module in stand_ins.items():
         module.__spec__ = importlib.machinery.ModuleSpec(package, None)
         monkeypatch.setitem(sys.modules, package, module)
-    monkeypatch.delitem(sys.modules, f"praisonai_tools.tools.{name}", raising=False)
-    module = importlib.import_module(f"praisonai_tools.tools.{name}")
-    monkeypatch.setitem(sys.modules, f"praisonai_tools.tools.{name}", module)
-    return module
+    package = importlib.import_module("praisonai_tools.tools")
+    # Both lines make the end of the test bring back what was there, or remove the new module.
+    monkeypatch.setitem(vars(package), name, None)
+    monkeypatch.setitem(sys.modules, f"{package.__name__}.{name}", None)
+    del sys.modules[f"{package.__name__}.{name}"]
+    return importlib.import_module(f"{package.__name__}.{name}")
 
 
 # JSON -----------------------------------------------------------------------------------
@@ -61,7 +63,7 @@ def test_analyze_and_transform_do_not_work_on_an_error_text(tmp_path):
 
     missing = str(tmp_path / "missing.json")
     assert "structure" not in analyze_json(missing)
-    assert "added" not in transform_json(missing, [{"operation": "set", "path": "added", "value": 1}])
+    assert set(transform_json(missing, [{"operation": "set", "path": "added", "value": 1}])) == {"error"}
 
 
 # Calculator -----------------------------------------------------------------------------
@@ -82,6 +84,10 @@ def test_calculator_finds_the_three_solutions_of_a_cubic():
 
     solutions = solve_equation("x**3 - 3*x + 1 = 0")["solutions"]
     assert sorted(round(value, 3) for value in solutions) == [-1.879, 0.347, 1.532]
+    # Tiny parts are not rounded away: two solutions are complex here, and one is very small.
+    assert len(solve_equation("x**3 - 3*x + 2 + 1/10**40 = 0")["solutions"]) == 1
+    assert 3e-21 < min(solve_equation("x**3 - 3*x + 1/10**20 = 0")["solutions"], key=abs) < 4e-21
+    assert len(solve_equation("x**3 - 3.0*x + 1 = 0")["solutions"]) == 3
 
 
 @pytest.mark.parametrize("value, source, target, expected", [
@@ -148,6 +154,16 @@ def test_wiki_page_without_references_and_with_nested_sections(wikipedia):
         {"title": "History", "level": 1, "content": "If a == b, then c."},
         {"title": "Early", "level": 2, "content": "Early text."},
         {"title": "Deep", "level": 3, "content": "Deep text."},
+    ]
+
+
+def test_wiki_sections_of_a_long_line_without_a_heading(wikipedia):
+    line = "== " + " " * 100_000 + "x"
+    page = SimpleNamespace(content=f"{line}\n== A == \ntext\n====\n=== B ===")
+    assert wikipedia.tools.WikipediaTools.get_sections(None, page) == [
+        {"title": "Introduction", "level": 0, "content": line},
+        {"title": "A", "level": 1, "content": "text\n===="},
+        {"title": "B", "level": 2, "content": ""},
     ]
 
 
@@ -326,6 +342,19 @@ def test_codes_with_leading_zeros_stay_text_in_every_input(tmp_path):
     assert len(filter_data(str(path), "amount > 5")) == 2
 
 
+def test_pandas_tools_lose_no_value_on_the_way(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools.tools.pandas_tools import filter_data, group_by
+
+    assert filter_data([{"v": 1e-12}, {"v": 1.23456789012345}], "v > 0") == [{"v": 1e-12}, {"v": 1.23456789012345}]
+    assert group_by([{"sales_sum": "A", "sales": 2}], "sales_sum", {"sales": ["sum"]}) == [
+        {"sales_sum": "A", "sales_sum_1": 2}]
+    path = tmp_path / "countries.csv"
+    path.write_text("country,amount,day\nNA,5,2020-01-01\nDE,NA,\n,7,2020-01-02\n")
+    assert filter_data(str(path), "country == 'NA'") == [{"country": "NA", "amount": 5, "day": "2020-01-01"}]
+    assert filter_data(str(path), "amount > 5") == [{"country": None, "amount": 7, "day": "2020-01-02"}]
+
+
 def test_codes_in_an_excel_file_stay_text(excel, tmp_path):
     from praisonai_tools.tools.pandas_tools import filter_data
 
@@ -375,6 +404,24 @@ def test_xpath_query_finds_comments_in_text_as_in_files(xml, tmp_path):
     assert xml.xpath_query(text, "//processing-instruction()") == ['<?xml-stylesheet href="a.xsl"?>']
 
 
+def test_write_xml_keeps_what_stands_before_the_root(xml, tmp_path):
+    path = tmp_path / "out.xml"
+    for pretty in (True, False):
+        assert xml.write_xml('<?xml-stylesheet href="a.xsl"?><!-- note --><a><b/></a>', str(path), pretty=pretty) is True
+        text = path.read_text()
+        assert text.startswith('<?xml version="1.0" encoding="utf-8"?>\n<?xml-stylesheet href="a.xsl"?>')
+        assert "<!-- note -->" in text and "<b/>" in text
+
+
+def test_transform_xml_keeps_the_old_file_after_an_error(xml, tmp_path):
+    for name, text in {"in.xml": "<a/>", "out.txt": "old", "t.xsl": """<xsl:stylesheet version="1.0"
+        xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:output method="text" encoding="none"/>
+        <xsl:template match="/">x</xsl:template></xsl:stylesheet>"""}.items():
+        (tmp_path / name).write_text(text)
+    assert xml.transform_xml(*(str(tmp_path / name) for name in ("in.xml", "t.xsl", "out.txt"))) is False
+    assert (tmp_path / "out.txt").read_text() == "old"
+
+
 def test_xpath_query_resolves_entities_of_the_document(xml, tmp_path):
     text = '<!DOCTYPE a [<!ENTITY x "own">]><a><b>&x;</b></a>'
     path = tmp_path / "a.xml"
@@ -409,12 +456,16 @@ def test_merge_yaml_names_the_file_that_does_not_fit(tmp_path, caplog):
     second.write_text("- 1\n")
     assert merge_yaml([str(first), str(second)]) is None
     assert "b.yaml" in caplog.text and "list" in caplog.text
+    first.write_text("{}")
+    assert merge_yaml([str(second), str(first)]) == [1]  # an empty file has nothing to add
 
 
 # News -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("html, expected", [("<html></html>", []), ("", None)])
-def test_news_source_reports_a_page_that_did_not_load(monkeypatch, html, expected):
+@pytest.mark.parametrize("html, urls, expected", [
+    ("<html></html>", [], []), ("", [], None), ("", ["https://example.org/a"], [{"title": "A"}]),
+])
+def test_news_source_reports_a_page_that_did_not_load(monkeypatch, html, urls, expected):
     seen = []
 
     class Source:
@@ -428,12 +479,13 @@ def test_news_source_reports_a_page_that_did_not_load(monkeypatch, html, expecte
             pass
 
         def article_urls(self):
-            return []
+            return urls
 
     module = types.ModuleType("newspaper")
     module.Config = SimpleNamespace
     module.Source = Source
     tools = load(monkeypatch, "newspaper_tools", newspaper=module)
+    monkeypatch.setattr(tools.NewspaperTools, "get_article", lambda self, url, language: {"title": "A"})
     result = tools.get_articles_from_source("https://example.org")
     assert result == expected if expected is not None else "could not be loaded" in result["error"]
     assert seen[0].memoize_articles is False

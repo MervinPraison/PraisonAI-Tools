@@ -342,7 +342,7 @@ class JSONTools:
         except Exception as e:
             error_msg = f"Error transforming JSON: {str(e)}"
             logging.error(error_msg)
-            return data
+            return {"error": error_msg} if isinstance(data, str) else data
 
     def _set_value(self, data: Dict[str, Any], path: List[str], value: Any):
         """Set a value at the specified path."""

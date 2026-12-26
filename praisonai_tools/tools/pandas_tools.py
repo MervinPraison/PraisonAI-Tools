@@ -12,6 +12,7 @@ df = read_csv("data.csv")
 """
 
 import logging
+import math
 import re
 from typing import List, Dict, Union, Optional, Any
 from importlib import util
@@ -41,6 +42,22 @@ def _convert_to_serializable(obj: Any) -> Any:
         return obj.to_dict(orient='records')
     return obj
 
+def _plain(value: Any) -> Any:
+    """Return a cell as text, number, bool, list, dict or None."""
+    if isinstance(value, (list, dict)):
+        return value
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if pd.api.types.is_scalar(value) and pd.isna(value):
+        return None
+    if hasattr(value, "isoformat"):  # dates
+        return value.isoformat()
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value if isinstance(value, (str, int, float)) else str(value)
+
 # The start of a code such as 007, which is not a number
 _CODE = r"\s*[+-]?0\d"
 
@@ -51,10 +68,16 @@ def _to_frame(data: Any) -> pd.DataFrame:
     if isinstance(data, str):
         if os.path.isfile(data):
             read = pd.read_excel if data.lower().endswith((".xlsx", ".xls")) else pd.read_csv
-            df, texts = read(data), read(data, dtype=str)
-            for column in df.select_dtypes("number"):
-                if texts[column].str.match(_CODE, na=False).any():
-                    df[column] = texts[column]
+            df = read(data)
+            # pandas takes 007 for 7 and the text NA for an empty cell. Numbers with empty cells stay numbers.
+            texts = read(data, dtype=str, keep_default_na=False, na_values=[""])
+            for column in df.columns:
+                text, empty = texts[column], df[column].isna()
+                if pd.api.types.is_numeric_dtype(df[column]) and not empty.all():
+                    if text.str.match(_CODE, na=False).any():
+                        df[column] = text
+                elif (empty & text.notna()).any():
+                    df[column] = df[column].astype(object).where(~empty, text)
             return df
         try:
             data = json.loads(data)
@@ -75,9 +98,15 @@ def _like_input(result: pd.DataFrame, data: Any) -> Any:
     """Return a DataFrame to a caller that gave one, and otherwise a list of rows."""
     if isinstance(data, pd.DataFrame):
         return result
-    if result.columns.nlevels > 1:
-        result.columns = ["_".join(str(part) for part in column if part != "") for column in result.columns]
-    return json.loads(result.to_json(orient="records", date_format="iso"))
+    names = []
+    for column in result.columns:
+        label = "_".join(str(part) for part in column if part != "") if isinstance(column, tuple) else str(column)
+        name, number = label, 0
+        while name in names:  # sales_sum can be a column and the sum of the column sales
+            number += 1
+            name = f"{label}_{number}"
+        names.append(name)
+    return [{name: _plain(value) for name, value in zip(names, row)} for row in result.itertuples(index=False, name=None)]
 
 class PandasTools:
     """Tools for data manipulation and analysis using pandas."""

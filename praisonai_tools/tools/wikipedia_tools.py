@@ -165,13 +165,18 @@ class WikipediaTools:
             List[Dict]: List of sections with their titles and content
         """
         # A heading stands on a line of its own: "== Title ==", "=== Subtitle ===".
-        parts = re.split(r"^(={2,6})[ \t]*(.+?)[ \t]*\1[ \t]*$", page.content, flags=re.MULTILINE)
-        sections = []
-        if parts[0].strip():
-            sections.append({"title": "Introduction", "level": 0, "content": parts[0].strip()})
-        for marks, title, text in zip(parts[1::3], parts[2::3], parts[3::3]):
-            sections.append({"title": title, "level": len(marks) - 1, "content": text.strip()})
-        return sections
+        sections = [{"title": "Introduction", "level": 0, "content": []}]
+        for line in page.content.split("\n"):
+            heading = line.rstrip()
+            marks = min(len(heading) - len(heading.lstrip("=")), len(heading) - len(heading.rstrip("=")), 6)
+            title = heading[marks:-marks].strip() if marks > 1 else ""
+            if title:
+                sections.append({"title": title, "level": marks - 1, "content": []})
+            else:
+                sections[-1]["content"].append(line)
+        for section in sections:
+            section["content"] = "\n".join(section["content"]).strip()
+        return sections if sections[0]["content"] else sections[1:]
 
     def wiki_random(self, pages: int = 1) -> Union[List[str], Dict[str, str]]:
         """

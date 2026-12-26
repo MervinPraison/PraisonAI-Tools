@@ -94,12 +94,16 @@ class CalculatorTools:
             
             # Solve equation
             solutions = sympy.solve(expr, x)
+            if any(sol.is_number and not sol.is_real for sol in solutions):
+                # A cubic has real solutions in complex form. Rounding could take a complex one for real.
+                try:
+                    solutions = list(dict.fromkeys(sympy.real_roots(sympy.nsimplify(expr, rational=True))))
+                except (NotImplementedError, sympy.PolynomialError):  # not a polynomial
+                    solutions = [sol.evalf(chop=True) if sol.is_number else sol for sol in solutions]
             
             # Convert complex solutions to real if possible
             real_solutions = []
             for sol in solutions:
-                if sol.is_real is None and sol.is_number:
-                    sol = sol.evalf(chop=True)  # a cubic has real solutions in complex form
                 if sol.is_real:
                     real_solutions.append(float(sol))
             

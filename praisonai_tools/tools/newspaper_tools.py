@@ -222,7 +222,7 @@ class NewspaperTools:
             # Build news source
             source = Source(source_url, config=config)
             source.build()
-            if not source.html:
+            if not source.html and not source.article_urls():  # a category page may have loaded
                 raise ConnectionError("The page could not be loaded")
             
             # Get articles
