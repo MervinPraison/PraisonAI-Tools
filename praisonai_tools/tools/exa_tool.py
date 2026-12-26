@@ -16,7 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import accepted, given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -68,7 +68,7 @@ class ExaTool(BaseTool):
             query: Search text (search)
             url: Page to compare with (find_similar)
             num_results: Most results (search, find_similar)
-            use_autoprompt: False to search for the exact query (search)
+            use_autoprompt: False to search for the exact query (search, only with exa-py 1)
             include_domains: Only these domains (search)
             exclude_domains: Not these domains (search)
             urls: Pages to read (get_contents)
@@ -107,7 +107,7 @@ class ExaTool(BaseTool):
             params = {
                 "query": query,
                 "num_results": num_results,
-                "use_autoprompt": use_autoprompt,
+                **accepted(self.client.search, use_autoprompt=use_autoprompt),  # exa-py 2 has no use_autoprompt
             }
             if include_domains:
                 params["include_domains"] = include_domains

@@ -12,7 +12,7 @@ Usage:
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._http import error_text, http_error
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,9 @@ class BaiduSearchTool(BaseTool):
             headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
             params = {"wd": query, "rn": num}
             resp = requests.get("https://www.baidu.com/s", headers=headers, params=params, timeout=10)
+            failed = http_error(resp, "Baidu")
+            if failed:
+                return [failed]
             soup = BeautifulSoup(resp.text, "html.parser")
             
             results = []

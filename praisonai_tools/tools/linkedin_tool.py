@@ -167,6 +167,8 @@ class LinkedInTool(BaseTool):
                 img_data = f.read()
         elif image_url:
             dl = requests.get(image_url)
+            if dl.status_code != 200:
+                return {"error": f"Image download failed: {dl.status_code}"}
             img_data = dl.content
         else:
             return {"error": "Could not read image"}

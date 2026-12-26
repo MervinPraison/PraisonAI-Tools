@@ -15,6 +15,7 @@ Environment Variables:
 import os
 import logging
 from typing import Any, Dict, Literal, Optional, Union
+from urllib.parse import quote
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -104,7 +105,7 @@ class JinaTool(BaseTool):
                 headers["Authorization"] = f"Bearer {self.api_key}"
             
             response = requests.get(
-                f"https://s.jina.ai/{query}",
+                f"https://s.jina.ai/{quote(query, safe='')}",
                 headers=headers,
                 timeout=30,
             )

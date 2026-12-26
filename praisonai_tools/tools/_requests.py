@@ -7,6 +7,7 @@
 
 import functools
 import inspect
+import io
 import logging
 
 import requests
@@ -29,8 +30,13 @@ NO_ANSWER = (
 
 
 def _limited(call, *args, upload=False, **kwargs):
-    kwargs.setdefault("timeout", UPLOAD_TIMEOUT if upload or kwargs.get("files") else REQUEST_TIMEOUT)
+    kwargs.setdefault("timeout", UPLOAD_TIMEOUT if upload else REQUEST_TIMEOUT)
     return call(*args, **kwargs)
+
+
+def _in_parts(body):
+    """A file object is sent in parts, and the limit counts for each. It would count for the whole of ``bytes``."""
+    return io.BytesIO(body) if isinstance(body, bytes) and body else body
 
 
 def get(url, **kwargs):
@@ -38,10 +44,15 @@ def get(url, **kwargs):
 
 
 def post(url, **kwargs):
-    return _limited(requests.post, url, **kwargs)
+    if not kwargs.get("files"):
+        return _limited(requests.post, url, **kwargs)
+    form = requests.Request("POST", url, data=kwargs.pop("data", None), files=kwargs.pop("files")).prepare()
+    headers = {**(kwargs.pop("headers", None) or {}), "Content-Type": form.headers["Content-Type"]}
+    return _limited(requests.post, url, upload=True, data=_in_parts(form.body), headers=headers, **kwargs)
 
 
 def put(url, **kwargs):
+    kwargs["data"] = _in_parts(kwargs.get("data"))
     return _limited(requests.put, url, upload=True, **kwargs)
 
 
@@ -68,7 +79,7 @@ def no_answer_as_error(function):
     def wrapper(*args, **kwargs):
         try:
             return function(*args, **kwargs)
-        except (requests.Timeout, requests.ConnectionError) as exc:
+        except (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as exc:
             logger.warning("%s got no answer: %s", function.__name__, error_text(exc))
             return {"error": NO_ANSWER}
 

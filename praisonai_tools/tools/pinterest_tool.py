@@ -102,7 +102,10 @@ class PinterestTool(BaseTool):
         elif image_base64:
             data["media_source"] = {"source_type": "image_base64", "data": image_base64, "content_type": "image/png"}
 
-        resp = requests.post(f"{API_BASE}/pins", headers=self._headers(), json=data)
+        resp = requests.post(
+            f"{API_BASE}/pins", headers=self._headers(), json=data,
+            timeout=requests.REQUEST_TIMEOUT if image_url else requests.UPLOAD_TIMEOUT,
+        )
         if resp.status_code in (200, 201):
             result = resp.json()
             return {"success": True, "pin_id": result.get("id"), "pin": result}
@@ -144,8 +147,10 @@ class PinterestTool(BaseTool):
 
         # Step 2: Upload video
         if video_url and upload_url:
-            video_data = requests.get(video_url).content
-            upload_resp = requests.put(upload_url, data=video_data, headers={"Content-Type": "video/mp4"})
+            dl = requests.get(video_url)
+            if dl.status_code != 200:
+                return {"error": f"Video download failed: {dl.status_code}"}
+            upload_resp = requests.put(upload_url, data=dl.content, headers={"Content-Type": "video/mp4"})
             if upload_resp.status_code not in (200, 201, 204):
                 return {"error": f"Video upload failed: {upload_resp.status_code}"}
 

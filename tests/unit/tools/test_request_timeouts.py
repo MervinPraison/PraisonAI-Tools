@@ -2,6 +2,7 @@
 
 import ast
 import socket
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +13,7 @@ import praisonai_tools
 from praisonai_tools import (
     FacebookTool, InstagramTool, LinkedInTool, MediumTool, OutlookTool, PinterestTool, ThreadsTool, TikTokTool,
 )
-from praisonai_tools.tools import _requests
+from praisonai_tools.tools import _requests, facebook_tool
 
 VERBS = {"get", "post", "put", "delete", "patch", "request"}
 PACKAGE = Path(praisonai_tools.__file__).parent
@@ -79,6 +80,20 @@ def test_no_answer_is_an_error_result(cls, settings, method, arguments, silent_s
     assert result == {"error": _requests.NO_ANSWER}
 
 
+@pytest.mark.parametrize("answer", [b"", b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n{"])
+def test_a_broken_connection_is_an_error_result(answer, monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        def serve():
+            connection = server.accept()[0]
+            with connection:
+                connection.recv(65536)
+                connection.sendall(answer)
+
+        threading.Thread(target=serve, daemon=True).start()
+        monkeypatch.setattr(facebook_tool, "GRAPH_API_BASE", f"http://127.0.0.1:{server.getsockname()[1]}")
+        assert FacebookTool(**FACEBOOK).post_text(text="a") == {"error": _requests.NO_ANSWER}
+
+
 def test_no_answer_when_publishing_after_the_first_step():
     created = MagicMock(status_code=200, json=lambda: {"id": "1"})
     with patch("requests.post", side_effect=[created, requests.ReadTimeout()]) as post, patch("time.sleep"):
@@ -102,6 +117,8 @@ def test_uploads_get_more_time(tmp_path):
     ok = MagicMock(status_code=200)
     ok.json.return_value = {"error": {"code": "ok"}, "data": {"publish_id": "1", "upload_url": URL}}
     with patch("requests.post", return_value=ok) as post, patch("requests.put", return_value=ok) as put:
+        FacebookTool(**FACEBOOK).post_video(video_url=URL)
+        assert post.call_args.kwargs["timeout"] == _requests.UPLOAD_TIMEOUT
         FacebookTool(**FACEBOOK).post_video(video_path=str(video))
         assert post.call_args.kwargs["timeout"] == _requests.UPLOAD_TIMEOUT
         TikTokTool(access_token="test-token").post_video(video_path=str(video))

@@ -82,6 +82,7 @@ class OutlookTool(BaseTool):
             self.client_id,
             authority=f"https://login.microsoftonline.com/{self.tenant_id}",
             token_cache=cache,
+            timeout=requests.REQUEST_TIMEOUT,
         )
 
         # Try cached token first
@@ -111,7 +112,7 @@ class OutlookTool(BaseTool):
 
         response = requests.request(method, url, headers=headers, json=json_body)
 
-        if response.status_code == 204:
+        if response.status_code in (202, 204):
             return {"success": True}
         if response.ok:
             return response.json()
@@ -123,7 +124,7 @@ class OutlookTool(BaseTool):
             "list": lambda: self.list_emails(**kwargs),
             "get": lambda: self.read_email(message_id=kwargs.get("message_id")),
             "send": lambda: self.send_email(**kwargs),
-            "search": lambda: self.search_emails(query=kwargs.get("query"), **kwargs),
+            "search": lambda: self.search_emails(**{"query": None, **kwargs}),
             "archive": lambda: self.archive_email(message_id=kwargs.get("message_id")),
             "draft": lambda: self.draft_email(**kwargs),
             "mark_read": lambda: self.mark_read(message_id=kwargs.get("message_id")),

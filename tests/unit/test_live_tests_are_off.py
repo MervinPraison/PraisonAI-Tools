@@ -14,13 +14,16 @@ LIVE = [
     "tests/test_n8n_integration.py::TestN8nIntegration::test_list_workflows_integration",
     "tests/test_registry_proxy.py::test_live_smoke",
     "praisonai_tools/recipe_tools/tests/test_llm_tool.py::TestLLMTool::test_complete_openai",
+    "praisonai_tools/recipe_tools/tests/test_llm_tool.py::TestLLMTool::test_complete_with_system",
+    "praisonai_tools/recipe_tools/tests/test_llm_tool.py::TestLLMTool::test_extract_json",
+    "praisonai_tools/recipe_tools/tests/test_llm_tool.py::TestConvenienceFunctions::test_llm_complete",
 ]
 
 
 def _pytest(*args, **env):
     done = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args],
-        cwd=ROOT, env={**os.environ, **env}, capture_output=True, text=True, timeout=100,
+        cwd=ROOT, env={**os.environ, "PYTEST_ADDOPTS": "", **env}, capture_output=True, text=True, timeout=100,
     )
     return done.stdout + done.stderr
 
@@ -29,8 +32,10 @@ def test_live_tests_run_only_when_asked_for():
     files = sorted({test.split("::")[0] for test in LIVE})
     plain = _pytest("--collect-only", *files)
     live = _pytest("--collect-only", "-m", "live", *files)
+    other = _pytest("--collect-only", "-m", "not requires_video_deps", *files)
     for test in LIVE:
         assert test not in plain
+        assert test not in other
         assert test in live
 
 

@@ -147,7 +147,7 @@ class TavilyTool(BaseTool):
             logger.error(f"Tavily search_context error: {error_text(e)}")
             return f"Error: {error_text(e)}"
     
-    def extract(self, urls: str) -> List[Dict[str, Any]]:
+    def extract(self, urls: Union[str, List[str]]) -> List[Dict[str, Any]]:
         """Extract content from URLs."""
         if not urls:
             return [{"error": "urls is required"}]
@@ -156,7 +156,7 @@ class TavilyTool(BaseTool):
             return [{"error": "TAVILY_API_KEY not configured"}]
         
         try:
-            url_list = [u.strip() for u in urls.split(",") if u.strip()]
+            url_list = [u.strip() for u in (urls.split(",") if isinstance(urls, str) else urls) if u.strip()]
             response = self.client.extract(urls=url_list)
             
             results = []
