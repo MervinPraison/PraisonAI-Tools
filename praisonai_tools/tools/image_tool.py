@@ -23,8 +23,10 @@ Environment Variables:
 
 import os
 import logging
+from contextlib import nullcontext
 from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools._transcription import is_openai_url
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -51,6 +53,18 @@ _GPT_IMAGE_QUALITY_MAP = {
     "high": "high",
     "auto": "auto",
 }
+
+
+def _picture(file: Any) -> tuple:
+    """The upload for an open picture. By name alone the client misses WebP on some systems."""
+    head = file.read(12)
+    file.seek(0)
+    for kind, found in (
+        ("png", head.startswith(b"\x89PNG")), ("jpeg", head.startswith(b"\xff\xd8")), ("webp", head[8:] == b"WEBP"),
+    ):
+        if found:
+            return os.path.basename(file.name), file, f"image/{kind}"
+    raise ValueError(f"Not a PNG, JPEG or WebP picture: {file.name}")
 
 
 class ImageTool(BaseTool):
@@ -142,6 +156,15 @@ class ImageTool(BaseTool):
             self._client = OpenAI(api_key=self.api_key)
         return self._client
     
+    def _retired_error(self) -> Optional[Dict[str, Any]]:
+        """Error result if the model is a DALL-E model and requests go to OpenAI itself."""
+        # A client that was set knows its server. A new one reads the variable.
+        base_url = getattr(self._client, "base_url", None) or os.getenv("OPENAI_BASE_URL")
+        if self.model.startswith("dall-e") and is_openai_url(str(base_url or "")):
+            return {"error": f"OpenAI retired {self.model} on May 12, 2026. "
+                             "Use a GPT-Image model, for example gpt-image-2.5-flare."}
+        return None
+    
     def run(
         self,
         prompt: str,
@@ -197,6 +220,10 @@ class ImageTool(BaseTool):
         if not self.api_key:
             return {"error": "OPENAI_API_KEY not configured"}
         
+        retired = self._retired_error()
+        if retired:
+            return retired
+        
         # Use defaults if not specified
         size = size or self.size
         quality = quality or self.quality
@@ -226,34 +253,36 @@ class ImageTool(BaseTool):
                 kwargs["quality"] = quality
                 kwargs["style"] = style
             
-            response = self.client.images.generate(**kwargs)
-            
-            images = []
-            for img in response.data:
-                image_data = {
-                    "url": getattr(img, "url", None),
-                    "revised_prompt": getattr(img, "revised_prompt", None),
-                }
-                b64_json = getattr(img, "b64_json", None)
-                if b64_json:
-                    image_data["b64_json"] = b64_json
-                images.append(image_data)
-                
-                # Save image if path specified
-                if self.save_path and (image_data["url"] or b64_json):
-                    self._save_image(image_data["url"], prompt, b64_json=b64_json)
-            
-            return {
-                "success": True,
-                "model": self.model,
-                "prompt": prompt,
-                "images": images,
-                "count": len(images),
-            }
+            return self._result(self.client.images.generate(**kwargs), prompt)
             
         except Exception as e:
             logger.error(f"Image generation error: {error_text(e)}")
             return {"error": error_text(e)}
+    
+    def _result(self, response: Any, prompt: str) -> Dict[str, Any]:
+        """Turn an answer of the images API into the result dict, and save the images."""
+        images = []
+        for img in response.data:
+            image_data = {
+                "url": getattr(img, "url", None),
+                "revised_prompt": getattr(img, "revised_prompt", None),
+            }
+            b64_json = getattr(img, "b64_json", None)
+            if b64_json:
+                image_data["b64_json"] = b64_json
+            images.append(image_data)
+            
+            # Save image if path specified
+            if self.save_path and (image_data["url"] or b64_json):
+                self._save_image(image_data["url"], prompt, b64_json=b64_json)
+        
+        return {
+            "success": True,
+            "model": self.model,
+            "prompt": prompt,
+            "images": images,
+            "count": len(images),
+        }
     
     def _save_image(self, url: Optional[str], prompt: str, b64_json: Optional[str] = None) -> Optional[str]:
         """Save image from URL (or base64 data) to local file.
@@ -273,9 +302,7 @@ class ImageTool(BaseTool):
             # Create filename from prompt hash
             prompt_hash = hashlib.md5(prompt.encode()).hexdigest()[:8]
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"image_{timestamp}_{prompt_hash}.png"
-            
-            filepath = os.path.join(self.save_path, filename)
+            base = os.path.join(self.save_path, f"image_{timestamp}_{prompt_hash}")
             os.makedirs(self.save_path, exist_ok=True)
             
             if url:
@@ -287,8 +314,16 @@ class ImageTool(BaseTool):
                 import base64
                 content = base64.b64decode(b64_json)
             
-            with open(filepath, "wb") as f:
-                f.write(content)
+            # "x" never overwrites a picture of the same or another request
+            filepath, number = f"{base}.png", 1
+            while True:
+                try:
+                    with open(filepath, "xb") as f:
+                        f.write(content)
+                    break
+                except FileExistsError:
+                    number += 1
+                    filepath = f"{base}_{number}.png"
             
             logger.info(f"Image saved to {filepath}")
             return filepath
@@ -302,47 +337,48 @@ class ImageTool(BaseTool):
         image_path: str,
         prompt: str,
         mask_path: Optional[str] = None,
-        size: str = "1024x1024",
+        size: Optional[str] = None,
         n: int = 1,
+        quality: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Edit an existing image (DALL-E 2 only).
+        """Edit an existing image.
         
         Args:
-            image_path: Path to the image to edit
+            image_path: Path to the image to edit (PNG, WebP or JPEG)
             prompt: Description of the edit
-            mask_path: Optional mask image (transparent areas will be edited)
-            size: Output size
-            n: Number of variations
+            mask_path: Optional PNG of the same size (fully transparent areas will be edited)
+            size: Output size (overrides default)
+            n: Number of images to generate
+            quality: Image quality (overrides default)
             
         Returns:
-            Dict with edited image URLs
+            Dict with the edited images, in the same form as generate()
         """
-        if self.model != "dall-e-2":
-            return {"error": "Image editing is only supported with DALL-E 2"}
+        if not prompt:
+            return {"error": "Prompt is required"}
         
-        if not os.path.exists(image_path):
+        retired = self._retired_error()
+        if retired:
+            return retired
+        
+        if not os.path.isfile(image_path):
             return {"error": f"Image not found: {image_path}"}
+        if mask_path and not os.path.isfile(mask_path):
+            return {"error": f"Mask not found: {mask_path}"}
+        
+        kwargs = {"model": self.model, "prompt": prompt, "size": size or self.size, "n": n}
+        if self._is_gpt_image_model():
+            quality = quality or self.quality
+            if quality not in _GPT_IMAGE_QUALITY_MAP:
+                return {"error": f"Invalid quality for {self.model}: {quality}. Use one of {list(_GPT_IMAGE_QUALITY_MAP)}"}
+            kwargs["quality"] = _GPT_IMAGE_QUALITY_MAP[quality]
         
         try:
-            kwargs = {
-                "image": open(image_path, "rb"),
-                "prompt": prompt,
-                "size": size,
-                "n": n,
-            }
-            
-            if mask_path and os.path.exists(mask_path):
-                kwargs["mask"] = open(mask_path, "rb")
-            
-            response = self.client.images.edit(**kwargs)
-            
-            images = [{"url": img.url} for img in response.data]
-            
-            return {
-                "success": True,
-                "images": images,
-                "count": len(images),
-            }
+            with open(image_path, "rb") as image, (open(mask_path, "rb") if mask_path else nullcontext()) as mask:
+                if mask:
+                    kwargs["mask"] = _picture(mask)
+                response = self.client.images.edit(image=_picture(image), **kwargs)
+            return self._result(response, prompt)
             
         except Exception as e:
             logger.error(f"Image edit error: {error_text(e)}")
@@ -354,7 +390,9 @@ class ImageTool(BaseTool):
         size: str = "1024x1024",
         n: int = 1,
     ) -> Dict[str, Any]:
-        """Create variations of an image (DALL-E 2 only).
+        """Create variations of an image with a server that still offers dall-e-2.
+        
+        OpenAI itself has no such function any more. Use edit() with a prompt there.
         
         Args:
             image_path: Path to the source image
@@ -364,26 +402,17 @@ class ImageTool(BaseTool):
         Returns:
             Dict with variation image URLs
         """
-        if self.model != "dall-e-2":
-            return {"error": "Image variations are only supported with DALL-E 2"}
+        if self.model != "dall-e-2" or self._retired_error():
+            return {"error": "OpenAI no longer offers image variations. "
+                             "Use edit() with a GPT-Image model and a prompt that describes the variation."}
         
-        if not os.path.exists(image_path):
+        if not os.path.isfile(image_path):
             return {"error": f"Image not found: {image_path}"}
         
         try:
-            response = self.client.images.create_variation(
-                image=open(image_path, "rb"),
-                size=size,
-                n=n,
-            )
-            
-            images = [{"url": img.url} for img in response.data]
-            
-            return {
-                "success": True,
-                "images": images,
-                "count": len(images),
-            }
+            with open(image_path, "rb") as image:
+                response = self.client.images.create_variation(image=image, size=size, n=n)
+            return self._result(response, "variation")
             
         except Exception as e:
             logger.error(f"Image variation error: {error_text(e)}")
