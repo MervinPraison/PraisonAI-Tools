@@ -1,9 +1,100 @@
 """Shared parts of the SQL database tools."""
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+import re
+import threading
+import weakref
+from contextlib import contextmanager, suppress
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+
+ONE_STATEMENT = ("query() runs one statement. Run several one by one, and leave out comments and "
+                 "backslashes when a text holds a semicolon")
+USE_EXECUTE = "Use execute() for statements that change data"
+ONLY_READS = f"query() only reads. {USE_EXECUTE}"
+_UNCLEAR = re.compile(r"--|/\*|#|`|\$")  # after one of these a quote may be no quote
+OPEN = "A transaction is open on this connection. Commit it or roll it back, then call query()"
+_READS = "select|with|show|desc|describe|values|table"  # and explain
+_SKIP = r"(?:[\s(]|--[^\r\n]*\r?\n|/\*(?!M?!)(?:(?!\*/|/\*).)*\*/)*"  # spaces, brackets and comments
+_LOCKS: "weakref.WeakKeyDictionary[Any, Any]" = weakref.WeakKeyDictionary()
+
+
+def lock(conn: Any) -> Any:
+    """The lock of a connection: one call at a time uses its transaction."""
+    return _LOCKS.setdefault(conn, threading.RLock())
+
+
+def check_reads(sql: str, more: str = "") -> None:
+    """Raise unless ``sql`` starts with a word that reads: one for all tools, or one of ``more`` (``"from|pivot"``)."""
+    words = rf"(?:{_READS}{more and '|'}{more})\b"
+    # EXPLAIN ANALYZE runs the statement, so the word after it counts too
+    first = rf"{_SKIP}(?:(?:explain\b{_SKIP}(?:analy[sz]e\b{_SKIP})?)?{words}|explain\b(?!.*analy[sz]e))"
+    if not re.match(first, sql, re.IGNORECASE | re.DOTALL):
+        raise ValueError(ONLY_READS)
+
+
+def _status(conn: Any) -> Any:
+    """The transaction of a psycopg2 connection: 2 is open, 3 has failed."""
+    return getattr(getattr(conn, "info", None), "transaction_status", None)
+
+
+@contextmanager
+def change(conn: Any):
+    """Run the block alone on ``conn``. A PostgreSQL transaction that failed ends, so that the next call works."""
+    with lock(conn):
+        try:
+            yield
+        except Exception:
+            if _status(conn) == 3:
+                conn.rollback()
+            raise
+
+
+@contextmanager
+def read_only(conn: Any, sql: str = "", begin: Optional[Callable[[], Any]] = None):
+    """Run the block in a read-only transaction that ends with it, after a check that ``sql`` is one statement.
+
+    ``begin`` starts the transaction of a MySQL connection. Without it, ``conn`` is a psycopg2 connection.
+    """
+    if sql:
+        check_reads(sql)
+    code = re.sub(r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if begin else ""), "''", sql)
+    if "\\" in sql or _UNCLEAR.search(code):
+        code = sql
+    if ";" in code.rstrip("; \t\r\n"):
+        raise ValueError(ONE_STATEMENT)
+    if begin and re.search(r"into\b", code, re.IGNORECASE):  # also 1INTO
+        raise ValueError("query() only reads. Use execute() for SELECT ... INTO, and leave out comments with that word")
+    with lock(conn):
+        # mysql.connector has in_transaction, pymysql has server_status
+        if _status(conn) == 2 or begin and (
+                getattr(conn, "in_transaction", False) or getattr(conn, "server_status", 0) & 1):
+            raise ValueError(OPEN)
+        conn.rollback()
+        try:
+            if begin:
+                begin()
+            else:
+                conn.readonly = True
+            yield
+        except Exception as e:
+            if re.search("read.only", str(e), re.IGNORECASE):
+                raise ValueError(f"{str(e).strip()}. {USE_EXECUTE}") from e
+            raise
+        finally:
+            with suppress(Exception):  # a lost connection must not hide the error of the block
+                conn.rollback()
+                if not begin:
+                    conn.readonly = None
+
+
+def identifier(name: str, quote: str = '"') -> str:
+    """``name`` when it is the name of a table or column, such as ``users``, ``app.users`` or ``"My Table"``."""
+    part = rf"(?:[\w$]+|{quote}[^{quote}\\;]+{quote})"
+    if not re.fullmatch(rf"{part}(?:\.{part})*", name):
+        raise ValueError(f"Not a table or column name: {name[:80]}")
+    return name
 
 
 # No docstring: BaseTool would read it into the tool schema.
@@ -33,13 +124,15 @@ class CursorSQLTool(BaseTool):
     _logger: logging.Logger
     
     def query(self, sql: str) -> List[Dict[str, Any]]:
-        """Execute SQL query."""
+        """Execute one SQL query that reads."""
         if not sql:
             return [{"error": "sql is required"}]
         
         try:
-            with self.conn.cursor() as cursor:
+            with self._reading(sql), self.conn.cursor() as cursor:
                 cursor.execute(sql)
+                if not cursor.description:
+                    raise ValueError(ONLY_READS)
                 columns = [desc[0] for desc in cursor.description]
                 return [dict(zip(columns, row)) for row in cursor.fetchall()]
         except Exception as e:
@@ -52,13 +145,16 @@ class CursorSQLTool(BaseTool):
             return {"error": "sql is required"}
         
         try:
-            with self.conn.cursor() as cursor:
+            with change(self.conn), self.conn.cursor() as cursor:
                 cursor.execute(sql)
                 self.conn.commit()
                 return self._executed(cursor)
         except Exception as e:
             self._logger.error(f"{self._label} execute error: {e}")
             return {"error": str(e)}
+    
+    def _reading(self, sql: str) -> Any:
+        return read_only(self.conn, sql)
     
     def _executed(self, cursor) -> Dict[str, Any]:
         return {"success": True}

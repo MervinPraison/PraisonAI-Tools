@@ -68,6 +68,10 @@ class SingleStoreTool(_sql.CursorSQLTool):
     
     run = _sql.run
     
+    def _reading(self, sql: str) -> Any:
+        # SingleStore has no read-only transactions
+        return _sql.read_only(self.conn, sql, begin=self.conn.begin)
+    
     def _executed(self, cursor) -> Dict[str, Any]:
         return {"success": True, "affected_rows": cursor.rowcount}
     

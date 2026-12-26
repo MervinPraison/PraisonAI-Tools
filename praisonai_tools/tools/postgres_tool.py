@@ -29,8 +29,10 @@ Environment Variables:
 
 import os
 import logging
+from contextlib import closing
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -126,7 +128,7 @@ class PostgresTool(BaseTool):
             return {"error": f"Unknown action: {action}"}
     
     def query(self, sql: str, limit: int = 100) -> List[Dict[str, Any]]:
-        """Execute SELECT query and return results.
+        """Execute one SELECT query in a read-only transaction and return results.
         
         Args:
             sql: SQL SELECT query
@@ -144,22 +146,20 @@ class PostgresTool(BaseTool):
             return [{"error": "Only SELECT queries allowed. Use execute() for other statements."}]
         
         try:
-            conn = self._get_connection()
-            cursor = conn.cursor()
-            
             # Add LIMIT if not present
             if "LIMIT" not in sql_upper:
-                sql = f"{sql.rstrip(';')} LIMIT {limit}"
+                sql = sql.rstrip("; \t\r\n") + f" LIMIT {limit}"
             
-            cursor.execute(sql)
-            columns = [desc[0] for desc in cursor.description]
-            rows = cursor.fetchall()
+            conn = self._get_connection()
+            with _sql.read_only(conn, sql), closing(conn.cursor()) as cursor:
+                cursor.execute(sql)
+                columns = [desc[0] for desc in cursor.description]
+                rows = cursor.fetchall()
             
             results = []
             for row in rows:
                 results.append(dict(zip(columns, row)))
             
-            cursor.close()
             return results
         except Exception as e:
             logger.error(f"PostgreSQL query error: {e}")
@@ -179,18 +179,16 @@ class PostgresTool(BaseTool):
         
         try:
             conn = self._get_connection()
-            cursor = conn.cursor()
-            
-            cursor.execute(sql)
-            rowcount = cursor.rowcount
-            conn.commit()
-            
-            cursor.close()
+            with _sql.lock(conn), closing(conn.cursor()) as cursor:
+                cursor.execute(sql)
+                rowcount = cursor.rowcount
+                conn.commit()
             return {"success": True, "rows_affected": rowcount}
         except Exception as e:
             logger.error(f"PostgreSQL execute error: {e}")
             if self._conn:
-                self._conn.rollback()
+                with _sql.lock(self._conn):
+                    self._conn.rollback()
             return {"error": str(e)}
     
     def list_tables(self, schema: str = "public") -> List[Dict[str, Any]]:
@@ -211,10 +209,9 @@ class PostgresTool(BaseTool):
         
         try:
             conn = self._get_connection()
-            cursor = conn.cursor()
-            
-            cursor.execute(sql, (schema,))
-            rows = cursor.fetchall()
+            with _sql.read_only(conn), closing(conn.cursor()) as cursor:
+                cursor.execute(sql, (schema,))
+                rows = cursor.fetchall()
             
             tables = []
             for row in rows:
@@ -223,7 +220,6 @@ class PostgresTool(BaseTool):
                     "table_type": row[1],
                 })
             
-            cursor.close()
             return tables
         except Exception as e:
             logger.error(f"PostgreSQL list_tables error: {e}")
@@ -251,10 +247,9 @@ class PostgresTool(BaseTool):
         
         try:
             conn = self._get_connection()
-            cursor = conn.cursor()
-            
-            cursor.execute(sql, (schema, table))
-            rows = cursor.fetchall()
+            with _sql.read_only(conn), closing(conn.cursor()) as cursor:
+                cursor.execute(sql, (schema, table))
+                rows = cursor.fetchall()
             
             if not rows:
                 return {"error": f"Table '{table}' not found"}
@@ -268,7 +263,6 @@ class PostgresTool(BaseTool):
                     "default": row[3],
                 })
             
-            cursor.close()
             return {
                 "table": table,
                 "schema": schema,
