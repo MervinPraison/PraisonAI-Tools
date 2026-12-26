@@ -27,6 +27,7 @@ class BraveSearchTool(BaseTool):
     
     name = "brave_search"
     description = "Search the web using Brave Search API."
+    approval_actions = {"search": None, "news": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("BRAVE_API_KEY")

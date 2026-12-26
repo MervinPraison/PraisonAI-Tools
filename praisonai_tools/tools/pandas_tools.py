@@ -42,6 +42,12 @@ def _convert_to_serializable(obj: Any) -> Any:
 
 class PandasTools:
     """Tools for data manipulation and analysis using pandas."""
+
+    approval_actions = {
+        "write_csv": "high", "write_excel": "high",
+        "read_csv": None, "read_excel": None, "filter_data": None, "get_summary": None, "group_by": None,
+        "pivot_table": None,
+    }
     
     def __init__(self):
         """Initialize PandasTools and check for pandas installation."""

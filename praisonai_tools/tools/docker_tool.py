@@ -41,6 +41,13 @@ class DockerTool(BaseTool):
     name = "docker"
     description = "Manage Docker containers - list, run, stop, and execute commands."
     annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
+    # For a method passed as a tool. The tool as a whole asks at every call, see ``annotations``.
+    approval_actions = {
+        "run_container": "high", "stop_container": "high", "remove_container": "high",
+        "exec_command": "high", "pull_image": "medium",
+        "list_containers": None, "list_images": None, "logs": None, "info": None, "get_logs": None,
+        "get_info": None,
+    }
     
     def __init__(
         self,

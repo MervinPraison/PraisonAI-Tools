@@ -27,6 +27,7 @@ class WeaviateTool(BaseTool):
     
     name = "weaviate"
     description = "Store and query vectors in Weaviate."
+    approval_actions = {"add": "medium", "search": None, "vector_search": None, "get_schema": None}
     
     def __init__(
         self,

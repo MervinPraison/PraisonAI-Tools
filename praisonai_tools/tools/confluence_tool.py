@@ -28,6 +28,7 @@ class ConfluenceTool(BaseTool):
     
     name = "confluence"
     description = "Manage Confluence pages and spaces."
+    approval_actions = {"create_page": "medium", "search": None, "get_page": None, "list_spaces": None}
     
     def __init__(
         self,

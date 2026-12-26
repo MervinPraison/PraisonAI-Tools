@@ -27,6 +27,10 @@ class QdrantTool(BaseTool):
     
     name = "qdrant"
     description = "Store and query vectors in Qdrant."
+    approval_actions = {
+        "upsert": "medium", "delete": "high", "create_collection": "medium",
+        "search": None, "get_collection": None, "list_collections": None,
+    }
     
     def __init__(
         self,

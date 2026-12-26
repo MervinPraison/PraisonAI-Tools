@@ -18,6 +18,11 @@ import json
 
 class WikipediaTools:
     """Tools for accessing and searching Wikipedia content."""
+
+    approval_actions = {
+        "wiki_search": None, "wiki_summary": None, "wiki_page": None, "get_sections": None,
+        "wiki_random": None, "wiki_language": None,
+    }
     
     def __init__(self):
         """Initialize WikipediaTools and check for wikipedia package."""

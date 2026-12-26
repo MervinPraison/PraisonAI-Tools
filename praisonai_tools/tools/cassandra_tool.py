@@ -28,6 +28,7 @@ class CassandraTool(BaseTool):
     
     name = "cassandra"
     description = "Apache Cassandra database operations."
+    approval_actions = {"query": "high", "execute": "high"}
     
     def __init__(
         self,

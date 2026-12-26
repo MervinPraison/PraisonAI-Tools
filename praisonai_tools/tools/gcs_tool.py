@@ -26,6 +26,10 @@ class GCSTool(BaseTool):
     
     name = "gcs"
     description = "Google Cloud Storage bucket and object operations."
+    approval_actions = {
+        "upload": "medium", "delete": "high",
+        "list_buckets": None, "list_objects": None, "download": None,
+    }
     
     def __init__(self, project_id: Optional[str] = None):
         self.project_id = project_id or os.getenv("GOOGLE_CLOUD_PROJECT")

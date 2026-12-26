@@ -32,6 +32,10 @@ class SQLiteVectorTool(BaseTool):
     
     name = "sqlite_vector"
     description = "Store and query vectors in SQLite. Zero external dependencies."
+    approval_actions = {
+        "add": "medium", "delete": "high", "create_collection": "medium", "clear": "high",
+        "query": None, "get": None, "list_collections": None, "count": None, "close": None,
+    }
     
     def __init__(self, path: Optional[str] = None):
         """

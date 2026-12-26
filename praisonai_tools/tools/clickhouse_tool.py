@@ -31,6 +31,7 @@ class ClickHouseTool(BaseTool):
     
     name = "clickhouse"
     description = "ClickHouse database operations."
+    approval_actions = {"query": "high", "execute": "high", "list_tables": None}
     
     def __init__(
         self,

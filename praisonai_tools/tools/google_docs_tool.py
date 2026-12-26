@@ -61,6 +61,7 @@ class GoogleDocsTool(BaseTool):
 
     name = "google_docs"
     description = "Read, create and add text to Google Docs."
+    approval_actions = {"create_document": "medium", "append_text": "medium", "read_document": None}
 
     def __init__(self, credentials_file: Optional[str] = None, token_file: Optional[str] = None):
         self.credentials_file = credentials_file or os.getenv("GOOGLE_DOCS_CREDENTIALS", "credentials.json")

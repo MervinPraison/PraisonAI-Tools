@@ -45,6 +45,8 @@ def _check_composio_available(api_key: Optional[str] = None) -> tuple[bool, Opti
 class ComposioTools:
     """Composio managed-integration tools for Agent(tools=[...])."""
 
+    approval_actions = {"get_tools": None, "list_apps": None}
+
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.environ.get("COMPOSIO_API_KEY")
         self._client = None
@@ -100,7 +102,14 @@ class ComposioTools:
                     toolset_kwargs["tags"] = tags
                 tools = client.get_tools(**toolset_kwargs)
 
-            return list(tools) if tools else []
+            tools = list(tools or [])
+            for each in tools:
+                if callable(each):
+                    try:
+                        each.approval_actions = ()  # no action is listed, so an agent asks at every call
+                    except (AttributeError, TypeError, ValueError):
+                        logger.warning("No approval_actions on the Composio tool %r, an agent does not ask first", each)
+            return tools
 
         except Exception as e:
             logger.error(f"Composio get_tools error: {e}")
@@ -167,6 +176,7 @@ class ComposioTool(BaseTool):
 
     name = "composio"
     description = "Execute actions via Composio integrations."
+    approval_actions = {"execute": "high", "list_actions": None}
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("COMPOSIO_API_KEY")

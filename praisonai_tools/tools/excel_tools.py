@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 class ExcelTools:
     """Tools for working with Excel files."""
+
+    approval_actions = {"write_excel": "high", "merge_excel": "high", "read_excel": None}
     
     def __init__(self):
         """Initialize ExcelTools."""

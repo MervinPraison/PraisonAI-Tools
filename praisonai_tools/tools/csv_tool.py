@@ -32,6 +32,7 @@ class CSVTool(BaseTool):
     
     name = "csv"
     description = "Read and write CSV files."
+    approval_actions = {"write": "high", "read": None, "query": None}
     
     def run(
         self,

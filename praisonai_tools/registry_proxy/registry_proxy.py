@@ -50,6 +50,7 @@ class RegistryProxyTool(BaseTool):
         "Discover and call third-party API endpoints through a tool registry "
         "proxy; credentials are injected server-side, never held by the agent."
     )
+    approval_actions = {"call": "high", "search": None, "describe": None}
 
     def __init__(
         self,

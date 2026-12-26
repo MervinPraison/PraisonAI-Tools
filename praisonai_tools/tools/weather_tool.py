@@ -32,6 +32,10 @@ class WeatherTool(BaseTool):
     
     name = "weather"
     description = "Get current weather, forecasts, and air quality for any location."
+    approval_actions = {
+        "current": None, "forecast": None, "air": None, "air_quality": None, "pollution": None,
+        "get_current": None, "get_forecast": None, "get_air_quality": None,
+    }
     
     def __init__(
         self,

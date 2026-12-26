@@ -28,6 +28,7 @@ class TwilioTool(BaseTool):
     
     name = "twilio"
     description = "Send SMS messages and make calls using Twilio."
+    approval_actions = {"send_sms": "high", "send_whatsapp": "high", "make_call": "high", "get_messages": None}
     
     def __init__(
         self,

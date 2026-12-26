@@ -27,6 +27,7 @@ class GiphyTool(BaseTool):
     
     name = "giphy"
     description = "Search and get GIFs from Giphy."
+    approval_actions = {"search": None, "trending": None, "random": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("GIPHY_API_KEY")

@@ -26,6 +26,10 @@ class WebexTool(BaseTool):
     
     name = "webex"
     description = "Manage Webex meetings and messages."
+    approval_actions = {
+        "send_message": "high", "create_meeting": "medium",
+        "list_rooms": None, "list_meetings": None,
+    }
     
     def __init__(self, access_token: Optional[str] = None):
         self.access_token = access_token or os.getenv("WEBEX_ACCESS_TOKEN")

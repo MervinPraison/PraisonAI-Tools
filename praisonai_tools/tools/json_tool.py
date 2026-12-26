@@ -23,6 +23,7 @@ class JSONTool(BaseTool):
     
     name = "json"
     description = "Read and write JSON files."
+    approval_actions = {"write": "high", "read": None, "query": None}
     
     def run(
         self,

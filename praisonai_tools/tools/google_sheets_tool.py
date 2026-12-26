@@ -29,6 +29,7 @@ class GoogleSheetsTool(BaseTool):
     
     name = "google_sheets"
     description = "Read and write Google Sheets data."
+    approval_actions = {"write": "medium", "append": "medium", "read": None}
     
     def __init__(
         self,

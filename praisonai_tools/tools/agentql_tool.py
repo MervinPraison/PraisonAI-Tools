@@ -26,6 +26,7 @@ class AgentQLTool(BaseTool):
     
     name = "agentql"
     description = "Web scraping using AgentQL queries."
+    approval_actions = {"query": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("AGENTQL_API_KEY")

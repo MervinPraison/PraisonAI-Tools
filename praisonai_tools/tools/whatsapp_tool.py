@@ -27,6 +27,7 @@ class WhatsAppTool(BaseTool):
     
     name = "whatsapp"
     description = "Send messages via WhatsApp Business API."
+    approval_actions = {"send": "high", "send_template": "high", "send_message": "high"}
     
     def __init__(
         self,

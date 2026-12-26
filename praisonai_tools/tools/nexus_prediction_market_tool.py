@@ -36,6 +36,10 @@ class NexusPredictionMarketTool(BaseTool):
     - Arbitrage opportunity identification
     - Prediction market trend monitoring
     """
+    approval_actions = {
+        "get_market_data": None, "check_arbitrage": None, "get_agent_info": None,
+        "check_arbitrage_opportunities": None,
+    }
     
     def __init__(self, source_name: Optional[str] = None, api_key: Optional[str] = None):
         """Initialize the NEXUS Prediction Market Tool.

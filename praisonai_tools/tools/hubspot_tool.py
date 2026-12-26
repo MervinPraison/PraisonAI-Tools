@@ -29,6 +29,7 @@ class HubSpotTool(BaseTool):
 
     name = "hubspot"
     description = "Look up HubSpot CRM contacts — get, search."
+    approval_actions = {"get_contact": None, "search_contacts": None}
 
     def __init__(self, access_token: Optional[str] = None, max_retries: int = 3):
         self.access_token = access_token or os.getenv("HUBSPOT_ACCESS_TOKEN")

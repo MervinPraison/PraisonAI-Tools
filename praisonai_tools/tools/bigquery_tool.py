@@ -26,6 +26,7 @@ class BigQueryTool(BaseTool):
     
     name = "bigquery"
     description = "Google BigQuery SQL operations."
+    approval_actions = {"query": "high", "list_datasets": None, "list_tables": None}
     
     def __init__(self, project_id: Optional[str] = None):
         self.project_id = project_id or os.getenv("GOOGLE_CLOUD_PROJECT")

@@ -26,6 +26,7 @@ class ReplicateTool(BaseTool):
     
     name = "replicate"
     description = "Run ML models on Replicate."
+    approval_actions = {"run_model": "high"}
     
     def __init__(self, api_token: Optional[str] = None):
         self.api_token = api_token or os.getenv("REPLICATE_API_TOKEN")

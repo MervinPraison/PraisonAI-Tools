@@ -27,6 +27,7 @@ class BitbucketTool(BaseTool):
     
     name = "bitbucket"
     description = "Manage Bitbucket repositories and pull requests."
+    approval_actions = {"list_repos": None, "get_repo": None, "list_prs": None}
     
     def __init__(
         self,

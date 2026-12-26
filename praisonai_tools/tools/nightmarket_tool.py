@@ -37,6 +37,7 @@ class NightmarketTool(BaseTool):
         "details, and call services with optional automatic x402 payment "
         "via CrowPay."
     )
+    approval_actions = {"call_service": "high", "search": None, "get_service": None}
 
     def __init__(self, crowpay_api_key: Optional[str] = None):
         self.crowpay_api_key = crowpay_api_key or os.getenv("CROWPAY_API_KEY")

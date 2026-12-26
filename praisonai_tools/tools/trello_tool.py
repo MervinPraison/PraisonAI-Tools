@@ -28,6 +28,10 @@ class TrelloTool(BaseTool):
     
     name = "trello"
     description = "Manage Trello boards, lists, and cards."
+    approval_actions = {
+        "create_card": "medium",
+        "list_boards": None, "get_board": None, "list_lists": None, "list_cards": None, "get_card": None,
+    }
     
     def __init__(
         self,

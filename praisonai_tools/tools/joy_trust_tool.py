@@ -75,6 +75,10 @@ class JoyTrustTool(BaseTool):
     
     name = "joy_trust"
     description = "Check agent trust scores using Joy Trust Network with automatic handoff integration."
+    approval_actions = {
+        "configure": "medium",
+        "check_trust": None, "verify_handoff": None, "verify_handoff_safety": None,
+    }
     
     def __init__(self, api_key: Optional[str] = None, config: Optional[TrustConfig] = None):
         self.api_key = api_key or os.getenv("JOY_TRUST_API_KEY")

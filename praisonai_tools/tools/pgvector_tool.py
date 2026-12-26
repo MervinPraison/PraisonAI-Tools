@@ -30,6 +30,7 @@ class PGVectorTool(BaseTool):
     
     name = "pgvector"
     description = "Vector operations using PostgreSQL with pgvector."
+    approval_actions = {"insert": "medium", "search": "high"}
     
     def __init__(
         self,

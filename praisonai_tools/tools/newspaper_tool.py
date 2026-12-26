@@ -22,6 +22,7 @@ class NewspaperTool(BaseTool):
     
     name = "newspaper"
     description = "Extract articles from news websites."
+    approval_actions = {"extract": None, "build_source": None}
     
     def run(
         self,

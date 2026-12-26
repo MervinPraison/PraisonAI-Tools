@@ -28,6 +28,10 @@ class MediumTool(BaseTool):
 
     name = "medium"
     description = "Publish posts to Medium."
+    approval_actions = {
+        "publish_post": "high", "publish_to_publication": "high",
+        "get_user": None, "list_publications": None,
+    }
 
     def __init__(self, token: Optional[str] = None):
         self.token = token or os.getenv("MEDIUM_TOKEN")

@@ -35,6 +35,10 @@ class CrowPayTool(BaseTool):
         "Handle AI agent payments — wallet setup, x402 payment authorization, "
         "credit card payments, approval polling, and settlement."
     )
+    approval_actions = {
+        "setup": "medium", "authorize": "high", "authorize_card": "high", "settle": "high",
+        "poll_status": None,
+    }
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("CROWPAY_API_KEY")

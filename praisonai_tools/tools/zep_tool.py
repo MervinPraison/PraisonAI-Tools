@@ -27,6 +27,7 @@ class ZepTool(BaseTool):
     
     name = "zep"
     description = "Memory management using Zep."
+    approval_actions = {"add_memory": "medium", "get_memory": None, "search_memory": None}
     
     def __init__(
         self,

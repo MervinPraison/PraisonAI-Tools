@@ -25,6 +25,7 @@ class SerplyTool(BaseTool):
 
     name = "serply"
     description = "Search Google Scholar for papers, authors, and citation counts using the Serply API."
+    approval_actions = {"scholar": None}
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("SERPLY_API_KEY")

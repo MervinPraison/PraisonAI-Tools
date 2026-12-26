@@ -28,6 +28,10 @@ class DynamoDBTool(BaseTool):
     
     name = "dynamodb"
     description = "AWS DynamoDB database operations."
+    approval_actions = {
+        "put_item": "medium", "delete_item": "high",
+        "scan": None, "get_item": None, "query": None, "list_tables": None,
+    }
     
     def __init__(self, region: Optional[str] = None):
         self.region = region or os.getenv("AWS_REGION", "us-east-1")

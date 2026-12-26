@@ -17,6 +17,11 @@ from datetime import datetime
 
 class JSONTools:
     """Tools for working with JSON files."""
+
+    approval_actions = {
+        "write_json": "high", "merge_json": "high",
+        "read_json": None, "validate_json": None, "analyze_json": None, "transform_json": None,
+    }
     
     def __init__(self):
         """Initialize JSONTools."""

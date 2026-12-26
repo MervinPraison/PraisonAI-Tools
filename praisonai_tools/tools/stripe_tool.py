@@ -55,6 +55,10 @@ class StripeTool(BaseTool):
         "Retrieve Stripe customers and payment intents, list payment links, "
         "and create payment links with required correlation metadata."
     )
+    approval_actions = {
+        "create_payment_link": "high",
+        "get_customer": None, "get_payment_intent": None, "list_payment_links": None,
+    }
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = (

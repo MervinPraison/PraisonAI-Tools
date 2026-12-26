@@ -30,6 +30,7 @@ class SurrealDBTool(BaseTool):
     
     name = "surrealdb"
     description = "SurrealDB database operations."
+    approval_actions = {"query": "high", "create": "high", "select": "high"}
     
     def __init__(
         self,

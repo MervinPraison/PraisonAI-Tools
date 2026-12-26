@@ -30,6 +30,11 @@ class RedisTool(BaseTool):
     
     name = "redis"
     description = "Get, set, and manage Redis keys."
+    approval_actions = {
+        "set": "medium", "delete": "high", "expire": "medium", "hset": "medium", "lpush": "medium",
+        "get": None, "keys": None, "exists": None, "ttl": None, "hget": None, "hgetall": None,
+        "lrange": None, "info": None,
+    }
     
     def __init__(
         self,

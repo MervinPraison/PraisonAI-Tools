@@ -27,6 +27,7 @@ class CalComTool(BaseTool):
     
     name = "calcom"
     description = "Manage Cal.com scheduling and bookings."
+    approval_actions = {"list_bookings": None, "list_event_types": None, "get_availability": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("CALCOM_API_KEY")

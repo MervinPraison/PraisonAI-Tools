@@ -710,6 +710,26 @@ A script that runs without a person has to say that the tools may run, or each c
 `PRAISONAI_AUTO_APPROVE=true` in its environment, or use `Agent(approval=True, ...)`. The variable
 approves every tool in that process, `approval=True` every tool of that agent. Calls from your own code, such as `ShellTool().execute("ls")`, do not ask.
 
+### Tools That Send, Write, Delete or Pay
+
+```python
+from praisonaiagents import Agent
+from praisonai_tools import SlackTool
+
+agent = Agent(instructions="You look after our channel", tools=[SlackTool()])
+agent.start("Read the last messages in #team and post a summary")  # reads at once, asks before it posts
+```
+
+`approval_actions` of a tool class gives each action the level at which an agent asks first, or `None` for a read,
+which does not ask. An action that is not listed asks. A method passed as a tool (`tools=[SlackTool().send_message]`)
+follows the same list. `DockerTool` asks at every call. In a subclass whose own `run()` only reads, set
+`approval_actions = None`. The module functions, such as `send_slack_message`, keep their behaviour.
+Needs `praisonaiagents` 1.12.0 or later.
+
+In a script that runs without a person, use `Agent(approval=True, ...)` or `PRAISONAI_AUTO_APPROVE=true`. On the
+`praisonai` command line, `--allow slack` lets that tool run, with all its actions. A rule in
+`Agent(approval={"permissions": ...})` does not answer the question.
+
 ### Environment Variables
 
 | Tool | Required Environment Variable |
@@ -745,7 +765,7 @@ agent = Agent(
     ]
 )
 
-agent.start("Check the weather in London and send a Slack message about it")
+agent.start("Check the weather in London and send a Slack message about it")  # asks before it sends
 ```
 
 ---

@@ -22,6 +22,9 @@ class VisualizationTool(BaseTool):
     
     name = "visualization"
     description = "Create charts and visualizations."
+    approval_actions = {
+        "bar_chart": "medium", "line_chart": "medium", "pie_chart": "medium", "scatter": "medium",
+    }
     
     def run(
         self,

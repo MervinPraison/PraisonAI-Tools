@@ -27,6 +27,7 @@ class SearxNGTool(BaseTool):
     
     name = "searxng"
     description = "Privacy-respecting metasearch using SearxNG."
+    approval_actions = {"search": None}
     
     def __init__(self, url: Optional[str] = None):
         self.url = url or os.getenv("SEARXNG_URL", "https://searx.be")

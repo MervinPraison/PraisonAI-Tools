@@ -47,6 +47,8 @@ class YouTools:
     - youdotcom package: pip install youdotcom
     - YDC_API_KEY environment variable
     """
+
+    approval_actions = {"search": None, "get_contents": None, "live_news": None, "images": None}
     
     def __init__(self, api_key: Optional[str] = None):
         """Initialize YouTools.

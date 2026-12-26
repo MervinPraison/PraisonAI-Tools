@@ -34,6 +34,7 @@ class N8nWorkflowTool(BaseTool):
     
     name = "n8n_workflow"
     description = "Execute n8n workflows to access 400+ integrations (Slack, Gmail, Notion, databases, APIs, etc.)"
+    approval_actions = {"run": "high"}
     
     def __init__(
         self,

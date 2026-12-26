@@ -26,6 +26,7 @@ class ScrapeGraphTool(BaseTool):
     
     name = "scrapegraph"
     description = "AI-powered web scraping using ScrapeGraph."
+    approval_actions = {"scrape": None}
     
     def run(
         self,

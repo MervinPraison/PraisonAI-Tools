@@ -145,6 +145,9 @@ def short_request_errors(key: str):
                     raise
                 exc.args = (error_text(exc),)
                 raise exc from None
+        # Without __wrapped__ an agent finds the tool, and its approval_actions, through the bound method.
+        call.__signature__ = inspect.signature(method)
+        del call.__wrapped__
         return call
 
     def decorate(cls):

@@ -27,6 +27,10 @@ class MilvusTool(BaseTool):
     
     name = "milvus"
     description = "Store and query vectors in Milvus."
+    approval_actions = {
+        "insert": "medium",
+        "search": None, "list_collections": None, "get_collection_info": None,
+    }
     
     def __init__(
         self,

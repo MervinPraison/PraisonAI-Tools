@@ -22,6 +22,7 @@ class BaiduSearchTool(BaseTool):
     
     name = "baidu_search"
     description = "Search using Baidu."
+    approval_actions = {"search": None}
     
     def run(
         self,

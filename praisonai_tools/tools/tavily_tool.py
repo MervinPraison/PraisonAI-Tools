@@ -26,6 +26,7 @@ class TavilyTool(BaseTool):
     
     name = "tavily"
     description = "Search the web with AI-powered results using Tavily."
+    approval_actions = {"search": None, "search_context": None, "extract": None}
     
     def __init__(
         self,

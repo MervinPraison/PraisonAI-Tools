@@ -29,6 +29,10 @@ class GoogleDriveTool(BaseTool):
     
     name = "google_drive"
     description = "Google Drive file operations."
+    approval_actions = {
+        "download": "medium",
+        "list": None, "get": None, "search": None, "list_files": None, "get_file": None,
+    }
     
     def __init__(self, credentials_file: Optional[str] = None):
         self.credentials_file = credentials_file or os.getenv("GOOGLE_DRIVE_CREDENTIALS_FILE", "credentials.json")

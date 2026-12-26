@@ -28,6 +28,7 @@ class AWSSESTool(BaseTool):
     
     name = "aws_ses"
     description = "Send emails via AWS SES."
+    approval_actions = {"send": "high", "send_email": "high"}
     
     def __init__(self, region: Optional[str] = None):
         self.region = region or os.getenv("AWS_REGION", "us-east-1")

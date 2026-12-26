@@ -23,6 +23,7 @@ class DuckDBTool(BaseTool):
     
     name = "duckdb"
     description = "Execute SQL queries on DuckDB for analytics."
+    approval_actions = {"query": "high", "execute": "high", "list_tables": None}
     
     def __init__(self, database: str = ":memory:"):
         self.database = database

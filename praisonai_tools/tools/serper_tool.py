@@ -28,6 +28,7 @@ class SerperTool(BaseTool):
     
     name = "serper"
     description = "Search Google using Serper API."
+    approval_actions = {"search": None, "news": None, "images": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("SERPER_API_KEY")

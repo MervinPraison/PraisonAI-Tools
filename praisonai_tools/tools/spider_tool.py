@@ -26,6 +26,7 @@ class SpiderTool(BaseTool):
     
     name = "spider"
     description = "Crawl websites using Spider API."
+    approval_actions = {"crawl": "high", "scrape": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("SPIDER_API_KEY")

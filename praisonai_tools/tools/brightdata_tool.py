@@ -29,6 +29,7 @@ class BrightDataTool(BaseTool):
     
     name = "brightdata"
     description = "Web scraping using BrightData proxy network."
+    approval_actions = {"scrape": None}
     
     def __init__(
         self,

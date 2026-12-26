@@ -28,6 +28,10 @@ class ZendeskTool(BaseTool):
     
     name = "zendesk"
     description = "Manage Zendesk tickets and users."
+    approval_actions = {
+        "create_ticket": "medium", "update_ticket": "medium",
+        "list_tickets": None, "get_ticket": None, "search_tickets": None,
+    }
     
     def __init__(
         self,

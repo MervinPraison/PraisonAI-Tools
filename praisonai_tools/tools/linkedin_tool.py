@@ -30,6 +30,10 @@ class LinkedInTool(BaseTool):
 
     name = "linkedin"
     description = "Post content to LinkedIn."
+    approval_actions = {
+        "post_text": "high", "post_image": "high", "post_article": "high", "delete_post": "high",
+        "get_profile": None,
+    }
 
     def __init__(
         self,

@@ -22,6 +22,7 @@ class OpenCVTool(BaseTool):
     
     name = "opencv"
     description = "Image processing using OpenCV."
+    approval_actions = {"resize": "medium", "grayscale": "medium", "blur": "medium", "detect_faces": None}
     
     def run(
         self,

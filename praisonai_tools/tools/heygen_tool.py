@@ -60,6 +60,16 @@ class HeyGenTool(BaseTool):
 
     name = "heygen"
     description = "AI avatar video generation using HeyGen."
+    approval_actions = {
+        "generate_video": "high", "generate_video_with_audio": "high", "generate_video_multi_scene": "high",
+        "delete_video": "high", "upload_asset": "high", "delete_asset": "high",
+        "generate_from_template": "high", "translate_video": "high",
+        "list_avatars": None, "list_avatar_groups": None, "list_group_avatars": None,
+        "get_avatar_details": None, "list_voices": None, "list_voice_locales": None, "video_status": None,
+        "wait_for_video": None, "list_videos": None, "list_assets": None, "get_remaining_quota": None,
+        "get_user_info": None, "list_templates": None, "get_template": None,
+        "list_supported_languages": None,
+    }
 
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("HEYGEN_API_KEY")

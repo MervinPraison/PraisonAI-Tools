@@ -26,6 +26,7 @@ class BrandfetchTool(BaseTool):
     
     name = "brandfetch"
     description = "Get brand assets and information."
+    approval_actions = {"get_brand": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("BRANDFETCH_API_KEY")

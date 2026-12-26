@@ -27,6 +27,7 @@ class AgentIDTool(BaseTool):
     
     name = "agentid"
     description = "Verify agent identity using AgentID certificates."
+    approval_actions = {"verify": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("AGENTID_API_KEY")

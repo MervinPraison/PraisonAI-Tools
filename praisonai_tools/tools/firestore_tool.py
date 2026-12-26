@@ -26,6 +26,11 @@ class FirestoreTool(BaseTool):
     
     name = "firestore"
     description = "Google Cloud Firestore database operations."
+    approval_actions = {
+        "add": "medium", "update": "medium", "delete": "high", "add_document": "medium",
+        "update_document": "medium", "delete_document": "high",
+        "list": None, "get": None, "list_documents": None, "get_document": None,
+    }
     
     def __init__(self, project_id: Optional[str] = None):
         self.project_id = project_id or os.getenv("GOOGLE_CLOUD_PROJECT")

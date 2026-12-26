@@ -129,6 +129,11 @@ class NotionTool(BaseTool):
     
     name = "notion"
     description = "Interact with Notion - search, read page content, create pages, query databases."
+    approval_actions = {
+        "create_page": "medium",
+        "search": None, "get_page": None, "get_page_content": None, "query_database": None,
+        "get_database": None,
+    }
     
     def __init__(
         self,

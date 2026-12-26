@@ -28,6 +28,10 @@ class CalculatorTool(BaseTool):
     
     name = "calculator"
     description = "Perform mathematical calculations."
+    approval_actions = {
+        "evaluate": None, "add": None, "subtract": None, "multiply": None, "divide": None, "power": None,
+        "sqrt": None, "factorial": None, "is_prime": None,
+    }
     
     def __init__(self):
         super().__init__()

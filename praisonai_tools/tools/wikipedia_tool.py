@@ -23,6 +23,7 @@ class WikipediaTool(BaseTool):
     
     name = "wikipedia"
     description = "Search Wikipedia and retrieve article content."
+    approval_actions = {"search": None, "get_page": None, "summary": None}
     
     def __init__(self, language: str = "en"):
         self.language = language

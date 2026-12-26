@@ -23,6 +23,7 @@ class DuckDuckGoTool(BaseTool):
     
     name = "duckduckgo"
     description = "Search the web and get news using DuckDuckGo."
+    approval_actions = {"search": None, "news": None, "images": None}
     
     def __init__(
         self,

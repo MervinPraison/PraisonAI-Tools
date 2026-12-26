@@ -26,6 +26,7 @@ class ExaTool(BaseTool):
     
     name = "exa"
     description = "AI-powered web search using Exa."
+    approval_actions = {"search": None, "find_similar": None, "get_contents": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("EXA_API_KEY")

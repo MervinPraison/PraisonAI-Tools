@@ -36,6 +36,7 @@ class LinkUpTool(BaseTool):
     
     name = "linkup"
     description = "Search the web and fetch web pages as markdown using LinkUp API."
+    approval_actions = {"search": None, "fetch": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("LINKUP_API_KEY")

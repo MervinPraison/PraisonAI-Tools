@@ -22,6 +22,7 @@ class ArxivTool(BaseTool):
     
     name = "arxiv"
     description = "Search and retrieve academic papers from ArXiv."
+    approval_actions = {"search": None, "get_paper": None}
     
     def __init__(self):
         super().__init__()

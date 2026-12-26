@@ -28,6 +28,7 @@ class CouchbaseTool(BaseTool):
     
     name = "couchbase"
     description = "Couchbase database operations."
+    approval_actions = {"upsert": "medium", "query": "high", "get": None}
     
     def __init__(
         self,

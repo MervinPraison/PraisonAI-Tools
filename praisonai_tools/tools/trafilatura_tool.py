@@ -22,6 +22,7 @@ class TrafilaturaTool(BaseTool):
     
     name = "trafilatura"
     description = "Extract text content from web pages."
+    approval_actions = {"extract": None}
     
     def run(
         self,

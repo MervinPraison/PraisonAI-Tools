@@ -19,6 +19,8 @@ from datetime import datetime
 class YFinanceTools:
     """A comprehensive tool for financial data analysis using yfinance"""
 
+    approval_actions = {"get_stock_price": None, "get_stock_info": None, "get_historical_data": None}
+
     def __init__(self):
         """Initialize YFinanceTools"""
         self._tickers = {}

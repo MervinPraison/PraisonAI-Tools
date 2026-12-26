@@ -35,6 +35,10 @@ class YouTubeTool(BaseTool):
     
     name = "youtube"
     description = "Search YouTube videos, get video information, and retrieve transcripts."
+    approval_actions = {
+        "search": None, "video": None, "get_video": None, "channel": None, "get_channel": None,
+        "transcript": None, "comments": None, "get_transcript": None, "get_comments": None,
+    }
     
     def __init__(
         self,

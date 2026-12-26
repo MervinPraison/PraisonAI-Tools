@@ -23,6 +23,7 @@ class WebToolsTool(BaseTool):
     
     name = "webtools"
     description = "Common web utilities like URL parsing, HTTP requests."
+    approval_actions = {"fetch": "medium", "parse_url": None, "head": None}
     
     def run(
         self,

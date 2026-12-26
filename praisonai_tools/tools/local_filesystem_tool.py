@@ -23,6 +23,10 @@ class LocalFileSystemTool(BaseTool):
     
     name = "local_filesystem"
     description = "Local file system operations with directory traversal."
+    approval_actions = {
+        "write": "high", "mkdir": "medium", "delete": "high", "write_file": "high",
+        "list": None, "read": None, "exists": None, "tree": None, "list_directory": None, "read_file": None,
+    }
     
     def __init__(self, base_path: str = None):
         self.base_path = base_path or os.getcwd()

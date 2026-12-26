@@ -33,6 +33,10 @@ class InstagramTool(BaseTool):
 
     name = "instagram"
     description = "Post content to Instagram (Business/Creator accounts)."
+    approval_actions = {
+        "post_image": "high", "post_carousel": "high", "post_reel": "high",
+        "get_media": None, "get_account_info": None,
+    }
 
     def __init__(
         self,

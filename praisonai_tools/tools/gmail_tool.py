@@ -81,6 +81,13 @@ class GmailTool(BaseTool):
     
     name = "gmail"
     description = "Send and read emails via Gmail API."
+    approval_actions = {
+        "send": "high", "archive": "medium", "label": "medium", "mark_read": "low", "draft": "medium",
+        "trash": "high", "reply": "high", "send_email": "high", "archive_email": "medium",
+        "label_email": "medium", "draft_email": "medium", "trash_email": "high", "reply_email": "high",
+        "list": None, "get": None, "search": None, "list_emails": None, "get_email": None,
+        "search_emails": None,
+    }
     
     def __init__(
         self,

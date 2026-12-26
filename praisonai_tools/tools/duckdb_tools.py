@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 
 class DuckDBTools:
     """Tools for working with DuckDB databases."""
+
+    approval_actions = {"execute_query": "high", "load_csv": "high", "export_csv": "high", "close": None}
     
     def __init__(self, database: str = ':memory:'):
         """Initialize DuckDBTools.

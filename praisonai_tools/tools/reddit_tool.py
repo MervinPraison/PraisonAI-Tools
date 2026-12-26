@@ -48,6 +48,12 @@ class RedditTool(BaseTool):
         "Can also comment on posts and submit new posts when write actions "
         "are enabled (REDDIT_ALLOW_WRITE=1 with account credentials)."
     )
+    approval_actions = {
+        "post_comment": "high", "submit_post": "high",
+        "search": None, "hot": None, "top": None, "new": None, "get_post": None, "get_comments": None,
+        "subreddit_info": None, "get_hot": None, "get_top": None, "get_new": None,
+        "get_subreddit_info": None,
+    }
     
     def __init__(
         self,

@@ -33,6 +33,10 @@ class ThreadsTool(BaseTool):
 
     name = "threads"
     description = "Post content to Meta Threads."
+    approval_actions = {
+        "post_text": "high", "post_image": "high", "post_video": "high", "post_carousel": "high",
+        "get_threads": None, "get_profile": None,
+    }
 
     def __init__(
         self,

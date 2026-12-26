@@ -47,6 +47,8 @@ class SourcegraphTools:
         for result in results:
             print(f"{result.repository}: {result.file_path}:{result.line_number}")
     """
+
+    approval_actions = {"search": None, "get_file_content": None}
     
     def __init__(
         self,

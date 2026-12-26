@@ -65,6 +65,11 @@ POPULAR_NEWS_SOURCES = {
 
 class NewspaperTools:
     """Tools for scraping and parsing news articles."""
+
+    approval_actions = {
+        "get_article": None, "get_news_sources": None, "get_articles_from_source": None,
+        "get_trending_topics": None,
+    }
     
     def __init__(self):
         """Initialize NewspaperTools and check for newspaper package."""

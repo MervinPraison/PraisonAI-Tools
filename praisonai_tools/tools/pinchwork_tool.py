@@ -26,6 +26,7 @@ class PinchworkTool(BaseTool):
     
     name = "pinchwork"
     description = "Delegate tasks to agent marketplace using Pinchwork."
+    approval_actions = {"delegate": "high"}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("PINCHWORK_API_KEY")

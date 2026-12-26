@@ -26,6 +26,10 @@ class SQLiteTool(BaseTool):
     
     name = "sqlite"
     description = "Execute SQL queries on SQLite databases."
+    approval_actions = {
+        "execute": "high",
+        "query": None, "list_tables": None, "describe_table": None, "close": None,
+    }
     
     def __init__(self, database: Optional[str] = None):
         self.database = database or os.getenv("SQLITE_DATABASE", ":memory:")

@@ -27,6 +27,7 @@ class DaytonaTool(BaseTool):
     
     name = "daytona"
     description = "Manage Daytona development environments."
+    approval_actions = {"create_workspace": "high", "delete_workspace": "high", "list_workspaces": None}
     
     def __init__(
         self,

@@ -37,6 +37,12 @@ class GitTools:
     - Path escape protection
     - GitHub token support via environment variable
     """
+
+    approval_actions = {
+        "clone_repo": "medium",
+        "list_repos": None, "repo_summary": None, "git_log": None, "git_diff": None, "git_show": None,
+        "git_blame": None, "git_branches": None, "read_file": None, "get_github_remote": None,
+    }
     
     def __init__(self, base_dir: Optional[str] = None):
         """Initialize GitTools.

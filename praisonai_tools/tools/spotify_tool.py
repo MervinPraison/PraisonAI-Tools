@@ -27,6 +27,10 @@ class SpotifyTool(BaseTool):
     
     name = "spotify"
     description = "Search tracks, artists, and playlists on Spotify."
+    approval_actions = {
+        "search": None, "search_artists": None, "get_track": None, "get_artist": None,
+        "get_artist_top_tracks": None,
+    }
     
     def __init__(
         self,
