@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from praisonai_tools.tools.git_tools import GitTools
+from praisonai_tools.tools.git_tools import GitTools, _revision, _without_login
 
 
 class TestGitToolsInit:
@@ -378,7 +378,7 @@ class TestRepositoryMethods:
         result = self.git_tools.git_diff("test_repo", "abc123", "def456")
         
         assert result == "diff output"
-        mock_run_git.assert_called_once_with(["diff", "abc123", "def456"], repo_path)
+        mock_run_git.assert_called_once_with(["diff", "abc123", "def456", "--"], repo_path)
     
     @patch.object(GitTools, '_run_git_command')
     @patch.object(GitTools, '_get_repo_path')
@@ -435,3 +435,202 @@ class TestRepositoryMethods:
         result = self.git_tools.get_github_remote("test_repo")
         
         assert result is None
+
+
+LOGIN = "k3yvalue-0123456789"
+ADDRESS = f"https://{LOGIN}@github.com/owner/repo.git"
+
+
+def _git(repo, *args):
+    command = ["git", "-c", "user.name=a", "-c", "user.email=a@example.com", *args]
+    return subprocess.run(command, cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _add(repo, name, text):
+    (repo / name).write_text(text)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "add")
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A repository with one commit, whose remote address holds a login."""
+    monkeypatch.delenv("GIT_DIR", raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)  # no settings of this machine
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_ALLOW_PROTOCOL", "file")  # no network
+    path = tmp_path / "owner_repo"
+    path.mkdir()
+    _git(path, "init", "-q")
+    _git(path, "commit", "-q", "--allow-empty", "-m", "first")
+    _git(path, "remote", "add", "origin", ADDRESS)
+    return path
+
+
+def test_summary_gives_the_plain_address(repo):
+    summary = GitTools(base_dir=str(repo.parent)).repo_summary("owner_repo")
+    assert summary["remote_url"].strip() == "https://github.com/owner/repo.git"
+
+
+def test_github_remote_of_an_address_with_a_login(repo):
+    remote = GitTools(base_dir=str(repo.parent)).get_github_remote("owner_repo")
+    assert remote == {"owner": "owner", "repo": "repo"}
+
+
+def test_repo_info_gives_the_plain_address(repo):
+    from praisonai_tools.recipe_tools import repo_info
+
+    assert repo_info(str(repo)).remote_url == "https://github.com/owner/repo.git"
+
+
+@pytest.mark.parametrize("token, login", [
+    ("abc", "abc@"), ("abc\n", "abc@"), ("a/b?c#d", "a%2Fb%3Fc%23d@"), ("a%2Fb", "a%2Fb@"),
+    ("x-access-token:abc", "x-access-token:abc@"), ("\n", ""),
+])
+def test_token_in_the_clone_address(monkeypatch, tmp_path, token, login):
+    monkeypatch.setenv("GITHUB_ACCESS_TOKEN", token)
+    address, _ = GitTools(base_dir=str(tmp_path))._parse_repo_input("owner/repo")
+    assert address == f"https://{login}github.com/owner/repo.git"
+
+
+@pytest.mark.parametrize("call", [
+    lambda git, path: git._git_clone(ADDRESS, path),
+    lambda git, path: git._git_pull(path),
+], ids=["clone", "pull"])
+def test_git_error_gives_the_plain_address(monkeypatch, tmp_path, call):
+    def fail(cmd, **kwargs):
+        raise subprocess.CalledProcessError(128, cmd, stderr=f"fatal: unable to access '{ADDRESS}/': error 403")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    with pytest.raises((RuntimeError, subprocess.CalledProcessError)) as info:
+        call(GitTools(base_dir=str(tmp_path)), tmp_path)
+    text = f"{info.getrepr()} {getattr(info.value, 'stderr', '')}"
+    assert "unable to access 'https://github.com/owner/repo.git/': error 403" in text
+    assert LOGIN not in text
+
+
+@pytest.mark.parametrize("text, plain", [
+    ("http://me@host/a", "http://host/a"),
+    ("https://me:p@ss@host/a", "https://host/a"),
+    ("https://a@one/x https://b@two/y", "https://one/x https://two/y"),
+])
+def test_plain_address(text, plain):
+    assert _without_login(text) == plain
+
+
+def test_repo_tool_error_gives_the_plain_address(monkeypatch, repo):
+    from praisonai_tools.recipe_tools import RepoTool
+
+    tool = RepoTool()
+    failed = subprocess.CompletedProcess([], 128, "", f"fatal: unable to access '{ADDRESS}/'")
+    monkeypatch.setattr(tool, "_run_command", lambda cmd: failed)
+    with pytest.raises(RuntimeError, match="'https://github.com/owner/repo.git/'"):
+        tool.files(repo)
+
+
+@pytest.fixture
+def history(repo):
+    """The repository with two commits of ``a.txt``, the branch ``topic`` and the tag ``v1`` on the first one."""
+    _add(repo, "a.txt", "one\n")
+    _git(repo, "branch", "topic")
+    _git(repo, "tag", "v1")
+    _add(repo, "a.txt", "two\n")
+    return repo
+
+
+REVISION_CALLS = {
+    "diff": lambda git, tool, repo, rev: git.git_diff(repo.name, rev),
+    "diff second": lambda git, tool, repo, rev: git.git_diff(repo.name, "HEAD", rev),
+    "diff path": lambda git, tool, repo, rev: git.git_diff(repo.name, rev, path="a.txt"),
+    "show": lambda git, tool, repo, rev: git.git_show(repo.name, rev),
+    "show path": lambda git, tool, repo, rev: git.git_show(repo.name, rev, "a.txt"),
+    "read_file": lambda git, tool, repo, rev: git.read_file(repo.name, "a.txt", rev),
+    "RepoTool.diff": lambda git, tool, repo, rev: tool.diff(repo, rev),
+    "RepoTool.diff second": lambda git, tool, repo, rev: tool.diff(repo, "HEAD", rev),
+    "RepoTool.files": lambda git, tool, repo, rev: tool.files(repo, rev),
+    "RepoTool.get_file_content": lambda git, tool, repo, rev: tool.get_file_content(repo, "a.txt", rev),
+}
+
+
+@pytest.fixture(params=REVISION_CALLS)
+def with_revision(request, history):
+    from praisonai_tools.recipe_tools import RepoTool
+
+    git, tool = GitTools(base_dir=str(history.parent)), RepoTool()
+    return lambda rev: REVISION_CALLS[request.param](git, tool, history, rev)
+
+
+def test_revision_names_a_commit(with_revision, history):
+    full = _git(history, "rev-parse", "HEAD~1")
+    expected = with_revision(full)
+    assert "one" in expected or expected == ["a.txt"]
+    for rev in ("topic", "v1", "HEAD~1", full[:8]):
+        assert with_revision(rev) == expected
+
+
+def test_revision_starts_without_a_dash(with_revision):
+    with pytest.raises(ValueError, match="Give a branch, a tag or a commit"):
+        with_revision("--stat")
+
+
+def test_revision_of_another_type():
+    assert _revision(b"HEAD") == "HEAD"
+    with pytest.raises(ValueError):
+        _revision(b"--stat")
+
+
+@pytest.mark.parametrize("repo_input", ["owner/repo", "owner/new"], ids=["update", "clone"])
+def test_branch_starts_without_a_dash(history, repo_input):
+    with pytest.raises(ValueError, match="Give a branch, a tag or a commit"):
+        GitTools(base_dir=str(history.parent)).clone_repo(repo_input, "-q")
+
+
+def test_branch_is_not_a_file_name(history):
+    (history / "a.txt").write_text("edited\n")
+    with pytest.raises(subprocess.CalledProcessError):
+        GitTools(base_dir=str(history.parent)).clone_repo("owner/repo", "a.txt")
+    assert (history / "a.txt").read_text() == "edited\n"
+
+
+def test_update_takes_a_branch_of_the_remote(history, tmp_path):
+    _git(tmp_path, "clone", "-q", str(history), "owner_copy")
+    path = GitTools(base_dir=str(tmp_path)).clone_repo("owner/copy", "topic")
+    assert (Path(path) / "a.txt").read_text() == "one\n"
+
+
+@pytest.mark.parametrize("folder", ["owner_repo", "."], ids=["repository", "plain folder"])
+def test_diff_compares_revisions_only(history, tmp_path, folder):
+    from praisonai_tools.recipe_tools import repo_diff
+
+    files = [str(tmp_path / name) for name in ("x", "y")]
+    for name in files:
+        Path(name).write_text("same")
+    with pytest.raises(RuntimeError, match="bad revision|not a git repository"):
+        repo_diff(tmp_path / folder, *files)
+
+
+def test_file_goes_in_path(history):
+    git = GitTools(base_dir=str(history.parent))
+    for call in (git.git_diff, git.git_show):
+        with pytest.raises(RuntimeError, match="bad revision 'a.txt'. A file goes in path"):
+            call(history.name, "a.txt")
+    assert "two" in git.git_diff(history.name, "HEAD~1", path="a.txt")
+    assert git.git_diff(history.name, "HEAD~1", path="b.txt") == ""
+    with pytest.raises(ValueError):
+        git.git_diff(history.name, "HEAD~1", path="../a.txt")
+
+
+def test_missing_file_is_named(history):
+    from praisonai_tools.recipe_tools import RepoTool
+
+    for call in (
+        lambda: GitTools(base_dir=str(history.parent)).read_file(history.name, "no.md"),
+        lambda: RepoTool().get_file_content(history, "no.md"),
+    ):
+        with pytest.raises(RuntimeError, match="path 'no.md' does not exist in 'HEAD'$"):
+            call()
+
+
+def test_blame_takes_a_file_name_with_a_dash(repo):
+    _add(repo, "-notes.txt", "line\n")
+    assert GitTools(base_dir=str(repo.parent)).git_blame(repo.name, "-notes.txt")[0]["content"] == "line"

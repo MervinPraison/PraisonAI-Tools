@@ -25,6 +25,12 @@ try:
 except ImportError:
     from base import RecipeToolBase
 
+try:
+    from ..tools.git_tools import _revision, _without_login
+except ImportError:
+    sys.path.append(os.path.join(os.path.dirname(_dir), "tools"))
+    from git_tools import _revision, _without_login
+
 logger = logging.getLogger(__name__)
 
 
@@ -100,7 +106,7 @@ class RepoTool(RecipeToolBase):
         
         result = self._run_command(cmd)
         if result.returncode != 0:
-            raise RuntimeError(f"git command failed: {result.stderr}")
+            raise RuntimeError(f"git command failed: {_without_login(result.stderr)}")
         
         return result.stdout.strip()
     
@@ -130,7 +136,7 @@ class RepoTool(RecipeToolBase):
         
         # Remote URL
         try:
-            remote_url = self._git(["remote", "get-url", "origin"], path)
+            remote_url = _without_login(self._git(["remote", "get-url", "origin"], path))
         except RuntimeError:
             remote_url = None
         
@@ -271,6 +277,7 @@ class RepoTool(RecipeToolBase):
             Diff output as string
         """
         path = Path(path).resolve()
+        self._git(["rev-parse", "--git-dir"], path)  # the refs need a repository
         
         args = ["diff"]
         
@@ -279,7 +286,7 @@ class RepoTool(RecipeToolBase):
         elif stat:
             args.append("--stat")
         
-        args.extend([ref1, ref2])
+        args.extend([_revision(ref1), _revision(ref2), "--"])
         
         return self._git(args, path)
     
@@ -302,7 +309,7 @@ class RepoTool(RecipeToolBase):
         """
         path = Path(path).resolve()
         
-        args = ["ls-tree", "-r", "--name-only", ref]
+        args = ["ls-tree", "-r", "--name-only", _revision(ref)]
         
         output = self._git(args, path)
         
@@ -336,7 +343,7 @@ class RepoTool(RecipeToolBase):
         """
         path = Path(path).resolve()
         
-        return self._git(["show", f"{ref}:{file_path}"], path)
+        return self._git(["show", _revision(f"{ref}:{file_path}")], path)
     
     def get_changelog_commits(
         self,
