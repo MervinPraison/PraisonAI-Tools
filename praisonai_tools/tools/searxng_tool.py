@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -35,13 +36,22 @@ class SearxNGTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search"] = "search",
         query: Optional[str] = None,
         categories: Optional[str] = None,
+        num: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one SearxNG action.
+
+        Args:
+            action: What to do.
+            query: Search text
+            categories: Categories, separated by commas (default general)
+            num: Most results (default 10)
+        """
         if action == "search":
-            return self.search(query=query, categories=categories, **kwargs)
+            return self.search(query=query, **given(categories=categories, num=num), **kwargs)
         return {"error": f"Unknown action: {action}"}
     
     def search(self, query: str, categories: str = "general", num: int = 10) -> List[Dict[str, Any]]:

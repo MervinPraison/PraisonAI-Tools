@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -35,12 +36,20 @@ class ValyuTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search"] = "search",
         query: Optional[str] = None,
+        max_results: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Valyu action.
+
+        Args:
+            action: What to do.
+            query: Search text
+            max_results: Most results (default 10)
+        """
         if action == "search":
-            return self.search(query=query, **kwargs)
+            return self.search(query=query, **given(max_results=max_results), **kwargs)
         return {"error": f"Unknown action: {action}"}
     
     def search(self, query: str, max_results: int = 10) -> List[Dict[str, Any]]:

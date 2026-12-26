@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -27,11 +27,18 @@ class BaiduSearchTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search"] = "search",
         query: Optional[str] = None,
         num: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one BaiduSearch action.
+
+        Args:
+            action: What to do.
+            query: Search text
+            num: Most results
+        """
         if action == "search":
             return self.search(query=query, num=num)
         return {"error": f"Unknown action: {action}"}

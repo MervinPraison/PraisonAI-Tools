@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -57,16 +58,29 @@ class TavilyTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "search_context", "extract"] = "search",
         query: Optional[str] = None,
         max_results: int = 5,
         urls: Optional[str] = None,
+        include_raw_content: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Tavily action.
+
+        Args:
+            action: What to do.
+            query: Search text (search, search_context)
+            max_results: Most results (search)
+            urls: URLs to read, separated by commas (extract)
+            include_raw_content: False to leave the full page texts out (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(query=query, max_results=max_results)
+            return self.search(
+                query=query, max_results=max_results,
+                **given(include_raw_content=include_raw_content)
+            )
         elif action == "search_context":
             return self.search_context(query=query)
         elif action == "extract":

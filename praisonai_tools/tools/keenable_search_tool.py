@@ -19,7 +19,7 @@ Environment Variables:
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from urllib.request import HTTPRedirectHandler
 
 from praisonai_tools.tools._http import error_text
@@ -78,12 +78,18 @@ class KeenableSearchTool(BaseTool):
 
     def run(
         self,
-        action: str = "search",
+        action: Literal["search"] = "search",
         query: Optional[str] = None,
         max_results: int = 5,
-        **kwargs,
+        **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
-        """Dispatch a Keenable action; only ``search`` is supported."""
+        """Dispatch a Keenable action; only ``search`` is supported.
+
+        Args:
+            action: What to do.
+            query: Search text
+            max_results: Most results, at most 50
+        """
         action = action.lower().replace("-", "_")
         if action == "search":
             return self.search(query=query, max_results=max_results)

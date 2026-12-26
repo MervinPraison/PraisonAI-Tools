@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
@@ -35,11 +35,18 @@ class BraveSearchTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "news"] = "search",
         query: Optional[str] = None,
         count: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one BraveSearch action.
+
+        Args:
+            action: What to do. search looks through the web.
+            query: Search text
+            count: Most results
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
