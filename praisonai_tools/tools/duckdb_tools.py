@@ -154,11 +154,11 @@ class DuckDBTools:
                 return False
 
             with self._lock:
-                try:
+                # Two statements share an id only in a transaction of the caller, which a second BEGIN would abort.
+                first, second = (conn.execute("SELECT txid_current()").fetchone() for _ in range(2))
+                own = first != second
+                if own:
                     conn.begin()  # a failed load must leave the old table as it was
-                    own = True
-                except Exception:  # the caller has a transaction open
-                    own = False
                 try:
                     # Check if table exists using parameterized query
                     exists = conn.execute("""

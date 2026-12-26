@@ -50,9 +50,8 @@ def _to_frame(data: Any) -> pd.DataFrame:
         return data
     if isinstance(data, str):
         if os.path.isfile(data):
-            if data.lower().endswith((".xlsx", ".xls")):
-                return pd.read_excel(data)
-            df, texts = pd.read_csv(data), pd.read_csv(data, dtype=str)
+            read = pd.read_excel if data.lower().endswith((".xlsx", ".xls")) else pd.read_csv
+            df, texts = read(data), read(data, dtype=str)
             for column in df.select_dtypes("number"):
                 if texts[column].str.match(_CODE, na=False).any():
                     df[column] = texts[column]

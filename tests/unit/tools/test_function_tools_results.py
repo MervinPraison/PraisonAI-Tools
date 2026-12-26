@@ -262,6 +262,17 @@ def test_duckdb_keeps_the_old_table_when_a_load_fails(database, tmp_path):
     assert database.execute_query("SELECT * FROM people") == [{"id": 1, "name": "Alice"}]
 
 
+def test_duckdb_loads_in_a_transaction_of_the_caller(database, tmp_path):
+    path = tmp_path / "people.csv"
+    path.write_text("id\n1\n")
+    connection = database._get_connection()
+    connection.begin()
+    assert database.load_csv("people", str(path)) is True
+    assert database.execute_query("SELECT * FROM people") == [{"id": 1}]
+    connection.rollback()  # still the caller's to undo
+    assert "error" in database.execute_query("SELECT * FROM people")
+
+
 def test_duckdb_gives_each_thread_its_own_rows(database):
     wrong = []
 
@@ -310,6 +321,14 @@ def test_codes_with_leading_zeros_stay_text_in_every_input(tmp_path):
     assert len(filter_data(str(path), "amount > 5")) == 2
 
 
+def test_codes_in_an_excel_file_stay_text(excel, tmp_path):
+    from praisonai_tools.tools.pandas_tools import filter_data
+
+    path = str(tmp_path / "codes.xlsx")
+    assert excel.write_excel(path, [{"code": "007", "n": 1}, {"code": "010", "n": 2}]) is True
+    assert filter_data(path, "n > 1") == [{"code": "010", "n": 2}]
+
+
 # XML and YAML ---------------------------------------------------------------------------
 
 @pytest.fixture
@@ -349,11 +368,29 @@ def test_xpath_query_finds_comments_in_text_as_in_files(xml, tmp_path):
         assert xml.xpath_query(root, "//processing-instruction()") == ["<?go now?>"]
 
 
+def test_xpath_query_resolves_entities_of_the_document(xml, tmp_path):
+    text = '<!DOCTYPE a [<!ENTITY x "own">]><a><b>&x;</b></a>'
+    path = tmp_path / "a.xml"
+    path.write_text(text)
+    for root in (text, str(path)):
+        assert [item.text for item in xml.xpath_query(root, "//b")] == ["own"]
+
+
 def test_xpath_query_does_not_read_other_files(xml, tmp_path):
     (tmp_path / "other.txt").write_text("private")
     path = tmp_path / "in.xml"
     path.write_text(f'<!DOCTYPE a [<!ENTITY x SYSTEM "file://{tmp_path}/other.txt">]><a>&x;</a>')
-    assert "private" not in str(xml.xpath_query(str(path), "string(/a)"))
+    for root in (str(path), path.read_text()):
+        assert "private" not in str(xml.xpath_query(root, "string(/a)"))
+
+
+def test_write_xml_keeps_the_old_file_and_the_comments(xml, tmp_path):
+    path = tmp_path / "out.xml"
+    assert xml.write_xml("<a><!-- note --></a>", str(path), pretty=False) is True
+    before = path.read_bytes()
+    assert b"<!-- note -->" in before
+    assert xml.write_xml("<a>\u00e9</a>", str(path), encoding="ascii") is False
+    assert path.read_bytes() == before
 
 
 def test_merge_yaml_names_the_file_that_does_not_fit(tmp_path, caplog):

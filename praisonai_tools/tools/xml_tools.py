@@ -43,11 +43,20 @@ class XMLTools:
     def _to_text(root) -> str:
         """Element (of lxml or the standard library) or XML text to XML text."""
         if isinstance(root, str):
-            root = ET.fromstring(root.strip())
+            parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+            root = ET.fromstring(root.strip(), parser)
         if isinstance(root, ET.Element):
             return ET.tostring(root, encoding='unicode')
         import lxml.etree as lxml_etree
         return lxml_etree.tostring(root, encoding='unicode', with_tail=False)
+
+    @staticmethod
+    def _parser():
+        """Parser of lxml that resolves the entities of the document itself, and never reads other files."""
+        import lxml.etree as lxml_etree
+        # lxml before 5 takes 'internal' for True, and reads files
+        entities = 'internal' if lxml_etree.LXML_VERSION >= (5,) else False
+        return lxml_etree.XMLParser(resolve_entities=entities, no_network=True)
 
     def read_xml(
         self,
@@ -133,9 +142,10 @@ class XMLTools:
                         + xml_str
                     )
             
-            # Write to file
-            with open(filepath, 'w', encoding=encoding) as f:
-                f.write(xml_str)
+            # Encode before the file is opened, so that an error leaves the old file as it was.
+            xml_bytes = xml_str.encode(encoding)
+            with open(filepath, 'wb') as f:
+                f.write(xml_bytes)
             
             return True
         except Exception as e:
@@ -353,10 +363,10 @@ class XMLTools:
                     import lxml.etree as lxml_etree
                     # lxml refuses an encoding declaration in text, which is already decoded
                     text = re.sub(r"^<\?xml[^>]*\?>", "", root.strip())
-                    tree = lxml_etree.fromstring(text, lxml_etree.XMLParser(resolve_entities=False, no_network=True))
+                    tree = lxml_etree.fromstring(text, self._parser())
                 else:
                     import lxml.etree as lxml_etree
-                    tree = lxml_etree.parse(root, lxml_etree.XMLParser(resolve_entities=False, no_network=True))
+                    tree = lxml_etree.parse(root, self._parser())
             else:
                 if util.find_spec('lxml') is None:
                     error_msg = "lxml package is not available. Please install it using: pip install lxml"
