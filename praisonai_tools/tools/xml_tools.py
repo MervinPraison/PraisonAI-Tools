@@ -362,7 +362,7 @@ class XMLTools:
                         return []
                     import lxml.etree as lxml_etree
                     # lxml refuses an encoding declaration in text, which is already decoded
-                    text = re.sub(r"^<\?xml[^>]*\?>", "", root.strip())
+                    text = re.sub(r"^<\?xml\s[^>]*\?>", "", root.strip())
                     tree = lxml_etree.fromstring(text, self._parser())
                 else:
                     import lxml.etree as lxml_etree

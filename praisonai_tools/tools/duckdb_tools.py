@@ -153,6 +153,16 @@ class DuckDBTools:
             if conn is None:
                 return False
 
+            # Check the schema first: a refused one must not leave a dropped table in a transaction of the caller.
+            column_defs = []
+            for col_name, col_type in (schema or {}).items():
+                safe_col = self._validate_identifier(col_name)
+                # Validate column type to prevent injection
+                if not re.match(r'^[A-Z][A-Z0-9_]*(\s*\([0-9, ]+\))?(\s+(PRIMARY\s+KEY|NOT\s+NULL|UNIQUE))*$', col_type.upper()):
+                    raise ValueError(f"Invalid column type: {col_type}")
+                column_defs.append(f"{safe_col} {col_type}")
+            columns = ', '.join(column_defs)
+
             with self._lock:
                 # Two statements share an id only in a transaction of the caller, which a second BEGIN would abort.
                 first, second = (conn.execute("SELECT txid_current()").fetchone() for _ in range(2))
@@ -180,15 +190,6 @@ class DuckDBTools:
                     if not exists or if_exists == 'replace':
                         safe_table = self._validate_identifier(table_name)
                         if schema:
-                            # Create table with schema - validate column names
-                            column_defs = []
-                            for col_name, col_type in schema.items():
-                                safe_col = self._validate_identifier(col_name)
-                                # Validate column type to prevent injection
-                                if not re.match(r'^[A-Z][A-Z0-9_]*(\s*\([0-9, ]+\))?(\s+(PRIMARY\s+KEY|NOT\s+NULL|UNIQUE))*$', col_type.upper()):
-                                    raise ValueError(f"Invalid column type: {col_type}")
-                                column_defs.append(f"{safe_col} {col_type}")
-                            columns = ', '.join(column_defs)
                             conn.execute(f"CREATE TABLE {safe_table} ({columns})")
                         else:
                             # Infer schema from CSV - use parameterized query for filepath

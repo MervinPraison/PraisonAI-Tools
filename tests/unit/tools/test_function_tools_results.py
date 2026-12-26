@@ -271,6 +271,11 @@ def test_duckdb_loads_in_a_transaction_of_the_caller(database, tmp_path):
     assert database.execute_query("SELECT * FROM people") == [{"id": 1}]
     connection.rollback()  # still the caller's to undo
     assert "error" in database.execute_query("SELECT * FROM people")
+    assert database.load_csv("people", str(path)) is True
+    connection.begin()
+    assert database.load_csv("people", str(path), schema={"id": "no type!"}) is False
+    connection.commit()
+    assert database.execute_query("SELECT * FROM people") == [{"id": 1}]
 
 
 def test_duckdb_gives_each_thread_its_own_rows(database):
@@ -366,6 +371,8 @@ def test_xpath_query_finds_comments_in_text_as_in_files(xml, tmp_path):
         assert [item.get("id") for item in xml.xpath_query(root, "//item[comment()]")] == ["1"]
         assert xml.xpath_query(root, "//comment()") == ["<!-- note -->"]
         assert xml.xpath_query(root, "//processing-instruction()") == ["<?go now?>"]
+    text = '<?xml-stylesheet href="a.xsl"?><a/>'
+    assert xml.xpath_query(text, "//processing-instruction()") == ['<?xml-stylesheet href="a.xsl"?>']
 
 
 def test_xpath_query_resolves_entities_of_the_document(xml, tmp_path):
