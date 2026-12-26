@@ -24,6 +24,9 @@ def main():
         parser = argparse.ArgumentParser(prog="praisonai-tools list")
         parser.add_argument("--extras", action="store_true",
                             help="Only show tools that require optional-dependency extras")
+        parser.add_argument("--env", action="store_true",
+                            help="Show the names of the environment variables each tool reads "
+                                 "(some are optional or alternatives)")
         args = parser.parse_args(tool_args)
         from .catalogue import list_tools
         entries = list_tools()
@@ -32,7 +35,8 @@ def main():
         width = max((len(e.name) for e in entries), default=0)
         for entry in entries:
             extras = f"  [extras: {', '.join(entry.extras)}]" if entry.extras else ""
-            print(f"{entry.name.ljust(width)}  {entry.summary}{extras}")
+            env = f"  [env: {', '.join(entry.env_vars)}]" if args.env and entry.env_vars else ""
+            print(f"{entry.name.ljust(width)}  {entry.summary}{extras}{env}")
         print(f"\n{len(entries)} tools")
         return 0
 

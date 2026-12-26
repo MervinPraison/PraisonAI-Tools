@@ -77,12 +77,16 @@ class ToolCatalogueEntry:
         extras: Optional-dependency extras required to use the tool, e.g.
             ``("swarmscore",)``. Empty when no extra install is needed.
         summary: A one-line human-readable description of the tool.
+        env_vars: Names of the environment variables the tool class reads; some
+            are optional or alternatives. Reads made outside the class, e.g. in a
+            shared helper, are not included.
     """
 
     name: str
     module: str
     extras: Tuple[str, ...] = field(default_factory=tuple)
     summary: str = ""
+    env_vars: Tuple[str, ...] = field(default_factory=tuple)
 
 
 def _summary_for(name: str) -> str:
@@ -108,13 +112,55 @@ def _first_line(text: str) -> str:
     return ""
 
 
-def _scan_module(path: str) -> "list[tuple[str, str]]":
+def _is_attribute_of(node: ast.AST, owner: str, attr: str) -> bool:
+    """Return whether ``node`` is the expression ``owner.attr``."""
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr == attr
+        and isinstance(node.value, ast.Name)
+        and node.value.id == owner
+    )
+
+
+def _env_vars_in(node: ast.AST) -> Tuple[str, ...]:
+    """Return the environment variable names read inside ``node``.
+
+    Collects the literal name in ``os.getenv("X")``, ``os.environ.get("X")`` and
+    a read of ``os.environ["X"]``, in source order without duplicates. Names
+    built at run time and assignments to ``os.environ`` are skipped.
+    """
+    reads = []
+    for child in ast.walk(node):
+        if isinstance(child, ast.Call) and child.args:
+            func = child.func
+            if not _is_attribute_of(func, "os", "getenv") and not (
+                isinstance(func, ast.Attribute)
+                and func.attr == "get"
+                and _is_attribute_of(func.value, "os", "environ")
+            ):
+                continue
+            name = child.args[0]
+        elif (
+            isinstance(child, ast.Subscript)
+            and isinstance(child.ctx, ast.Load)
+            and _is_attribute_of(child.value, "os", "environ")
+        ):
+            name = child.slice
+        else:
+            continue
+        if isinstance(name, ast.Constant) and isinstance(name.value, str):
+            reads.append((name.lineno, name.col_offset, name.value))
+    # ``ast.walk`` is breadth-first, so restore source order by position.
+    return tuple(dict.fromkeys(name for _, _, name in sorted(reads)))
+
+
+def _scan_module(path: str) -> "list[tuple[str, str, Tuple[str, ...]]]":
     """AST-scan a ``*_tool.py`` file for ``*Tool`` classes and descriptions.
 
-    Returns a list of ``(class_name, summary)`` tuples. The file is parsed, not
-    imported, so this stays cheap and never triggers optional dependencies.
-    Classes without a literal ``description`` fall back to a name-synthesised
-    summary.
+    Returns a list of ``(class_name, summary, env_vars)`` tuples. The file is
+    parsed, not imported, so this stays cheap and never triggers optional
+    dependencies. Classes without a literal ``description`` fall back to a
+    name-synthesised summary.
     """
     try:
         with open(path, "r", encoding="utf-8") as fh:
@@ -145,21 +191,23 @@ def _scan_module(path: str) -> "list[tuple[str, str]]":
             ):
                 description = value.value
         summary = _first_line(description) if description else _summary_for(node.name)
-        found.append((node.name, summary or _summary_for(node.name)))
+        found.append(
+            (node.name, summary or _summary_for(node.name), _env_vars_in(node))
+        )
     return found
 
 
 @lru_cache(maxsize=1)
-def _scan_source_tree() -> "Dict[str, Tuple[str, str]]":
+def _scan_source_tree() -> "Dict[str, Tuple[str, str, Tuple[str, ...]]]":
     """Derive the first-party tool catalogue from the source tree.
 
     Scans every ``praisonai_tools/tools/*_tool.py`` file for ``*Tool`` classes
-    and returns ``{class_name: (module, summary)}``. Because the mapping is
-    derived from the files that actually exist, phantom names (advertised tools
-    with no file) are impossible by construction, and adding a tool is a single
-    new-file change.
+    and returns ``{class_name: (module, summary, env_vars)}``. Because the
+    mapping is derived from the files that actually exist, phantom names
+    (advertised tools with no file) are impossible by construction, and adding a
+    tool is a single new-file change.
     """
-    derived: "Dict[str, Tuple[str, str]]" = {}
+    derived: "Dict[str, Tuple[str, str, Tuple[str, ...]]]" = {}
     try:
         filenames = sorted(os.listdir(_TOOLS_DIR))
     except OSError:  # pragma: no cover - defensive
@@ -170,8 +218,8 @@ def _scan_source_tree() -> "Dict[str, Tuple[str, str]]":
             continue
         module = filename[:-3]  # strip ".py"; relative module name within tools
         path = os.path.join(_TOOLS_DIR, filename)
-        for class_name, summary in _scan_module(path):
-            derived.setdefault(class_name, (module, summary))
+        for class_name, summary, env_vars in _scan_module(path):
+            derived.setdefault(class_name, (module, summary, env_vars))
     return derived
 
 
@@ -189,12 +237,13 @@ def _first_party_entries() -> "list[ToolCatalogueEntry]":
     """
     entries: "Dict[str, ToolCatalogueEntry]" = {}
 
-    for name, (module, summary) in _scan_source_tree().items():
+    for name, (module, summary, env_vars) in _scan_source_tree().items():
         entries[name] = ToolCatalogueEntry(
             name=name,
             module=module,
             extras=_MODULE_EXTRAS.get(module, ()),
             summary=summary,
+            env_vars=env_vars,
         )
 
     # Include tool classes defined outside the flat ``*_tool.py`` layout (e.g.
@@ -212,11 +261,13 @@ def _first_party_entries() -> "list[ToolCatalogueEntry]":
             continue
         if not module.startswith("praisonai_tools."):
             continue
+        path = os.path.join(os.path.dirname(__file__), *module.split(".")[1:]) + ".py"
         entries[name] = ToolCatalogueEntry(
             name=name,
             module=module,
             extras=_MODULE_EXTRAS.get(module, ()),
             summary=_summary_for(name),
+            env_vars=next((env for cls, _, env in _scan_module(path) if cls == name), ()),
         )
 
     return list(entries.values())
