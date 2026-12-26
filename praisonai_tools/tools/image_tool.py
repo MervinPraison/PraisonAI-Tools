@@ -69,6 +69,7 @@ class ImageTool(BaseTool):
     
     name = "image_generate"
     description = "Generate images from text descriptions using AI. Returns image URLs."
+    approval_actions = {"generate": "high", "edit": "high", "variation": "high"}
     
     def __init__(
         self,

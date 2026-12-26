@@ -22,6 +22,7 @@ class YFinanceTool(BaseTool):
     
     name = "yfinance"
     description = "Get stock prices, financial data, and market information."
+    approval_actions = {"get_stock": None, "get_history": None, "get_info": None, "get_news": None}
     
     def __init__(self):
         super().__init__()

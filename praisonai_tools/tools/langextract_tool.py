@@ -87,6 +87,7 @@ class LangExtractTool(BaseTool):
     
     name = "langextract"
     description = "Create interactive HTML visualizations from text with highlighted extractions."
+    approval_actions = {"extract": "medium", "render_file": "medium"}
     
     def run(
         self,

@@ -22,6 +22,13 @@ if TYPE_CHECKING:
 
 class MongoDBTools:
     """Tools for working with MongoDB databases and Atlas Vector Search."""
+
+    approval_actions = {
+        "insert_document": "medium", "insert_documents": "medium", "update_document": "medium",
+        "delete_document": "high", "create_vector_index": "medium", "store_with_embedding": "medium",
+        "text_search": "medium",
+        "find_documents": None, "vector_search": None, "get_stats": None, "close": None,
+    }
     
     def __init__(self, connection_string: str = "mongodb://localhost:27017/", database_name: str = "praisonai"):
         """Initialize MongoDBTools.

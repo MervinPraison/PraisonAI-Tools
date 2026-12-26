@@ -41,6 +41,10 @@ class PostgresTool(BaseTool):
     
     name = "postgres"
     description = "Execute SQL queries on PostgreSQL databases."
+    approval_actions = {
+        "execute": "high", "query": "high",
+        "list_tables": None, "describe_table": None, "close": None,
+    }
     
     def __init__(
         self,

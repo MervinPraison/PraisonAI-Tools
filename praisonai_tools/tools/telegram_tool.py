@@ -27,6 +27,7 @@ class TelegramTool(BaseTool):
     
     name = "telegram"
     description = "Send messages to Telegram chats and channels."
+    approval_actions = {"send_message": "high", "send_photo": "high", "get_me": None, "get_updates": None}
     
     def __init__(
         self,

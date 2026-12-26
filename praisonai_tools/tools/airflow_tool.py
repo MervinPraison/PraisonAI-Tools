@@ -28,6 +28,10 @@ class AirflowTool(BaseTool):
     
     name = "airflow"
     description = "Manage Apache Airflow DAGs and tasks."
+    approval_actions = {
+        "trigger_dag": "high", "pause_dag": "medium", "unpause_dag": "medium",
+        "list_dags": None, "get_dag": None,
+    }
     
     def __init__(
         self,

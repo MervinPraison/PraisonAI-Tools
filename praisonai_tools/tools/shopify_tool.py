@@ -27,6 +27,7 @@ class ShopifyTool(BaseTool):
     
     name = "shopify"
     description = "Manage Shopify products, orders, and customers."
+    approval_actions = {"list_products": None, "get_product": None, "list_orders": None, "get_order": None}
     
     def __init__(
         self,

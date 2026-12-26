@@ -22,6 +22,7 @@ class PubMedTool(BaseTool):
     
     name = "pubmed"
     description = "Search biomedical literature on PubMed."
+    approval_actions = {"search": None, "get_article": None}
     
     def __init__(self, email: Optional[str] = None):
         self.email = email

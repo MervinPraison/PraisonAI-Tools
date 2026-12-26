@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 class CSVTools:
     """Tools for working with CSV files."""
+
+    approval_actions = {"write_csv": "high", "merge_csv": "high", "read_csv": None}
     
     def __init__(self):
         """Initialize CSVTools."""

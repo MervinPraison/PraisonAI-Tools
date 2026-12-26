@@ -53,6 +53,11 @@ class SignalTool(BaseTool):
     
     name = "signal"
     description = "Send and receive messages via Signal messenger."
+    approval_actions = {
+        "send": "high", "send_typing": "low", "send_receipt": "low", "send_reaction": "high",
+        "send_message": "high", "send_read_receipt": "low",
+        "check": None, "list_groups": None, "check_connection": None,
+    }
     
     def __init__(
         self,

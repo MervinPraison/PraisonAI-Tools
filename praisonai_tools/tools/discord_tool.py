@@ -34,6 +34,10 @@ class DiscordTool(BaseTool):
     
     name = "discord"
     description = "Send messages to Discord channels via webhooks or bot."
+    approval_actions = {
+        "send_webhook": "high", "send_message": "high",
+        "get_channel": None, "list_guilds": None, "get_messages": None, "create_embed": None,
+    }
     
     def __init__(
         self,

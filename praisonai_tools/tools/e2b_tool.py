@@ -26,6 +26,7 @@ class E2BTool(BaseTool):
     
     name = "e2b"
     description = "Run code in E2B sandboxes."
+    approval_actions = {"run_code": "high"}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("E2B_API_KEY")

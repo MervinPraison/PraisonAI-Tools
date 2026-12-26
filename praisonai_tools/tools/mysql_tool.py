@@ -30,6 +30,10 @@ class MySQLTool(BaseTool):
     
     name = "mysql"
     description = "Execute SQL queries on MySQL databases."
+    approval_actions = {
+        "execute": "high", "query": "high", "describe_table": "high",
+        "list_tables": None, "close": None,
+    }
     
     def __init__(
         self,

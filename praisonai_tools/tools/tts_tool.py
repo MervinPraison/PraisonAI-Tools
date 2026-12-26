@@ -85,6 +85,7 @@ class TTSTool(BaseTool):
     
     name = "text_to_speech"
     description = "Convert text to speech audio. Supports multiple voices and output formats."
+    approval_actions = {"speak": "high"}
     
     def __init__(
         self,

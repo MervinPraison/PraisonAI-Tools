@@ -29,6 +29,7 @@ class XTool(BaseTool):
     
     name = "x"
     description = "Post and search on X (Twitter)."
+    approval_actions = {"post": "high", "search": None, "get_user": None}
     
     def __init__(
         self,

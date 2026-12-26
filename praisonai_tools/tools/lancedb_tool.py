@@ -22,6 +22,7 @@ class LanceDBTool(BaseTool):
     
     name = "lancedb"
     description = "Store and query vectors in LanceDB."
+    approval_actions = {"add": "medium", "search": None, "list_tables": None}
     
     def __init__(self, uri: str = "~/.lancedb"):
         self.uri = uri

@@ -27,6 +27,10 @@ class GoogleMapsTool(BaseTool):
     
     name = "google_maps"
     description = "Geocode addresses, search places, and get directions."
+    approval_actions = {
+        "geocode": None, "reverse_geocode": None, "search_places": None, "place_details": None,
+        "directions": None, "distance": None,
+    }
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("GOOGLE_MAPS_API_KEY")

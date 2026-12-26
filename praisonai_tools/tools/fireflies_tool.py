@@ -38,6 +38,7 @@ class FirefliesTool(BaseTool):
         "Query Fireflies.ai meeting intelligence: list recent meetings, "
         "fetch transcripts, and search by keyword."
     )
+    approval_actions = {"list_recent_meetings": None, "get_transcript": None, "search": None}
 
     def __init__(
         self,

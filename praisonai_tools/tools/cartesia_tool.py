@@ -26,6 +26,7 @@ class CartesiaTool(BaseTool):
     
     name = "cartesia"
     description = "Text-to-speech using Cartesia."
+    approval_actions = {"speak": "high", "list_voices": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("CARTESIA_API_KEY")

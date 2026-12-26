@@ -26,6 +26,7 @@ class FalTool(BaseTool):
     
     name = "fal"
     description = "Run AI models on Fal.ai."
+    approval_actions = {"run_model": "high"}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("FAL_KEY")

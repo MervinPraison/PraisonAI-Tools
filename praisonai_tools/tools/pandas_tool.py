@@ -23,6 +23,9 @@ class PandasTool(BaseTool):
     
     name = "pandas"
     description = "DataFrame operations using Pandas."
+    approval_actions = {
+        "read_csv": None, "read_excel": None, "read_json": None, "describe": None, "query": None,
+    }
     
     def run(
         self,

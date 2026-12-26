@@ -27,6 +27,7 @@ class UpstashTool(BaseTool):
     
     name = "upstash"
     description = "Upstash Redis and Vector operations."
+    approval_actions = {"set": "medium", "delete": "high", "get": None, "keys": None}
     
     def __init__(
         self,

@@ -28,6 +28,7 @@ class AWSLambdaTool(BaseTool):
     
     name = "aws_lambda"
     description = "Invoke AWS Lambda functions."
+    approval_actions = {"invoke": "high", "list_functions": None}
     
     def __init__(self, region: Optional[str] = None):
         self.region = region or os.getenv("AWS_REGION", "us-east-1")

@@ -22,6 +22,10 @@ class HackerNewsTool(BaseTool):
     
     name = "hackernews"
     description = "Get top stories, new stories, and comments from Hacker News."
+    approval_actions = {
+        "top_stories": None, "new_stories": None, "best_stories": None, "get_story": None,
+        "get_comments": None, "get_top_stories": None, "get_new_stories": None, "get_best_stories": None,
+    }
     
     def __init__(self):
         self.base_url = "https://hacker-news.firebaseio.com/v0"

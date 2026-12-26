@@ -28,6 +28,10 @@ class HiggsfieldTool(BaseTool):
     
     name = "higgsfield"
     description = "AI video/image generation using Higgsfield Cloud."
+    approval_actions = {
+        "generate": "high", "upload": "high", "upload_file": "high",
+        "status": None, "get_status": None,
+    }
     
     def __init__(self, api_key: Optional[str] = None, api_secret: Optional[str] = None):
         # Handle HF_KEY format "api-key:api-secret"

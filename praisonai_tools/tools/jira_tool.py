@@ -39,6 +39,13 @@ class JiraTool(BaseTool):
     
     name = "jira"
     description = "Create, search, and manage Jira issues. Manage Kanban boards and transitions. List sprints."
+    approval_actions = {
+        "create_issue": "medium", "update_issue": "medium", "add_comment": "medium",
+        "transition_issue": "medium", "move_issue": "medium",
+        "search": None, "get_issue": None, "list_projects": None, "list_boards": None, "get_board": None,
+        "get_board_configuration": None, "get_board_issues": None, "get_backlog": None,
+        "get_transitions": None, "list_sprints": None, "get_active_sprint": None,
+    }
     
     def __init__(
         self,

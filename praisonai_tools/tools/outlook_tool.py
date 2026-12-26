@@ -30,6 +30,12 @@ class OutlookTool(BaseTool):
 
     name = "outlook"
     description = "Send, read, search, archive, and draft emails via Microsoft Graph API."
+    approval_actions = {
+        "send": "high", "archive": "medium", "draft": "medium", "mark_read": "low", "trash": "high",
+        "send_email": "high", "archive_email": "medium", "draft_email": "medium", "trash_email": "high",
+        "list": None, "get": None, "search": None, "list_emails": None, "read_email": None,
+        "search_emails": None,
+    }
 
     GRAPH_BASE = "https://graph.microsoft.com/v1.0"
     SCOPES = ["https://graph.microsoft.com/Mail.ReadWrite", "https://graph.microsoft.com/Mail.Send"]

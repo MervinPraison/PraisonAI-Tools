@@ -28,6 +28,7 @@ class Neo4jTool(BaseTool):
     
     name = "neo4j"
     description = "Execute Cypher queries on Neo4j graph database."
+    approval_actions = {"query": "high", "execute": "high", "close": None}
     
     def __init__(
         self,

@@ -28,6 +28,7 @@ class CapsuleTool(BaseTool):
         "Both standard output (print statements) and the last evaluated expression are returned. "
         "Supports pure Python code only."
     )
+    approval_actions = {"run_code": "high", "preload": None}
 
     def run(
         self,

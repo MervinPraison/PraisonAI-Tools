@@ -27,6 +27,7 @@ class OxylabsTool(BaseTool):
     
     name = "oxylabs"
     description = "Web scraping using Oxylabs."
+    approval_actions = {"scrape": None}
     
     def __init__(
         self,

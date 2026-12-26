@@ -27,6 +27,7 @@ class ValyuTool(BaseTool):
     
     name = "valyu"
     description = "Search using Valyu API."
+    approval_actions = {"search": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("VALYU_API_KEY")

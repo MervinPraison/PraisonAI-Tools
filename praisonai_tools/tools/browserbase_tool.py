@@ -27,6 +27,7 @@ class BrowserBaseTool(BaseTool):
     
     name = "browserbase"
     description = "Browser automation using BrowserBase."
+    approval_actions = {"scrape": None, "screenshot": None}
     
     def __init__(
         self,

@@ -29,6 +29,10 @@ class PinterestTool(BaseTool):
 
     name = "pinterest"
     description = "Create pins and manage boards on Pinterest."
+    approval_actions = {
+        "create_pin": "high", "create_video_pin": "high", "delete_pin": "high",
+        "list_boards": None, "get_pin": None, "get_account_info": None,
+    }
 
     def __init__(self, access_token: Optional[str] = None):
         self.access_token = access_token or os.getenv("PINTEREST_ACCESS_TOKEN")

@@ -94,6 +94,10 @@ class InkogTool(BaseTool):
     
     name = "inkog_security"
     description = "Analyze AI agent code for security vulnerabilities using Inkog static analysis."
+    approval_actions = {
+        "scan": None, "skill_scan": None, "mcp_scan": None, "scan_directory": None,
+        "analyze_findings": None,
+    }
     
     def __init__(self, api_key: Optional[str] = None, server_url: Optional[str] = None):
         """Initialize InkogTool.

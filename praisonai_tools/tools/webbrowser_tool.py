@@ -22,6 +22,7 @@ class WebBrowserTool(BaseTool):
     
     name = "webbrowser"
     description = "Browser automation using Playwright."
+    approval_actions = {"screenshot": "medium", "click": "high", "get_page": None}
     
     def __init__(self, headless: bool = True):
         self.headless = headless

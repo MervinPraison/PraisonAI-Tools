@@ -30,6 +30,7 @@ class SingleStoreTool(_sql.CursorSQLTool):
     
     name = "singlestore"
     description = "SingleStore database operations."
+    approval_actions = {"query": "high", "execute": "high", "list_tables": None}
     _label = "SingleStore"
     _logger = logger
     

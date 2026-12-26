@@ -27,6 +27,10 @@ class PineconeTool(BaseTool):
     
     name = "pinecone"
     description = "Store and query vectors in Pinecone."
+    approval_actions = {
+        "upsert": "medium", "delete": "high",
+        "query": None, "describe_index": None, "list_indexes": None,
+    }
     
     def __init__(
         self,

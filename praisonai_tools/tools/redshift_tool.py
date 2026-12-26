@@ -30,6 +30,7 @@ class RedshiftTool(_sql.CursorSQLTool):
     
     name = "redshift"
     description = "AWS Redshift database operations."
+    approval_actions = {"query": "high", "execute": "high", "list_tables": None}
     _label = "Redshift"
     _logger = logger
     

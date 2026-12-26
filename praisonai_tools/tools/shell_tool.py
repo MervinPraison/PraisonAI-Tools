@@ -30,6 +30,7 @@ class ShellTool(BaseTool):
     name = "shell"
     description = "Execute shell commands and return output."
     annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
+    approval_actions = {"execute": "high"}
     
     def __init__(
         self,

@@ -28,6 +28,10 @@ class ZoomTool(BaseTool):
     
     name = "zoom"
     description = "Manage Zoom meetings."
+    approval_actions = {
+        "create": "medium", "delete": "high", "create_meeting": "medium", "delete_meeting": "high",
+        "list": None, "get": None, "list_meetings": None, "get_meeting": None,
+    }
     
     def __init__(
         self,

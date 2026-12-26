@@ -63,6 +63,7 @@ class KeenableSearchTool(BaseTool):
 
     name = "keenable_search"
     description = "Search the web using Keenable (keyless; an API key raises limits)."
+    approval_actions = {"search": None}
 
     def __init__(self, api_key: Optional[str] = None):
         """Create the tool, resolving the API key from the argument or env.

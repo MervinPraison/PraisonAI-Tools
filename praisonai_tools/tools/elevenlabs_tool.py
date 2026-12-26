@@ -56,6 +56,11 @@ class ElevenLabsTool(BaseTool):
 
     name = "elevenlabs"
     description = "Text-to-speech using ElevenLabs."
+    approval_actions = {
+        "speak": "high", "speak_to_file": "high",
+        "list_voices": None, "get_voice": None, "list_models": None, "get_history": None,
+        "get_user_info": None,
+    }
     BASE_URL = "https://api.elevenlabs.io"
 
     def __init__(self, api_key: Optional[str] = None):

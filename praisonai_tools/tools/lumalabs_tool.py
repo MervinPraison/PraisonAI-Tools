@@ -26,6 +26,7 @@ class LumaLabsTool(BaseTool):
     
     name = "lumalabs"
     description = "AI video generation using LumaLabs."
+    approval_actions = {"generate": "high", "status": None, "get_status": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("LUMALABS_API_KEY")

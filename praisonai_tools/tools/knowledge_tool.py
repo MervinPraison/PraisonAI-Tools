@@ -22,6 +22,10 @@ class KnowledgeTool(BaseTool):
     
     name = "knowledge"
     description = "Knowledge base operations with document storage and retrieval."
+    approval_actions = {
+        "add": None, "search": None, "get": None, "delete": None, "list": None, "add_document": None,
+        "get_document": None, "delete_document": None, "list_documents": None,
+    }
     
     def __init__(self):
         self._documents = {}

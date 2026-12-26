@@ -27,6 +27,7 @@ class AgentFolioTool(BaseTool):
     
     name = "agentfolio"
     description = "Check behavioral trust scores using AgentFolio/SATP protocol."
+    approval_actions = {"check_behavioral_trust": None, "verify_delegation_safety": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("AGENTFOLIO_API_KEY")

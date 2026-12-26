@@ -26,6 +26,7 @@ class ResendTool(BaseTool):
     
     name = "resend"
     description = "Send emails via Resend API."
+    approval_actions = {"send": "high", "send_email": "high"}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("RESEND_API_KEY")

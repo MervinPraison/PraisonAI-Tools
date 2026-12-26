@@ -26,6 +26,7 @@ class JinaTool(BaseTool):
     
     name = "jina"
     description = "Read and extract content from URLs using Jina Reader."
+    approval_actions = {"read": None, "search": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("JINA_API_KEY")

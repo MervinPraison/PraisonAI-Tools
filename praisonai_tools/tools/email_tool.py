@@ -63,6 +63,7 @@ class EmailTool(BaseTool):
     
     name = "email"
     description = "Send and read emails. Can send emails with attachments and read inbox messages."
+    approval_actions = {"send": "high", "read": None, "search": None}
     
     # Common provider configurations
     PROVIDERS = {

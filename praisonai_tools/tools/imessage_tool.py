@@ -50,6 +50,10 @@ class iMessageTool(BaseTool):
     
     name = "imessage"
     description = "Send messages via iMessage on macOS."
+    approval_actions = {
+        "send": "high", "send_message": "high", "send_to_group": "high",
+        "check": None, "list_chats": None, "check_availability": None,
+    }
     
     def __init__(
         self,
@@ -291,6 +295,10 @@ end tell
         Returns:
             List of chats
         """
+        try:
+            limit = int(limit)
+        except (TypeError, ValueError, OverflowError):
+            return [{"error": "limit must be a number"}]
         if self.mode == "rest" and self.api_url:
             result = self._rest_request("GET", f"/chats?limit={limit}")
             if "error" not in result:

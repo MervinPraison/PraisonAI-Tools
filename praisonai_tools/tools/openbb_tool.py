@@ -22,6 +22,10 @@ class OpenBBTool(BaseTool):
     
     name = "openbb"
     description = "Get financial data using OpenBB."
+    approval_actions = {
+        "stock": None, "news": None, "crypto": None, "get_stock": None, "get_news": None,
+        "get_crypto": None,
+    }
     
     def run(
         self,

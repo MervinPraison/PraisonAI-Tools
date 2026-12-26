@@ -31,6 +31,7 @@ class PythonTool(BaseTool):
     name = "python"
     description = "Execute Python code locally."
     annotations = {"destructiveHint": True}  # an agent asks before it runs this tool
+    approval_actions = {"execute": "high", "eval": "high", "eval_expr": "high"}
     
     def __init__(self, safe_mode: bool = True):
         """Initialize PythonTool.

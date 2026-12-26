@@ -18,6 +18,11 @@ from praisonai_tools.tools import _expression
 
 class CalculatorTools:
     """Tools for performing calculations."""
+
+    approval_actions = {
+        "evaluate": None, "solve_equation": None, "convert_units": None, "calculate_statistics": None,
+        "calculate_financial": None,
+    }
     
     def __init__(self):
         """Initialize CalculatorTools."""

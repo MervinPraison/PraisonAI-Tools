@@ -17,6 +17,12 @@ import xml.dom.minidom as minidom
 
 class XMLTools:
     """Tools for working with XML files."""
+
+    approval_actions = {
+        "write_xml": "high", "transform_xml": "high",
+        "read_xml": None, "validate_xml": None, "xml_to_dict": None, "dict_to_xml": None,
+        "xpath_query": None,
+    }
     
     def __init__(self):
         """Initialize XMLTools."""

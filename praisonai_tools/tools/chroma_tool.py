@@ -27,6 +27,10 @@ class ChromaTool(BaseTool):
     
     name = "chroma"
     description = "Store and query vectors in ChromaDB."
+    approval_actions = {
+        "add": "medium", "delete": "high", "create_collection": "medium",
+        "query": None, "get": None, "list_collections": None,
+    }
     
     def __init__(
         self,

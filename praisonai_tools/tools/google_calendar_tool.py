@@ -34,6 +34,10 @@ class GoogleCalendarTool(BaseTool):
     
     name = "google_calendar"
     description = "Create, list, and manage Google Calendar events."
+    approval_actions = {
+        "create_event": "medium", "delete_event": "high",
+        "list_events": None, "get_event": None,
+    }
     
     def __init__(
         self,

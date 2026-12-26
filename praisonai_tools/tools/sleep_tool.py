@@ -23,6 +23,7 @@ class SleepTool(BaseTool):
     
     name = "sleep"
     description = "Pause execution for a specified duration."
+    approval_actions = {"wait": None}
     
     def run(
         self,

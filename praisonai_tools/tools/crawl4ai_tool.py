@@ -22,6 +22,7 @@ class Crawl4AITool(BaseTool):
     
     name = "crawl4ai"
     description = "Crawl and extract content from websites."
+    approval_actions = {"crawl": None}
     
     def __init__(self):
         super().__init__()

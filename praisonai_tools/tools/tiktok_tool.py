@@ -28,6 +28,10 @@ class TikTokTool(BaseTool):
 
     name = "tiktok"
     description = "Post videos to TikTok."
+    approval_actions = {
+        "post_video": "high", "post_photo": "high",
+        "get_creator_info": None, "get_post_status": None,
+    }
 
     def __init__(self, access_token: Optional[str] = None):
         self.access_token = access_token or os.getenv("TIKTOK_ACCESS_TOKEN")

@@ -27,6 +27,11 @@ class LinearTool(BaseTool):
     
     name = "linear"
     description = "Create and manage Linear issues and projects."
+    approval_actions = {
+        "create_issue": "medium", "update_issue": "medium", "add_comment": "medium",
+        "list_issues": None, "get_issue": None, "list_teams": None, "list_cycles": None,
+        "list_issue_states": None,
+    }
     
     def __init__(
         self,

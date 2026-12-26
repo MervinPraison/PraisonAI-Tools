@@ -27,6 +27,10 @@ class MongoDBTool(BaseTool):
     
     name = "mongodb"
     description = "Query and manage MongoDB collections."
+    approval_actions = {
+        "insert_one": "medium", "insert_many": "medium", "update_one": "medium", "delete_one": "high",
+        "find": None, "find_one": None, "count": None, "list_collections": None,
+    }
     
     def __init__(
         self,

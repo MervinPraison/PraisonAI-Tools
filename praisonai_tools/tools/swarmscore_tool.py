@@ -29,6 +29,10 @@ class SwarmScoreTool(BaseTool):
     
     name = "swarmscore"
     description = "Load and verify SwarmScore trust ratings for AI agents"
+    approval_actions = {
+        "load": None, "verify": None, "discover": None, "load_swarmscore": None, "verify_swarmscore": None,
+        "get_discovery_manifest": None,
+    }
     
     def __init__(self, api_base_url: str = "https://api.swarmsync.ai/v1/swarmscore/"):
         """Initialize SwarmScore tool.

@@ -59,6 +59,11 @@ class LineTool(BaseTool):
     
     name = "line"
     description = "Send messages via LINE Messaging API."
+    approval_actions = {
+        "push": "high", "reply": "high", "multicast": "high", "broadcast": "high", "push_message": "high",
+        "reply_message": "high", "send_flex_message": "high", "send_image": "high",
+        "get_profile": None, "get_quota": None, "get_message_quota": None, "verify_signature": None,
+    }
     
     def __init__(
         self,

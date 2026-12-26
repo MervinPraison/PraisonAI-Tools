@@ -17,6 +17,11 @@ from copy import deepcopy
 
 class YAMLTools:
     """Tools for working with YAML files."""
+
+    approval_actions = {
+        "write_yaml": "high", "merge_yaml": "high",
+        "read_yaml": None, "validate_yaml": None, "analyze_yaml": None, "transform_yaml": None,
+    }
     
     def __init__(self):
         """Initialize YAMLTools."""

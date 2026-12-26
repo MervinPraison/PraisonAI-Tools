@@ -26,6 +26,7 @@ class Mem0Tool(BaseTool):
     
     name = "mem0"
     description = "Store and retrieve memories using Mem0."
+    approval_actions = {"add": "medium", "search": None, "get_all": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("MEM0_API_KEY")

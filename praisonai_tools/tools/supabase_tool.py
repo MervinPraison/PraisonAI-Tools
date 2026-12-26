@@ -27,6 +27,7 @@ class SupabaseTool(BaseTool):
     
     name = "supabase"
     description = "Query and manage Supabase database."
+    approval_actions = {"insert": "medium", "update": "medium", "delete": "high", "rpc": "high", "select": None}
     
     def __init__(
         self,

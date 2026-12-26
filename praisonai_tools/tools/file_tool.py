@@ -24,6 +24,11 @@ class FileTool(BaseTool):
     
     name = "file"
     description = "Read, write, and manage files."
+    approval_actions = {
+        "write": "high", "append": "high", "delete": "high", "mkdir": "medium", "copy": "high",
+        "move": "high",
+        "read": None, "exists": None, "list_dir": None,
+    }
     
     def __init__(self, base_dir: Optional[str] = None):
         self.base_dir = Path(base_dir) if base_dir else None

@@ -26,6 +26,7 @@ class ClickUpTool(BaseTool):
     
     name = "clickup"
     description = "Manage ClickUp tasks and spaces."
+    approval_actions = {"create_task": "medium", "list_tasks": None, "get_task": None, "list_spaces": None}
     
     def __init__(self, api_key: Optional[str] = None):
         self.api_key = api_key or os.getenv("CLICKUP_API_KEY")

@@ -83,6 +83,12 @@ class ClaudeMemoryTool:
         - Paths must start with /memories
         - Symlinks are not followed outside the memory directory
     """
+
+    approval_actions = {
+        "execute": "high", "create": "medium", "str_replace": "medium", "insert": "medium",
+        "delete": "high", "rename": "medium", "clear_all": "high", "process_tool_call": "high",
+        "view": None, "get_tool_definition": None, "get_beta_header": None, "get_system_prompt": None,
+    }
     
     # Beta header required for memory tool
     BETA_HEADER = "context-management-2025-06-27"

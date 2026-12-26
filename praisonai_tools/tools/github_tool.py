@@ -31,6 +31,11 @@ class GitHubTool(BaseTool):
     
     name = "github"
     description = "Interact with GitHub - search repos, create issues, manage pull requests."
+    approval_actions = {
+        "create_issue": "high",
+        "search_repos": None, "list_repos": None, "get_repo": None, "list_issues": None, "get_issue": None,
+        "list_prs": None, "get_file": None, "list_branches": None, "list_pull_requests": None,
+    }
     
     def __init__(
         self,

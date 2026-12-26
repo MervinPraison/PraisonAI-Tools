@@ -30,6 +30,10 @@ SORT_ORDER = {
 
 class ArxivTools:
     """Tools for searching and retrieving papers from arXiv."""
+
+    approval_actions = {
+        "search": None, "get_paper": None, "get_papers_by_author": None, "get_papers_by_category": None,
+    }
     
     def __init__(self):
         """Initialize ArxivTools and check for arxiv package."""

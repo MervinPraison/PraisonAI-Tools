@@ -31,6 +31,10 @@ class WordPressTool(BaseTool):
     
     name = "wordpress"
     description = "Manage WordPress posts with duplicate detection"
+    approval_actions = {
+        "create_post": "high",
+        "check_duplicate": None, "check_duplicates_batch": None, "cleanup": None,
+    }
     
     def __init__(
         self,

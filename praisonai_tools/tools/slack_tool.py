@@ -50,6 +50,10 @@ class SlackTool(BaseTool):
     
     name = "slack"
     description = "Send messages to Slack channels, read channel history, list channels, and reply to threads."
+    approval_actions = {
+        "send": "high", "reply": "high", "send_message": "high", "reply_to_thread": "high",
+        "list_channels": None, "history": None, "users": None, "get_history": None, "list_users": None,
+    }
     
     def __init__(
         self,

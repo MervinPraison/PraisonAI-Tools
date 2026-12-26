@@ -32,6 +32,11 @@ class FacebookTool(BaseTool):
 
     name = "facebook"
     description = "Post content to Facebook Pages."
+    approval_actions = {
+        "post_text": "high", "post_image": "high", "post_link": "high", "post_video": "high",
+        "delete_post": "high",
+        "get_page_info": None, "get_posts": None,
+    }
 
     def __init__(
         self,

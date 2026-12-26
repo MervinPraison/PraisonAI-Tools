@@ -26,6 +26,10 @@ class TodoistTool(BaseTool):
     
     name = "todoist"
     description = "Manage Todoist tasks and projects."
+    approval_actions = {
+        "create_task": "medium", "complete_task": "medium",
+        "list_tasks": None, "list_projects": None,
+    }
     
     def __init__(self, api_token: Optional[str] = None):
         self.api_token = api_token or os.getenv("TODOIST_API_TOKEN")

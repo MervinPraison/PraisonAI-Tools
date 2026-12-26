@@ -26,6 +26,7 @@ class ApifyTool(BaseTool):
     
     name = "apify"
     description = "Run web scraping actors on Apify."
+    approval_actions = {"run_actor": "high", "get_dataset": None}
     
     def __init__(self, api_token: Optional[str] = None):
         self.api_token = api_token or os.getenv("APIFY_API_TOKEN")
