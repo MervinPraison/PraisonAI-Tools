@@ -88,6 +88,7 @@ def test_calculator_finds_the_three_solutions_of_a_cubic():
     assert len(solve_equation("x**3 - 3*x + 2 + 1/10**40 = 0")["solutions"]) == 1
     assert 3e-21 < min(solve_equation("x**3 - 3*x + 1/10**20 = 0")["solutions"], key=abs) < 4e-21
     assert len(solve_equation("x**3 - 3.0*x + 1 = 0")["solutions"]) == 3
+    assert "error" in solve_equation("(x**2 + 1/10**40)/(x + 1) = 0")
 
 
 @pytest.mark.parametrize("value, source, target, expected", [
@@ -410,7 +411,9 @@ def test_write_xml_keeps_what_stands_before_the_root(xml, tmp_path):
         assert xml.write_xml('<?xml-stylesheet href="a.xsl"?><!-- note --><a><b/></a>', str(path), pretty=pretty) is True
         text = path.read_text()
         assert text.startswith('<?xml version="1.0" encoding="utf-8"?>\n<?xml-stylesheet href="a.xsl"?>')
-        assert "<!-- note -->" in text and "<b/>" in text
+        assert "<!-- note -->" in text and "<b" in text
+    assert xml.write_xml('<a label="x&#9;y"/>', str(path), pretty=False) is True
+    assert xml.read_xml(str(path)).get("label") == "x\ty"
 
 
 def test_transform_xml_keeps_the_old_file_after_an_error(xml, tmp_path):
@@ -458,6 +461,8 @@ def test_merge_yaml_names_the_file_that_does_not_fit(tmp_path, caplog):
     assert "b.yaml" in caplog.text and "list" in caplog.text
     first.write_text("{}")
     assert merge_yaml([str(second), str(first)]) == [1]  # an empty file has nothing to add
+    first.write_text("false")
+    assert merge_yaml([str(second), str(first)]) is None
 
 
 # News -----------------------------------------------------------------------------------

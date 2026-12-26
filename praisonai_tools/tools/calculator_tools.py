@@ -99,7 +99,7 @@ class CalculatorTools:
                 try:
                     solutions = list(dict.fromkeys(sympy.real_roots(sympy.nsimplify(expr, rational=True))))
                 except (NotImplementedError, sympy.PolynomialError):  # not a polynomial
-                    solutions = [sol.evalf(chop=True) if sol.is_number else sol for sol in solutions]
+                    solutions = [sol.evalf(chop=True) if sol.is_number and sol.is_real is None else sol for sol in solutions]
             
             # Convert complex solutions to real if possible
             real_solutions = []

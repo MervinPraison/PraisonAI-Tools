@@ -42,8 +42,12 @@ class XMLTools:
     @staticmethod
     def _to_text(root) -> str:
         """Element (of lxml or the standard library) or XML text to XML text."""
-        if isinstance(root, str):
-            return XMLTools._nodes(minidom.parseString(root.strip()), lambda node: node.toxml())
+        if isinstance(root, (str, bytes)):
+            document = minidom.parseString(root.strip())
+            parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True, insert_pis=True))
+            text = ET.tostring(ET.fromstring(root.strip(), parser), encoding='unicode')
+            # The standard library's elements lose what stands around the root, and minidom the line breaks in attributes.
+            return XMLTools._nodes(document, lambda node: text if node is document.documentElement else node.toxml())
         if isinstance(root, ET.Element):
             return ET.tostring(root, encoding='unicode')
         import lxml.etree as lxml_etree
@@ -59,8 +63,10 @@ class XMLTools:
         import lxml.etree as lxml_etree
         is_text = source.lstrip().startswith('<')
         if lxml_etree.LXML_VERSION < (5,):  # it would read other files too
-            document = minidom.parseString(source.strip()) if is_text else minidom.parse(source)
-            return lxml_etree.fromstring(self._nodes(document, lambda node: node.toxml()))
+            if not is_text:
+                with open(source, 'rb') as f:
+                    source = f.read()
+            return lxml_etree.fromstring(self._to_text(source))
         parser = lxml_etree.XMLParser(resolve_entities='internal', no_network=True)
         if is_text:
             # lxml refuses an encoding declaration in text, which is already decoded
