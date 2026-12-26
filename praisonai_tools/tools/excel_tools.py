@@ -1,12 +1,12 @@
 """Tools for working with Excel files.
 
 Usage:
-from praisonaiagents.tools import excel_tools
-df = excel_tools.read_excel("data.xlsx")
+    from praisonai_tools.tools import excel_tools
+    df = excel_tools.read_excel("data.xlsx")
 
-or
-from praisonaiagents.tools import read_excel, write_excel, merge_excel
-df = read_excel("data.xlsx")
+    # or
+    from praisonai_tools.tools.excel_tools import read_excel, write_excel, merge_excel
+    df = read_excel("data.xlsx")
 """
 
 import io

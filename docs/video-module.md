@@ -2,7 +2,7 @@
 
 ## Installation
 
-```python
+```bash
 pip install praisonai-tools
 ```
 

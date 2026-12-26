@@ -118,11 +118,11 @@ Common market identifiers include:
 
 ```python
 class NexusPredictionMarketTool:
-    def __init__(self, source_name: Optional[str] = None, api_key: Optional[str] = None)
-    def get_market_data(self, market: str) -> Dict[str, Any]
-    def check_arbitrage_opportunities(self, markets: List[str]) -> Dict[str, Any]
-    def get_agent_info(self) -> Dict[str, Any]
-    def run(self, action: str, market: Optional[str] = None, markets: Optional[List[str]] = None) -> str
+    def __init__(self, source_name: Optional[str] = None, api_key: Optional[str] = None): ...
+    def get_market_data(self, market: str) -> Dict[str, Any]: ...
+    def check_arbitrage_opportunities(self, markets: List[str]) -> Dict[str, Any]: ...
+    def get_agent_info(self) -> Dict[str, Any]: ...
+    def run(self, action: str, market: Optional[str] = None, markets: Optional[List[str]] = None) -> str: ...
 ```
 
 ### Function Interface
@@ -133,7 +133,7 @@ def nexus_prediction_market_tool(
     market: Optional[str] = None,
     markets: Optional[List[str]] = None,
     source_name: Optional[str] = None
-) -> str
+) -> str: ...
 ```
 
 ## Examples
@@ -197,7 +197,7 @@ analyze_task = Task(
     name="analyze_trends",
     description="Analyze the collected market data",
     agent=analyst,
-    dependencies=[collect_task]
+    context=[collect_task]
 )
 
 # Execute workflow

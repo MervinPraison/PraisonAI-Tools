@@ -1,13 +1,13 @@
 """Tools for working with MongoDB databases and Atlas Vector Search.
 
 Usage:
-from praisonaiagents.tools import mongodb_tools
-result = mongodb_tools.insert_document("my_collection", {"name": "test", "value": 42})
+    from praisonai_tools.tools import mongodb_tools
+    result = mongodb_tools.insert_document("my_collection", {"name": "test", "value": 42})
 
-or
-from praisonaiagents.tools import connect_mongodb, insert_document, vector_search
-client = connect_mongodb("mongodb://localhost:27017/")
-result = insert_document(client, "my_collection", {"name": "test"})
+    # or
+    from praisonai_tools.tools.mongodb_tools import connect_mongodb
+    client = connect_mongodb("mongodb://localhost:27017/")
+    result = client.insert_document("my_collection", {"name": "test"})
 """
 
 import logging

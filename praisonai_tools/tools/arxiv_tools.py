@@ -1,13 +1,13 @@
 """Tools for searching and retrieving papers from arXiv.
 
 Usage:
-from praisonaiagents.tools import arxiv_tools
-papers = arxiv_tools.search("quantum computing")
-paper = arxiv_tools.get_paper("2401.00123")
+    from praisonai_tools.tools import arxiv_tools
+    papers = arxiv_tools.search_arxiv("quantum computing")
+    paper = arxiv_tools.get_arxiv_paper("2401.00123")
 
-or
-from praisonaiagents.tools import search_arxiv, get_arxiv_paper
-papers = search_arxiv("quantum computing")
+    # or
+    from praisonai_tools.tools.arxiv_tools import search_arxiv, get_arxiv_paper
+    papers = search_arxiv("quantum computing")
 """
 
 import logging

@@ -6,7 +6,7 @@ Usage:
     from praisonai_tools import LineTool
     
     line = LineTool()
-    line.send_message(to="user_id", message="Hello from AI!")
+    line.push_message(to="user_id", message="Hello from AI!")
 
 Environment Variables:
     LINE_CHANNEL_ACCESS_TOKEN: LINE Channel access token

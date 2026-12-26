@@ -1,14 +1,14 @@
 """Wikipedia tools for accessing and searching Wikipedia content.
 
 Usage:
-from praisonaiagents.tools import wikipedia_tools
-summary = wikipedia_tools.wiki_summary("Python programming language")
-page = wikipedia_tools.wiki_page("Python programming language")
-results = wikipedia_tools.wiki_search("Python programming")
+    from praisonai_tools.tools import wikipedia_tools
+    summary = wikipedia_tools.wiki_summary("Python programming language")
+    page = wikipedia_tools.wiki_page("Python programming language")
+    results = wikipedia_tools.wiki_search("Python programming")
 
-or
-from praisonaiagents.tools import wiki_search, wiki_summary, wiki_page
-summary = wiki_summary("Python programming language")
+    # or
+    from praisonai_tools.tools.wikipedia_tools import wiki_search, wiki_summary, wiki_page
+    summary = wiki_summary("Python programming language")
 """
 
 import logging

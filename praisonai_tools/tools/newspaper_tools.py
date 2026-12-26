@@ -1,14 +1,14 @@
 """Newspaper tools for scraping and parsing news articles.
 
 Usage:
-from praisonaiagents.tools import newspaper_tools
-article = newspaper_tools.get_article("https://example.com/article")
-sources = newspaper_tools.get_news_sources("technology")
-articles = newspaper_tools.get_articles_from_source("https://techcrunch.com")
+    from praisonai_tools.tools import newspaper_tools
+    article = newspaper_tools.get_article("https://example.com/article")
+    sources = newspaper_tools.get_news_sources("technology")
+    articles = newspaper_tools.get_articles_from_source("https://techcrunch.com")
 
-or
-from praisonaiagents.tools import get_article, get_news_sources
-article = get_article("https://example.com/article")
+    # or
+    from praisonai_tools.tools.newspaper_tools import get_article, get_news_sources
+    article = get_article("https://example.com/article")
 """
 
 import logging

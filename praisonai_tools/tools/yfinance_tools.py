@@ -1,14 +1,11 @@
 """YFinance tools for stock market data.
 
 Usage:
-from praisonaiagents.tools import get_stock_price, get_stock_info
-price = get_stock_price("AAPL")
-info = get_stock_info("AAPL")
+    from praisonai_tools.tools.yfinance_tools import YFinanceTools
 
-or 
-from praisonaiagents.tools import yfinance
-price = yfinance.get_stock_price("AAPL")
-info = yfinance.get_stock_info("AAPL")
+    stocks = YFinanceTools()
+    price = stocks.get_stock_price("AAPL")
+    info = stocks.get_stock_info("AAPL")
 """
 
 from typing import List, Dict, Optional, Any
