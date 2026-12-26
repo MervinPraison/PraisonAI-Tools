@@ -1,7 +1,12 @@
 """A failed request gives a short error text: type and status or cause. No network is used."""
 
+import ast
+import http.client
 import logging
+import re
 import ssl
+import urllib.error
+from pathlib import Path
 from unittest.mock import Mock
 
 import httpx
@@ -14,7 +19,11 @@ import praisonai_tools as tools
 from praisonai_tools.tools._http import error_text, hide, short_request_errors
 
 KEY = "k3yvalue-0123456789"
-LOGGERS = ("httpx", "httpcore.http11", "urllib3.connection", "urllib3.connectionpool", "urllib3.util.retry")
+PACKAGE = Path(tools.__file__).parent
+LOGGERS = (
+    "httpx", "httpx2", "httpcore.http11", "httpcore2.http11", "urllib3.connection", "urllib3.connectionpool",
+    "urllib3.util.retry", "slack_sdk.web.base_client",
+)
 
 CALLS = [pytest.param(call, id=name) for name, call in {
     "serpapi": lambda: tools.SerpAPITool(KEY).search("a"),
@@ -71,7 +80,7 @@ def deny(self, request, **kwargs):
 def test_no_connection(monkeypatch, output, call):
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", refuse)
     text, log = output(call)
-    assert "ConnectionError (Connection refused)" in text + log
+    assert re.search(r"ConnectionError at [\w.]+ \(Connection refused\)", text + log)
     assert KEY not in text + log
 
 
@@ -92,6 +101,25 @@ def test_status_in_the_text(monkeypatch, output, call):
     assert "HTTPError: 401 Unauthorized" in text and "HTTPError: 401 Unauthorized" in log
 
 
+@pytest.mark.parametrize("call", [
+    lambda: tools.LinkedInTool(KEY).get_profile(),
+    lambda: tools.MediumTool(KEY).get_user(),
+    lambda: tools.PinterestTool(KEY).list_boards(),
+    lambda: tools.TikTokTool(KEY).get_creator_info(),
+], ids=["linkedin", "medium", "pinterest", "tiktok"])
+def test_answer_shows_stars_for_the_key(monkeypatch, output, call):
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", deny)
+    text, log = output(call)
+    assert "***" in text
+    assert KEY not in text + log
+
+
+def test_cause_stays_when_one_method_calls_another(monkeypatch, output):
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", refuse)
+    for call in (tools.MediumTool(KEY).get_user, tools.MediumTool(KEY).list_publications):
+        assert output(call)[0].startswith("ConnectionError at api.medium.com (Connection refused)")
+
+
 def httpx_error(request):
     raise httpx.ConnectError(KEY) from ConnectionRefusedError(111, "Connection refused")
 
@@ -106,7 +134,7 @@ def other_error(request):
 ], ids=["agentid", "agentfolio"])
 @pytest.mark.parametrize("answer, result, line", [
     (lambda request: httpx.Response(401, text=f"no {KEY}"), "API error (401): no ***", "HTTP Request: GET https://"),
-    (httpx_error, "Connection error: ConnectError (Connection refused)", "ConnectError (Connection refused)"),
+    (httpx_error, "Connection error: ConnectError at ", "(Connection refused)"),
     (other_error, "Unexpected error: no answer from https://...", "no answer from https://..."),
 ], ids=["401", "connection", "other"])
 def test_httpx(monkeypatch, output, call, answer, result, line):
@@ -138,6 +166,16 @@ def test_log_line(output, path, shown):
     assert text.count(f'a.example:443 "GET {shown}" 200') == len(LOGGERS) - 1
 
 
+def test_log_line_with_a_header(output):
+    def log():
+        for name in LOGGERS[1:]:
+            logging.getLogger(name).warning("failed: Illegal header value %r", f"Bearer {KEY}\n".encode())
+
+    _, text = output(log)
+    assert text.count("failed: Illegal header value ***") == len(LOGGERS) - 1
+    assert KEY not in text
+
+
 def test_google_maps(output):
     class TransportError(Exception):
         """Like the one of the SDK: the text is the text of the error of ``requests``."""
@@ -162,6 +200,63 @@ def test_brightdata_with_a_wrong_host(output):
     assert KEY not in text + log
 
 
+BROKEN = f"{KEY}\n{KEY}"  # as read from a file with two lines
+
+
+@pytest.mark.parametrize("call", [
+    lambda: tools.NotionTool(api_key=BROKEN).search("a"),
+    lambda: tools.StripeTool(api_key=BROKEN).get_customer("a"),
+    lambda: tools.HubSpotTool(BROKEN).get_contact("1"),
+    lambda: tools.SerperTool(api_key=BROKEN).search("a"),
+    lambda: tools.LinkedInTool(BROKEN).get_profile(),
+    lambda: tools.MediumTool(BROKEN).get_user(),
+    lambda: tools.PinterestTool(BROKEN).list_boards(),
+    lambda: tools.TikTokTool(BROKEN).get_creator_info(),
+    lambda: tools.KeenableSearchTool(api_key=BROKEN).search("a"),  # uses ``urllib``
+], ids=["notion", "stripe", "hubspot", "serper", "linkedin", "medium", "pinterest", "tiktok", "keenable"])
+def test_key_with_a_line_break(monkeypatch, output, call):
+    monkeypatch.setattr("http.client.HTTPConnection.connect", Mock(side_effect=AssertionError("no network")))
+    text, log = output(call)
+    assert "check the key for spaces and line breaks" in text
+    assert KEY not in text + log
+
+
+def test_slack_token_with_a_line_break(monkeypatch, output):
+    pytest.importorskip("slack_sdk")
+    monkeypatch.setattr("http.client.HTTPConnection.connect", lambda self: setattr(self, "sock", Mock()))
+    monkeypatch.setattr("http.client.HTTPSConnection.connect", lambda self: setattr(self, "sock", Mock()))
+    slack = tools.SlackTool(token=BROKEN)
+    text, log = output(lambda: [
+        slack.send_message("#a", "x"), slack.reply_to_thread("C1", "1.1", "x"),
+        slack.list_channels(), slack.get_history("C1"), slack.list_users(),
+    ])
+    assert text.count("Invalid header value: check the key for spaces and line breaks") == 5
+    assert KEY not in text + log
+
+
+def test_qdrant(output):
+    qdrant = tools.QdrantTool(url="http://a.example", api_key=KEY)
+    qdrant._client = Mock()
+    qdrant._client.get_collections.side_effect = qdrant._client.get_collection.side_effect = Exception(
+        f"Illegal header value b'{KEY}\\n'"
+    )
+    text, log = output(lambda: [qdrant.list_collections(), qdrant.get_collection("a")])
+    assert text.count("Illegal header value: check the key for spaces and line breaks") == 2
+    assert KEY not in text + log
+
+
+def test_jira(output):
+    jira = tools.JiraTool("https://a.example", "me@a.example", KEY)
+    jira._client = Mock()
+    jira._client.search_issues.side_effect = jira._client.issue.side_effect = Exception(
+        f"JiraError HTTP 401 url: https://a.example/{KEY}\n\ttext: Log in first\n\t\n"
+        f"\trequest headers = {{'Authorization': 'Basic {KEY}'}}\n\tresponse headers = {{'Set-Cookie': '{KEY}'}}"
+    )
+    text, log = output(lambda: [jira.search("a"), jira.get_issue("A-1")])
+    assert text.count("JiraError HTTP 401 url: https://...\\n\\ttext: Log in first'") == 2
+    assert KEY not in text + log
+
+
 def test_raised_error_keeps_its_type_and_response():
     response = requests.Response()
     response.status_code = 404
@@ -177,6 +272,9 @@ def test_raised_error_keeps_its_type_and_response():
             """Doc."""
             raise FileNotFoundError(2, "No such file", "a.png")
 
+        def send(self):
+            raise ValueError(f"Invalid header value b'Bearer {KEY}\\n'")
+
     assert Tool.check.__doc__ == "Doc."
     with pytest.raises(requests.HTTPError, match=r"^HTTPError: 404 Not Found$") as info:
         Tool().fetch()
@@ -184,6 +282,8 @@ def test_raised_error_keeps_its_type_and_response():
     with pytest.raises(FileNotFoundError) as info:
         Tool().check()
     assert info.value.args == (2, "No such file")
+    with pytest.raises(ValueError, match="^Invalid header value: check the key for spaces and line breaks$"):
+        Tool().send()
 
 
 def test_hide():
@@ -195,10 +295,22 @@ def from_urllib3(error, reason):
     return error(MaxRetryError(None, f"/?key={KEY}", reason))
 
 
+class ClientResponseError(Exception):
+    """Like the one of ``aiohttp``, which is not needed for the tests."""
+
+    __module__ = "aiohttp.client_exceptions"
+    status = 403
+
+
 def with_status(error, status):
     response = requests.Response()
     response.status_code = status
     return error(KEY, response=response)
+
+
+def at(error, url):
+    error.request = httpx.Request("GET", url)
+    return error
 
 
 CERTIFICATE = ssl.SSLCertVerificationError(1, "certificate verify failed: self-signed certificate")
@@ -214,12 +326,30 @@ SETTINGS = "check the address, and the host in the settings"
     (RuntimeError(f"cannot open postgres://a:{KEY}@db/x"), "cannot open postgres://..."),
     (RuntimeError(f"enable it at https://console.cloud.google.com/billing or https://a.example/{KEY}"),
      "enable it at https://console.cloud.google.com/billing or https://..."),
+    (ValueError(f"unknown url type: '{KEY}/x'"), "unknown url type: ..."),
+    (ClientResponseError(KEY), "ClientResponseError: 403 Forbidden"),
+    (urllib.error.HTTPError(f"https://a.example/{KEY}", 401, KEY, {}, None), "HTTPError: 401 Unauthorized"),
+    (urllib.error.URLError(ConnectionRefusedError(111, "Connection refused")), "URLError (Connection refused)"),
     (requests.JSONDecodeError("Expecting value", "", 0), "Expecting value: line 1 column 1 (char 0)"),
     (requests.ReadTimeout(KEY), "ReadTimeout"),
     (httpx.ConnectError(KEY), "ConnectError"),
+    (at(httpx.ConnectError(KEY), f"http://localhost:8080/{KEY}?key={KEY}#{KEY}"), "ConnectError at localhost:8080"),
+    (at(httpx.ConnectError(KEY), f"https://a:{KEY}@a.example/x"), "ConnectError"),
+    (at(httpx.ConnectError(KEY), f"https://a/{KEY}@a.example/x"), "ConnectError"),
+    (httpx.RemoteProtocolError(KEY), "RemoteProtocolError: the connection broke during the answer"),
+    (http.client.IncompleteRead(KEY.encode()), "IncompleteRead"),
+    (requests.ConnectionError(OSError(f"Invalid header value b'{KEY}'")),
+     "ConnectionError (Invalid header value: check the key for spaces and line breaks)"),
+    (RuntimeError(f"failed: Illegal header value b'{KEY}\\n'"),
+     "failed: Illegal header value: check the key for spaces and line breaks"),
+    (RuntimeError(f"no line break in header value: 'Bearer {KEY}\\n'"),
+     "no line break in header value: check the key for spaces and line breaks"),
+    (RuntimeError(f"x\n\tresponse headers = {{'Set-Cookie': '{KEY}'}}\n\tresponse text = b"), "x"),
+    (RuntimeError("see https://platform.openai.com/account/api-keys."),
+     "see https://platform.openai.com/account/api-keys."),
     (type("Refused", (requests.ConnectionError,), {"__module__": "sdk"})(KEY), "Refused"),
     (with_status(requests.HTTPError, 599), "HTTPError: 599"),
-    (with_status(requests.TooManyRedirects, 302), "TooManyRedirects"),
+    (with_status(requests.TooManyRedirects, 302), "TooManyRedirects: 302 Found"),
     (from_urllib3(requests.ConnectionError, NewConnectionError(None, KEY)), "ConnectionError (NewConnectionError)"),
     (from_urllib3(requests.exceptions.SSLError, u3.SSLError(CERTIFICATE)),
      "SSLError: no secure connection (certificate verify failed: self-signed certificate)"),
@@ -239,3 +369,56 @@ SETTINGS = "check the address, and the host in the settings"
 ])
 def test_error_text(error, text):
     assert error_text(error) == text
+
+
+# Tools that send requests through the library of a service.
+WITH_LIBRARY = {f"{name}_tool.py" for name in (
+    "apify", "composio", "e2b", "exa", "fal", "firecrawl", "github", "google_maps", "higgsfield", "jira_watch",
+    "pinecone", "qdrant", "replicate", "slack", "supabase", "tavily", "todoist", "twilio", "upstash", "weaviate", "x",
+    "youdotcom", "zep",
+)}
+SENDS_REQUESTS = re.compile(r"^\s*(import|from) (requests|httpx|aiohttp|urllib\.request|urllib\.error)\b", re.M)
+KEEPS_LINKS = "get_transcript"  # YouTube: the text links to the video and to help
+
+
+def raw_uses(source):
+    """Lines of ``except ... as e`` branches that use ``e`` as text without the helper."""
+    tree = ast.parse(source)
+    skipped = {node for function in ast.walk(tree) if getattr(function, "name", "") == KEEPS_LINKS
+               for node in ast.walk(function)}
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    for handler in ast.walk(tree):
+        if not isinstance(handler, ast.ExceptHandler) or not handler.name or handler in skipped:
+            continue
+        for node in ast.walk(handler):
+            if isinstance(node, ast.Name) and node.id == handler.name and isinstance(node.ctx, ast.Load):
+                parent = parents[node]
+                function = getattr(parent, "func", None)
+                called = getattr(function, "id", getattr(function, "attr", ""))
+                answer = isinstance(parent, ast.Attribute) and parent.attr == "response"
+                cause = isinstance(parent, ast.Raise) and parent.cause is node
+                if called not in {"error_text", "isinstance", "_http_error"} and not answer and not cause:
+                    yield node.lineno
+
+
+@pytest.mark.parametrize("line, found", [
+    ("log(f'x {e}')", [4]), ("log('%s', e)", [4]), ("x = str(e)", [4]), ("x = e.request.url", [4]), ("x = e.args", [4]),
+    ("x = error_text(e), e.response.status_code", []),
+])
+def test_raw_uses(line, found):
+    assert list(raw_uses(f"try:\n    pass\nexcept Exception as e:\n    {line}\n")) == found
+
+
+def test_list_of_libraries_has_only_real_files():
+    assert WITH_LIBRARY <= {path.name for path in PACKAGE.rglob("*.py")}
+
+
+def test_every_tool_that_sends_requests_uses_the_helper():
+    found, checked = [], 0
+    for path in sorted(PACKAGE.rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        if path.name in WITH_LIBRARY or SENDS_REQUESTS.search(source):
+            checked += 1
+            found += [f"{path.relative_to(PACKAGE)}:{line}" for line in raw_uses(source)]
+    assert checked > 60
+    assert found == [], "use error_text from praisonai_tools/tools/_http.py"

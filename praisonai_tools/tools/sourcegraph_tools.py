@@ -9,6 +9,8 @@ import logging
 from typing import List, Optional, Dict
 from dataclasses import dataclass
 
+from praisonai_tools.tools._http import error_text
+
 logger = logging.getLogger(__name__)
 
 SOURCEGRAPH_API_URL = "https://sourcegraph.com/.api"
@@ -161,7 +163,7 @@ class SourcegraphTools:
             return results
             
         except Exception as e:
-            logger.error(f"Sourcegraph search failed: {e}")
+            logger.error(f"Sourcegraph search failed: {error_text(e)}")
             return []
     
     def get_file_content(
@@ -227,7 +229,7 @@ class SourcegraphTools:
             return content
             
         except Exception as e:
-            logger.error(f"Failed to get file content: {e}")
+            logger.error(f"Failed to get file content: {error_text(e)}")
             return None
 
 

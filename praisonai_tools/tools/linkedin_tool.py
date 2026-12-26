@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, Optional
 
+from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ API_BASE = "https://api.linkedin.com/rest"
 API_VERSION = "202503"
 
 
+@short_request_errors("access_token")
 class LinkedInTool(BaseTool):
     """Tool for LinkedIn operations."""
 

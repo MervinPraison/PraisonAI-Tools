@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -114,8 +115,8 @@ class QdrantTool(BaseTool):
                 for r in results
             ]
         except Exception as e:
-            logger.error(f"Qdrant search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Qdrant search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def upsert(self, collection: str, points: List[Dict]) -> Dict[str, Any]:
         """Upsert points."""
@@ -137,8 +138,8 @@ class QdrantTool(BaseTool):
             self.client.upsert(collection_name=collection, points=point_structs)
             return {"success": True, "upserted_count": len(points)}
         except Exception as e:
-            logger.error(f"Qdrant upsert error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Qdrant upsert error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def delete(self, collection: str, ids: List) -> Dict[str, Any]:
         """Delete points by ID."""
@@ -149,8 +150,8 @@ class QdrantTool(BaseTool):
             self.client.delete(collection_name=collection, points_selector=ids)
             return {"success": True, "deleted": len(ids)}
         except Exception as e:
-            logger.error(f"Qdrant delete error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Qdrant delete error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_collection(self, collection: str) -> Dict[str, Any]:
         """Get collection info."""
@@ -166,8 +167,8 @@ class QdrantTool(BaseTool):
                 "status": str(info.status),
             }
         except Exception as e:
-            logger.error(f"Qdrant get_collection error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Qdrant get_collection error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_collections(self) -> List[Dict[str, Any]]:
         """List all collections."""
@@ -175,8 +176,8 @@ class QdrantTool(BaseTool):
             collections = self.client.get_collections()
             return [{"name": c.name} for c in collections.collections]
         except Exception as e:
-            logger.error(f"Qdrant list_collections error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Qdrant list_collections error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def create_collection(self, collection: str, vector_size: int = 1536, distance: str = "Cosine") -> Dict[str, Any]:
         """Create a collection."""
@@ -194,8 +195,8 @@ class QdrantTool(BaseTool):
             )
             return {"success": True, "collection": collection}
         except Exception as e:
-            logger.error(f"Qdrant create_collection error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Qdrant create_collection error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def qdrant_search(collection: str, vector: List[float], limit: int = 10) -> List[Dict[str, Any]]:

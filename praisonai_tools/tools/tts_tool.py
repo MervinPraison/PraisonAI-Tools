@@ -25,6 +25,7 @@ import re
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -244,8 +245,8 @@ class TTSTool(BaseTool):
                 "text_length": len(text),
             }
         except Exception as e:
-            logger.error(f"OpenAI TTS error: {e}")
-            return {"error": str(e)}
+            logger.error(f"OpenAI TTS error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def _elevenlabs_tts(
         self,
@@ -304,8 +305,8 @@ class TTSTool(BaseTool):
                 "text_length": len(text),
             }
         except Exception as e:
-            logger.error(f"ElevenLabs TTS error: {e}")
-            return {"error": str(e)}
+            logger.error(f"ElevenLabs TTS error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_voices(self) -> Dict[str, Any]:
         """List available voices for the current provider.
@@ -346,7 +347,7 @@ class TTSTool(BaseTool):
             
             return {"provider": "elevenlabs", "voices": voices}
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
 
 
 def text_to_speech(

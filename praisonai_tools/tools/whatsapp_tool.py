@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -85,8 +86,8 @@ class WhatsAppTool(BaseTool):
                 return {"error": result["error"].get("message", str(result["error"]))}
             return {"success": True, "message_id": result.get("messages", [{}])[0].get("id")}
         except Exception as e:
-            logger.error(f"WhatsApp send error: {e}")
-            return {"error": str(e)}
+            logger.error(f"WhatsApp send error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def send_template(self, to: str, template: str, language: str = "en_US") -> Dict[str, Any]:
         """Send template message."""
@@ -119,8 +120,8 @@ class WhatsAppTool(BaseTool):
                 return {"error": result["error"].get("message", str(result["error"]))}
             return {"success": True, "message_id": result.get("messages", [{}])[0].get("id")}
         except Exception as e:
-            logger.error(f"WhatsApp template error: {e}")
-            return {"error": str(e)}
+            logger.error(f"WhatsApp template error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def send_whatsapp_message(to: str, message: str) -> Dict[str, Any]:

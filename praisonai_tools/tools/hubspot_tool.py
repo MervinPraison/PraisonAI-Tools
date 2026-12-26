@@ -6,6 +6,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import quote
 
+from praisonai_tools.tools._http import error_text, hide
 from praisonai_tools.tools.base import BaseTool
 
 BASE_URL = "https://api.hubapi.com"
@@ -45,15 +46,13 @@ class HubSpotTool(BaseTool):
             return {"error": "requests not installed. Install with: pip install praisonai-tools[hubspot]"}
         if not self.access_token:
             return {"error": "HUBSPOT_ACCESS_TOKEN required"}
-        def mask(s):
-            return (s or "").replace(self.access_token, "***")
         headers = {"Authorization": f"Bearer {self.access_token}"}
         for attempt in range(self.max_retries + 1):
             try:
                 resp = requests.request(method, f"{BASE_URL}{path}", headers=headers,
                                         json=json_body, params=params, timeout=30)
             except Exception as e:
-                return {"error": mask(str(e))}
+                return {"error": hide(error_text(e), self.access_token)}
             if resp.status_code == 429 and attempt < self.max_retries:
                 time.sleep(min(_retry_delay(resp.headers.get("Retry-After"), attempt),
                                MAX_RETRY_DELAY_SECONDS))
@@ -65,7 +64,7 @@ class HubSpotTool(BaseTool):
             if resp.status_code >= 400:
                 msg = data.get("message") if isinstance(data, dict) else None
                 msg = msg if isinstance(msg, str) else None
-                return {"error": mask(msg or f"HTTP {resp.status_code}"),
+                return {"error": hide(msg or f"HTTP {resp.status_code}", self.access_token),
                         "status_code": resp.status_code}
             return data if isinstance(data, dict) else {"error": "Invalid JSON response"}
         return {"error": "Rate limited (429) after retries", "status_code": 429}

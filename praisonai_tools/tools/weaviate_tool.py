@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -96,8 +97,8 @@ class WeaviateTool(BaseTool):
             data = result.get("data", {}).get("Get", {}).get(class_name, [])
             return data
         except Exception as e:
-            logger.error(f"Weaviate search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Weaviate search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def vector_search(self, class_name: str, vector: List[float], limit: int = 10) -> List[Dict[str, Any]]:
         """Search with vector."""
@@ -116,8 +117,8 @@ class WeaviateTool(BaseTool):
             data = result.get("data", {}).get("Get", {}).get(class_name, [])
             return data
         except Exception as e:
-            logger.error(f"Weaviate vector_search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Weaviate vector_search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def add(self, class_name: str, data: Dict) -> Dict[str, Any]:
         """Add object."""
@@ -128,16 +129,16 @@ class WeaviateTool(BaseTool):
             uuid = self.client.data_object.create(data, class_name)
             return {"success": True, "uuid": uuid}
         except Exception as e:
-            logger.error(f"Weaviate add error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Weaviate add error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_schema(self) -> Dict[str, Any]:
         """Get schema."""
         try:
             return self.client.schema.get()
         except Exception as e:
-            logger.error(f"Weaviate get_schema error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Weaviate get_schema error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def weaviate_search(class_name: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:

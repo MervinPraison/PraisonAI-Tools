@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 from urllib.parse import urlparse, parse_qs
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -66,8 +67,8 @@ class WebToolsTool(BaseTool):
                 "content": resp.text[:10000],
             }
         except Exception as e:
-            logger.error(f"WebTools fetch error: {e}")
-            return {"error": str(e)}
+            logger.error(f"WebTools fetch error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def parse_url(self, url: str) -> Dict[str, Any]:
         """Parse URL components."""
@@ -85,8 +86,8 @@ class WebToolsTool(BaseTool):
                 "fragment": parsed.fragment,
             }
         except Exception as e:
-            logger.error(f"WebTools parse_url error: {e}")
-            return {"error": str(e)}
+            logger.error(f"WebTools parse_url error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def head(self, url: str) -> Dict[str, Any]:
         """Get URL headers only."""
@@ -106,8 +107,8 @@ class WebToolsTool(BaseTool):
                 "url": resp.url,
             }
         except Exception as e:
-            logger.error(f"WebTools head error: {e}")
-            return {"error": str(e)}
+            logger.error(f"WebTools head error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def webtools_fetch(url: str) -> Dict[str, Any]:

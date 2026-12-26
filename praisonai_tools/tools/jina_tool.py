@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -77,8 +78,8 @@ class JinaTool(BaseTool):
                 "content": response.text[:10000],
             }
         except Exception as e:
-            logger.error(f"Jina read error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jina read error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def search(self, query: str) -> Dict[str, Any]:
         """Search using Jina."""
@@ -109,8 +110,8 @@ class JinaTool(BaseTool):
                 "content": response.text[:10000],
             }
         except Exception as e:
-            logger.error(f"Jina search error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Jina search error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def jina_read(url: str) -> Dict[str, Any]:

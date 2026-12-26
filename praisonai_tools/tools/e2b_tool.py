@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -64,8 +65,8 @@ class E2BTool(BaseTool):
                     "results": [str(r) for r in execution.results],
                 }
         except Exception as e:
-            logger.error(f"E2B run_code error: {e}")
-            return {"error": str(e)}
+            logger.error(f"E2B run_code error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def e2b_run_code(code: str, language: str = "python") -> Dict[str, Any]:

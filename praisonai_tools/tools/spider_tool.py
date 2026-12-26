@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -67,8 +68,8 @@ class SpiderTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"Spider crawl error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Spider crawl error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def scrape(self, url: str) -> Dict[str, Any]:
         """Scrape single page."""
@@ -93,8 +94,8 @@ class SpiderTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"Spider scrape error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Spider scrape error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def spider_crawl(url: str, limit: int = 10) -> List[Dict[str, Any]]:

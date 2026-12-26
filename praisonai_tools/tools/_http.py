@@ -6,7 +6,7 @@ import logging
 import re
 from http.client import responses
 from typing import Any, Dict, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 # Where services put the reason for a refusal, most telling first.
 _REASON_KEYS = (
@@ -58,12 +58,13 @@ def http_error(response: Any, service: str, *keys: Optional[str]) -> Optional[Di
     return error
 
 
-_LIBRARIES = {"http", "httpx", "requests", "urllib3"}
+_LIBRARIES = {"aiohttp", "http", "httpx", "httpx2", "requests", "urllib", "urllib3"}
 _KEY_HINT = "check the key for spaces and line breaks"
 _SCHEME_HINT = "the address must start with http:// or https://"
 _URL_HINT = "check the address, and the host in the settings"
+_BROKEN_HINT = "the connection broke during the answer"
 _HINTS = {
-    "ChunkedEncodingError": "the connection broke during the answer",
+    "ChunkedEncodingError": _BROKEN_HINT,
     "InvalidHeader": _KEY_HINT,
     "InvalidProxyURL": _URL_HINT,
     "InvalidSchema": _SCHEME_HINT,
@@ -72,19 +73,44 @@ _HINTS = {
     "LocationParseError": _URL_HINT,
     "MissingSchema": _SCHEME_HINT,
     "ProxyError": "no connection through the proxy",
+    "RemoteProtocolError": _BROKEN_HINT,
     "SSLError": "no secure connection",
     "UnsupportedProtocol": _SCHEME_HINT,
 }
-# Help pages of Google stay readable: they say how to enable an API.
+# Help pages of Google and OpenAI stay readable: they say how to enable an API or get a key.
 _ADDRESS = re.compile(
-    r"""(?i)(\b[a-z][a-z0-9+.-]{0,20}://(?!(?:console\.cloud|developers)\.google\.com/)|with url: )"""
+    r"""(?i)(\b[a-z][a-z0-9+.-]{0,20}://(?!(?:(?:console\.cloud|developers)\.google|platform\.openai)\.com/)|with url: )"""
     r"""\S*[^\s'"<>),.:;\]}]"""
+)
+# Shorter forms for the messages of ``http``, ``urllib`` and the SDKs.
+_SHORTER = (
+    (_ADDRESS, r"\1..."),
+    (re.compile(r"(?is)\b((?:invalid|illegal|in) header value)\b.*"), rf"\1: {_KEY_HINT}"),
+    (re.compile(r"(?is)\b(unknown url type: ).*"), r"\1..."),
+    (re.compile(r"(?is)\s{0,9}\b(?:request|response) headers = .*"), ""),
 )
 
 
 def _is_request_error(exc: BaseException) -> bool:
     libraries = {base.__module__.split(".")[0] for base in type(exc).__mro__}
     return bool(libraries & _LIBRARIES) and not hasattr(exc, "doc")  # ``doc``: the answer is not JSON
+
+
+def _shorter(text: str) -> str:
+    """``text`` with ``...`` for an address, and without the headers of the request."""
+    for pattern, short in _SHORTER:
+        text = pattern.sub(short, text)
+    return text
+
+
+def _host(exc: BaseException) -> str:
+    """Where a request went, such as `` at localhost:8080``, or an empty text."""
+    try:
+        url = str(exc.request.url)
+        host = "" if "@" in url else urlsplit(url).netloc  # with a login in the address, no part of it is shown
+    except (AttributeError, RuntimeError, ValueError):  # no request, or not an address
+        return ""
+    return f" at {host}" if host else ""
 
 
 def _cause_text(exc: BaseException) -> str:
@@ -97,7 +123,7 @@ def _cause_text(exc: BaseException) -> str:
             break
         cause = found
     if isinstance(cause, OSError) and not _is_request_error(cause):
-        text = _ADDRESS.sub(r"\1...", cause.strerror or str(cause))
+        text = _shorter(cause.strerror or str(cause))
         if text:
             return f" ({text})"
     return "" if type(cause).__name__ == type(exc).__name__ else f" ({type(cause).__name__})"
@@ -107,15 +133,16 @@ def error_text(exc: BaseException) -> str:
     """The text to return and to log when a request raised ``exc``.
 
     An error of a request library gives its type and status or cause, such as ``HTTPError: 401 Unauthorized``
-    or ``ConnectionError (Connection refused)``. Any other error keeps its message, with ``...`` for an address.
+    or ``ConnectionError at localhost:8080 (Connection refused)``. Any other error keeps its message, with ``...``
+    for an address and without the headers of the request.
     """
     if not _is_request_error(exc):
-        return _ADDRESS.sub(r"\1...", str(exc))
+        return _shorter(str(exc))
     name = type(exc).__name__
-    status = getattr(getattr(exc, "response", None), "status_code", None) or 0
-    if status >= 400:
+    status = getattr(getattr(exc, "response", None), "status_code", None) or getattr(exc, "status", None)
+    if isinstance(status, int) and status >= 300:
         return f"{name}: {status} {responses.get(status, '')}".rstrip()
-    return name + (f": {_HINTS[name]}" if name in _HINTS else "") + _cause_text(exc)
+    return name + _host(exc) + (f": {_HINTS[name]}" if name in _HINTS else "") + _cause_text(exc)
 
 
 def hide(value: Any, *keys: Optional[str]) -> Any:
@@ -131,7 +158,7 @@ def hide(value: Any, *keys: Optional[str]) -> Any:
 
 
 def short_request_errors(key: str):
-    """Class decorator: a public method raises the same request error with ``error_text`` as its message.
+    """Class decorator: a public method raises the same error with ``error_text`` as its message.
 
     Its result shows ``***`` for the value of the attribute ``key``. For plain methods that use ``requests``.
     """
@@ -141,9 +168,10 @@ def short_request_errors(key: str):
             try:
                 return hide(method(self, *args, **kwargs), getattr(self, key))
             except Exception as exc:
-                if not _is_request_error(exc):
-                    raise
-                exc.args = (error_text(exc),)
+                text = error_text(exc)
+                if getattr(exc, "_short", False) or (not _is_request_error(exc) and text == str(exc)):
+                    raise  # already short from a method that this one calls, or nothing to shorten
+                exc.args, exc._short = (text,), True
                 raise exc from None
         # Without __wrapped__ an agent finds the tool, and its approval_actions, through the bound method.
         call.__signature__ = inspect.signature(method)
@@ -161,17 +189,19 @@ def short_request_errors(key: str):
 _KEYS = re.compile(
     r"""(?i)([?&][\w-]*(?:key|token|secret|password|appid|signature)=)["']?[^&\s"']+"""
     r"""|(/bot(?=["']?[^/\s"']*(?::|%3A))|/webhooks/\d+/)["']?[^/?\s"']+"""
+    r"""|(header value:? )(?s:.+)"""
 )
 
 
 def _mask_keys(record: logging.LogRecord) -> bool:
-    """Log filter: ``***`` for the keys in the addresses that the request libraries log."""
+    """Log filter: ``***`` for the keys in the addresses and headers that the request libraries log."""
     message = record.getMessage()
-    masked = _KEYS.sub(r"\1\2***", message)
+    masked = _KEYS.sub(r"\1\2\3***", message)
     if masked != message:
         record.msg, record.args = masked, ()
     return True
 
 
-for _name in ("httpx", "httpcore.http11", "urllib3.connection", "urllib3.connectionpool", "urllib3.util.retry"):
+for _name in ("httpx", "httpx2", "httpcore.http11", "httpcore2.http11", "urllib3.connection", "urllib3.connectionpool",
+              "urllib3.util.retry", "slack_sdk.web.base_client"):
     logging.getLogger(_name).addFilter(_mask_keys)

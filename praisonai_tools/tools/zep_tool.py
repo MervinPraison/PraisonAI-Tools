@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -77,8 +78,8 @@ class ZepTool(BaseTool):
             self.client.memory.add_memory(session_id, memory)
             return {"success": True}
         except Exception as e:
-            logger.error(f"Zep add_memory error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Zep add_memory error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_memory(self, session_id: str) -> Dict[str, Any]:
         """Get memory for session."""
@@ -89,8 +90,8 @@ class ZepTool(BaseTool):
             memory = self.client.memory.get_memory(session_id)
             return {"messages": [{"role": m.role, "content": m.content} for m in memory.messages]}
         except Exception as e:
-            logger.error(f"Zep get_memory error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Zep get_memory error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def search_memory(self, session_id: str, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search memory."""
@@ -101,8 +102,8 @@ class ZepTool(BaseTool):
             results = self.client.memory.search_memory(session_id, query, limit=limit)
             return [{"content": r.message.content, "score": r.score} for r in results]
         except Exception as e:
-            logger.error(f"Zep search_memory error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Zep search_memory error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def zep_add_memory(session_id: str, content: str) -> Dict[str, Any]:

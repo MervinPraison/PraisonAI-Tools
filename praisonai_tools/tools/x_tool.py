@@ -19,6 +19,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -91,8 +92,8 @@ class XTool(BaseTool):
             response = self.client.create_tweet(text=text)
             return {"success": True, "id": response.data["id"]}
         except Exception as e:
-            logger.error(f"X post error: {e}")
-            return {"error": str(e)}
+            logger.error(f"X post error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def search(self, query: str, max_results: int = 10) -> List[Dict[str, Any]]:
         """Search tweets."""
@@ -117,8 +118,8 @@ class XTool(BaseTool):
                 })
             return tweets
         except Exception as e:
-            logger.error(f"X search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"X search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def get_user(self, username: str) -> Dict[str, Any]:
         """Get user info."""
@@ -139,8 +140,8 @@ class XTool(BaseTool):
                 "metrics": user.public_metrics,
             }
         except Exception as e:
-            logger.error(f"X get_user error: {e}")
-            return {"error": str(e)}
+            logger.error(f"X get_user error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def post_to_x(text: str) -> Dict[str, Any]:

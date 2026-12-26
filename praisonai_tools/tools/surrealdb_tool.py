@@ -21,7 +21,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import http_error
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -95,8 +95,8 @@ class SurrealDBTool(BaseTool):
                 return [failed]
             return resp.json()
         except Exception as e:
-            logger.error(f"SurrealDB query error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"SurrealDB query error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def create(self, table: str, data: Dict) -> Dict[str, Any]:
         """Create record."""

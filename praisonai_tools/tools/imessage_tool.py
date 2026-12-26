@@ -25,6 +25,7 @@ import platform
 from typing import Any, Dict, List, Optional, Union
 from dataclasses import dataclass
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -99,8 +100,8 @@ class iMessageTool(BaseTool):
         except subprocess.TimeoutExpired:
             return {"error": "AppleScript execution timed out"}
         except Exception as e:
-            logger.error(f"AppleScript error: {e}")
-            return {"error": str(e)}
+            logger.error(f"AppleScript error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def _rest_request(
         self,
@@ -132,8 +133,8 @@ class iMessageTool(BaseTool):
             
             return {"error": f"HTTP {response.status_code}: {response.text}"}
         except Exception as e:
-            logger.error(f"iMessage REST API error: {e}")
-            return {"error": str(e)}
+            logger.error(f"iMessage REST API error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def run(
         self,

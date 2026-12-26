@@ -23,6 +23,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.decorator import tool
 
@@ -101,8 +102,8 @@ class N8nWorkflowTool(BaseTool):
             logger.error(f"n8n webhook error: {e.response.status_code} - {e.response.text}")
             return {"error": f"HTTP {e.response.status_code}: {e.response.text}"}
         except Exception as e:
-            logger.error(f"n8n workflow webhook execution error: {e}")
-            return {"error": str(e)}
+            logger.error(f"n8n workflow webhook execution error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def _get_webhook_url(self, workflow_id: str) -> Union[str, Dict[str, Any]]:
         """Get webhook URL for a workflow by finding its webhook trigger node.
@@ -169,8 +170,8 @@ class N8nWorkflowTool(BaseTool):
             logger.error(f"n8n API error fetching workflow {workflow_id}: {e.response.status_code} - {e.response.text}")
             return {"error": f"HTTP {e.response.status_code}: {e.response.text}"}
         except Exception as e:
-            logger.error(f"Error fetching workflow {workflow_id}: {e}")
-            return {"error": str(e)}
+            logger.error(f"Error fetching workflow {workflow_id}: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_workflows(self) -> Dict[str, Any]:
         """List available n8n workflows."""
@@ -196,8 +197,8 @@ class N8nWorkflowTool(BaseTool):
             logger.error(f"n8n API error: {e.response.status_code} - {e.response.text}")
             return {"error": f"HTTP {e.response.status_code}: {e.response.text}"}
         except Exception as e:
-            logger.error(f"n8n list workflows error: {e}")
-            return {"error": str(e)}
+            logger.error(f"n8n list workflows error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 @tool

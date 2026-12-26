@@ -18,6 +18,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -94,8 +95,8 @@ class TwilioTool(BaseTool):
                 "to": to,
             }
         except Exception as e:
-            logger.error(f"Twilio send_sms error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Twilio send_sms error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def send_whatsapp(self, to: str, body: str) -> Dict[str, Any]:
         """Send WhatsApp message."""
@@ -114,8 +115,8 @@ class TwilioTool(BaseTool):
                 "status": message.status,
             }
         except Exception as e:
-            logger.error(f"Twilio send_whatsapp error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Twilio send_whatsapp error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def make_call(self, to: str, twiml: Optional[str] = None, url: Optional[str] = None) -> Dict[str, Any]:
         """Make a phone call."""
@@ -141,8 +142,8 @@ class TwilioTool(BaseTool):
                 "status": call.status,
             }
         except Exception as e:
-            logger.error(f"Twilio make_call error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Twilio make_call error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_messages(self, limit: int = 20) -> list:
         """Get recent messages."""
@@ -160,8 +161,8 @@ class TwilioTool(BaseTool):
                 for m in messages
             ]
         except Exception as e:
-            logger.error(f"Twilio get_messages error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Twilio get_messages error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def send_sms(to: str, body: str) -> Dict[str, Any]:

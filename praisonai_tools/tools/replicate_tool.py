@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -60,8 +61,8 @@ class ReplicateTool(BaseTool):
                 output = list(output)
             return {"output": output}
         except Exception as e:
-            logger.error(f"Replicate run_model error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Replicate run_model error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def replicate_run(model: str, input_data: Dict) -> Dict[str, Any]:

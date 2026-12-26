@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -120,8 +121,8 @@ class PineconeTool(BaseTool):
                 })
             return matches
         except Exception as e:
-            logger.error(f"Pinecone query error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Pinecone query error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def upsert(self, vectors: List[Dict]) -> Dict[str, Any]:
         """Upsert vectors."""
@@ -132,8 +133,8 @@ class PineconeTool(BaseTool):
             result = self.index.upsert(vectors=vectors)
             return {"success": True, "upserted_count": result.get("upserted_count")}
         except Exception as e:
-            logger.error(f"Pinecone upsert error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Pinecone upsert error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def delete(self, ids: List[str]) -> Dict[str, Any]:
         """Delete vectors by ID."""
@@ -144,8 +145,8 @@ class PineconeTool(BaseTool):
             self.index.delete(ids=ids)
             return {"success": True, "deleted": len(ids)}
         except Exception as e:
-            logger.error(f"Pinecone delete error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Pinecone delete error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def describe_index(self) -> Dict[str, Any]:
         """Get index stats."""
@@ -157,8 +158,8 @@ class PineconeTool(BaseTool):
                 "namespaces": stats.get("namespaces", {}),
             }
         except Exception as e:
-            logger.error(f"Pinecone describe_index error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Pinecone describe_index error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_indexes(self) -> List[Dict[str, Any]]:
         """List all indexes."""
@@ -166,8 +167,8 @@ class PineconeTool(BaseTool):
             indexes = self.client.list_indexes()
             return [{"name": idx.name, "dimension": idx.dimension} for idx in indexes]
         except Exception as e:
-            logger.error(f"Pinecone list_indexes error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Pinecone list_indexes error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def pinecone_query(vector: List[float], top_k: int = 10) -> List[Dict[str, Any]]:

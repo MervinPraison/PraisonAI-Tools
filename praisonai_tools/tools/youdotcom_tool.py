@@ -28,6 +28,8 @@ import logging
 import os
 from importlib import util
 
+from praisonai_tools.tools._http import error_text
+
 
 class YouTools:
     """Comprehensive tools for web search and content using You.com API.
@@ -148,7 +150,7 @@ class YouTools:
             return response
             
         except Exception as e:
-            error_msg = f"You.com search error: {str(e)}"
+            error_msg = f"You.com search error: {error_text(e)}"
             logging.error(error_msg)
             return {"error": error_msg}
     
@@ -246,7 +248,7 @@ class YouTools:
             return {"results": response}
             
         except Exception as e:
-            error_msg = f"You.com contents error: {str(e)}"
+            error_msg = f"You.com contents error: {error_text(e)}"
             logging.error(error_msg)
             return {"error": error_msg}
     
@@ -312,7 +314,7 @@ class YouTools:
             return response
             
         except Exception as e:
-            error_msg = f"You.com live news error: {str(e)}"
+            error_msg = f"You.com live news error: {error_text(e)}"
             logging.error(error_msg)
             return {"error": error_msg}
     
@@ -367,7 +369,7 @@ class YouTools:
             return response
             
         except Exception as e:
-            error_msg = f"You.com images error: {str(e)}"
+            error_msg = f"You.com images error: {error_text(e)}"
             logging.error(error_msg)
             return {"error": error_msg}
     

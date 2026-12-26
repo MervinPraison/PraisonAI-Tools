@@ -23,6 +23,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ class FirefliesTool(BaseTool):
                 timeout=30,
             )
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
 
         if resp.status_code in (401, 403):
             return {

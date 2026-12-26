@@ -19,6 +19,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools._token_file import save_token_file
 from praisonai_tools.tools.base import BaseTool
 
@@ -155,8 +156,8 @@ class OutlookTool(BaseTool):
                 for msg in messages
             ]
         except Exception as e:
-            logger.error(f"Outlook list error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Outlook list error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
     def read_email(self, message_id: str) -> Dict[str, Any]:
         """Read full email by ID."""
@@ -178,8 +179,8 @@ class OutlookTool(BaseTool):
                 "body": data.get("body", {}).get("content", ""),
             }
         except Exception as e:
-            logger.error(f"Outlook read error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook read error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def send_email(self, to: str, subject: str, body: str) -> Dict[str, Any]:
         """Send an email."""
@@ -200,8 +201,8 @@ class OutlookTool(BaseTool):
             logger.info(f"Outlook email sent to {to}")
             return {"success": True, "to": to}
         except Exception as e:
-            logger.error(f"Outlook send error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook send error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def search_emails(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Search emails using OData $search query."""
@@ -224,8 +225,8 @@ class OutlookTool(BaseTool):
                 for msg in messages
             ]
         except Exception as e:
-            logger.error(f"Outlook search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Outlook search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
     def archive_email(self, message_id: str) -> Dict[str, Any]:
         """Archive an email (move to Archive folder)."""
@@ -246,8 +247,8 @@ class OutlookTool(BaseTool):
             logger.info(f"Outlook archived: {message_id}")
             return {"success": True, "id": message_id, "action": "archived"}
         except Exception as e:
-            logger.error(f"Outlook archive error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook archive error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def draft_email(self, to: str, subject: str, body: str) -> Dict[str, Any]:
         """Create an email draft (doesn't send it)."""
@@ -266,8 +267,8 @@ class OutlookTool(BaseTool):
             logger.info(f"Outlook draft created: {draft_id}")
             return {"success": True, "draft_id": draft_id, "action": "draft_created"}
         except Exception as e:
-            logger.error(f"Outlook draft error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook draft error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def mark_read(self, message_id: str) -> Dict[str, Any]:
         """Mark an email as read."""
@@ -280,8 +281,8 @@ class OutlookTool(BaseTool):
             logger.info(f"Outlook marked read: {message_id}")
             return {"success": True, "id": message_id, "action": "marked_read"}
         except Exception as e:
-            logger.error(f"Outlook mark_read error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook mark_read error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def trash_email(self, message_id: str) -> Dict[str, Any]:
         """Move an email to trash (Deleted Items)."""
@@ -294,8 +295,8 @@ class OutlookTool(BaseTool):
             logger.info(f"Outlook trashed: {message_id}")
             return {"success": True, "id": message_id, "action": "trashed"}
         except Exception as e:
-            logger.error(f"Outlook trash error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Outlook trash error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

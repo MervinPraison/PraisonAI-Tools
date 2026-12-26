@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -87,14 +88,14 @@ class PinchworkTool(BaseTool):
                 return data.get("result", "No result returned from marketplace")
                 
         except httpx.RequestError as e:
-            logger.error(f"Pinchwork request error: {e}")
-            return f"Error connecting to Pinchwork: {e}"
+            logger.error(f"Pinchwork request error: {error_text(e)}")
+            return f"Error connecting to Pinchwork: {error_text(e)}"
         except httpx.HTTPStatusError as e:
             logger.error(f"Pinchwork API error: {e.response.status_code}")
             return f"Pinchwork API error ({e.response.status_code}): {e.response.text}"
         except Exception as e:
-            logger.error(f"Pinchwork unexpected error: {e}")
-            return f"Unexpected error during task delegation: {e}"
+            logger.error(f"Pinchwork unexpected error: {error_text(e)}")
+            return f"Unexpected error during task delegation: {error_text(e)}"
 
 
 def pinchwork_delegate(task: str, skills_required: Optional[List[str]] = None, budget: float = 0.0) -> str:

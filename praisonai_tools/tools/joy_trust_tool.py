@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional, Union, Callable
 from dataclasses import dataclass
 from functools import wraps
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -243,7 +244,7 @@ class JoyTrustTool(BaseTool):
                 return result
                 
         except httpx.RequestError as e:
-            logger.error(f"Joy Trust request error: {e}")
+            logger.error(f"Joy Trust request error: {error_text(e)}")
             # Security: Fail closed - errors should deny handoffs, not allow them
             return {
                 "agent_name": agent_name,
@@ -256,7 +257,7 @@ class JoyTrustTool(BaseTool):
                 "capabilities": [],
                 "tier": None,
                 "badges": [],
-                "error": f"Connection error: {e}",
+                "error": f"Connection error: {error_text(e)}",
                 "fallback_used": False
             }
         except httpx.HTTPStatusError as e:
@@ -290,7 +291,7 @@ class JoyTrustTool(BaseTool):
                 "capabilities": [],
                 "tier": None,
                 "badges": [],
-                "error": f"Unexpected error: {e}",
+                "error": f"Unexpected error: {error_text(e)}",
                 "fallback_used": False
             }
     

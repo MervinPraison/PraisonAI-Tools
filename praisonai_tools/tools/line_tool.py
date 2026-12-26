@@ -26,6 +26,7 @@ import base64
 from typing import Any, Dict, List, Optional, Union
 from dataclasses import dataclass
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -128,8 +129,8 @@ class LineTool(BaseTool):
             
             return {"error": f"HTTP {response.status_code}"}
         except Exception as e:
-            logger.error(f"LINE API error: {e}")
-            return {"error": str(e)}
+            logger.error(f"LINE API error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def run(
         self,

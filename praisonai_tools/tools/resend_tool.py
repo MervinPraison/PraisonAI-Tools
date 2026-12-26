@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -71,8 +72,8 @@ class ResendTool(BaseTool):
                 return {"success": True, "id": result["id"]}
             return {"error": result.get("message", str(result))}
         except Exception as e:
-            logger.error(f"Resend send_email error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Resend send_email error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def resend_send_email(to: str, subject: str, body: str) -> Dict[str, Any]:
