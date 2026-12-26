@@ -160,6 +160,31 @@ def test_write_csv_takes_one_row_and_a_table_as_text(tmp_path):
     assert path.read_text() == "name,age\nAlice,25\nBob,30\n"
 
 
+def test_write_csv_refuses_a_table_with_more_values_than_names(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import write_csv
+
+    path = tmp_path / "people.csv"
+    assert write_csv(str(path), "name,age\nAlice,25,Rome") is False
+    assert not path.exists()
+
+
+def test_the_table_functions_take_the_rows_of_read_csv(tmp_path):
+    pytest.importorskip("pandas")
+    from praisonai_tools import filter_data, get_summary, group_by, pivot_table, read_csv
+
+    path = tmp_path / "people.csv"
+    path.write_text("city,age,code\nRome,20,007\nRome,30,010\nOslo,40,1\n")
+    rows = read_csv(str(path))
+    assert isinstance(rows, list)
+    assert get_summary(rows)["shape"] == [3, 3]
+    assert group_by(rows, "city", {"age": "mean"}).to_dict("records") == [
+        {"city": "Oslo", "age": 40}, {"city": "Rome", "age": 25}]
+    assert pivot_table(rows, index="city", values="age")["age"].tolist() == [40, 25]
+    assert filter_data(rows, "age > 25")["code"].tolist() == ["010", "1"]
+    assert "list of rows" in get_summary("text")["error"]
+
+
 def test_write_csv_leaves_an_unfinished_file_alone_when_it_refuses(tmp_path):
     pytest.importorskip("pandas")
     from praisonai_tools import write_csv

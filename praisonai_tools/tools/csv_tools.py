@@ -138,6 +138,8 @@ class CSVTools:
             if isinstance(data, str) and '\n' in data.strip():
                 data = pd.read_csv(io.StringIO(data), sep=delimiter, dtype=str,
                                    keep_default_na=False, skipinitialspace=True)
+                if not isinstance(data.index, pd.RangeIndex):  # pandas took the first values as row names
+                    raise ValueError("the rows have more values than the first line has names")
 
             # Handle string input
             if isinstance(data, str):

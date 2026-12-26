@@ -12,6 +12,7 @@ df = read_csv("data.csv")
 """
 
 import logging
+import re
 from typing import List, Dict, Union, Optional, Any
 from importlib import util
 import json
@@ -39,6 +40,26 @@ def _convert_to_serializable(obj: Any) -> Any:
     elif isinstance(obj, pd.DataFrame):
         return obj.to_dict(orient='records')
     return obj
+
+def _table(data: Any) -> pd.DataFrame:
+    """The DataFrame of ``data``: itself, or one made of a list of rows.
+
+    read_csv() returns every value as text. A column of numbers becomes numeric, one with codes such as 007 stays text.
+    """
+    if isinstance(data, pd.DataFrame):
+        return data
+    if isinstance(data, list) and all(isinstance(row, dict) for row in data):
+        table = pd.DataFrame(data)
+        for name in table.columns:
+            texts = table[name]
+            if all(isinstance(v, str) and not re.match(r"\s*[+-]?0\d", v) for v in texts):
+                try:
+                    table[name] = pd.to_numeric(texts)
+                except ValueError:
+                    pass  # not numbers
+        return table
+    raise TypeError(f"Expected pandas DataFrame or a list of rows, got {type(data).__name__}")
+
 
 class PandasTools:
     """Tools for data manipulation and analysis using pandas."""
@@ -139,38 +160,36 @@ class PandasTools:
             logging.error(error_msg)
             return False
 
-    def filter_data(self, df: pd.DataFrame, query: str) -> Union[pd.DataFrame, Dict[str, str]]:
+    def filter_data(self, df: Union[pd.DataFrame, List[Dict[str, Any]]], query: str) -> Union[pd.DataFrame, Dict[str, str]]:
         """
         Filter DataFrame using a query string.
         
         Args:
-            df: Input DataFrame
+            df: DataFrame, or a list of rows as read_csv() returns it
             query: Query string (e.g., "column > 5 and other_column == 'value'")
             
         Returns:
             pd.DataFrame or Dict: Filtered DataFrame if successful, error dict if failed
         """
         try:
-            return _expression.filter_rows(df, query)
+            return _expression.filter_rows(_table(df), query)
         except Exception as e:
             error_msg = f"Error filtering data with query '{query}': {str(e)}"
             logging.error(error_msg)
             return {"error": error_msg}
 
-    def get_summary(self, df: pd.DataFrame) -> Dict[str, Any]:
+    def get_summary(self, df: Union[pd.DataFrame, List[Dict[str, Any]]]) -> Dict[str, Any]:
         """
         Get a summary of the DataFrame including basic statistics and info.
         
         Args:
-            df: Input DataFrame
+            df: DataFrame, or a list of rows as read_csv() returns it
             
         Returns:
             Dict: Summary statistics and information
         """
         try:
-            if not isinstance(df, pd.DataFrame):
-                raise TypeError(f"Expected pandas DataFrame, got {type(df).__name__}")
-                
+            df = _table(df)
             numeric_summary = df.describe().to_dict()
             # Convert numpy types to native Python types
             for col in numeric_summary:
@@ -193,7 +212,7 @@ class PandasTools:
 
     def group_by(
         self, 
-        df: pd.DataFrame, 
+        df: Union[pd.DataFrame, List[Dict[str, Any]]], 
         columns: Union[str, List[str]], 
         agg_dict: Dict[str, Union[str, List[str]]]
     ) -> Union[pd.DataFrame, Dict[str, str]]:
@@ -201,7 +220,7 @@ class PandasTools:
         Group DataFrame by columns and apply aggregation functions.
         
         Args:
-            df: Input DataFrame
+            df: DataFrame, or a list of rows as read_csv() returns it
             columns: Column(s) to group by
             agg_dict: Dictionary of column:function pairs for aggregation
             
@@ -209,7 +228,7 @@ class PandasTools:
             pd.DataFrame or Dict: Grouped DataFrame if successful, error dict if failed
         """
         try:
-            return df.groupby(columns).agg(agg_dict).reset_index()
+            return _table(df).groupby(columns).agg(agg_dict).reset_index()
         except Exception as e:
             error_msg = f"Error grouping data: {str(e)}"
             logging.error(error_msg)
@@ -217,7 +236,7 @@ class PandasTools:
 
     def pivot_table(
         self, 
-        df: pd.DataFrame, 
+        df: Union[pd.DataFrame, List[Dict[str, Any]]], 
         index: Union[str, List[str]], 
         columns: Optional[Union[str, List[str]]] = None,
         values: Optional[Union[str, List[str]]] = None,
@@ -227,7 +246,7 @@ class PandasTools:
         Create a pivot table from DataFrame.
         
         Args:
-            df: Input DataFrame
+            df: DataFrame, or a list of rows as read_csv() returns it
             index: Column(s) to use as index
             columns: Column(s) to use as columns
             values: Column(s) to aggregate
@@ -238,7 +257,7 @@ class PandasTools:
         """
         try:
             return pd.pivot_table(
-                df,
+                _table(df),
                 index=index,
                 columns=columns,
                 values=values,
