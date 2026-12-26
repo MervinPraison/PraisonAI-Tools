@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -97,8 +98,8 @@ class FirecrawlTool(BaseTool):
                 "metadata": metadata,
             }
         except Exception as e:
-            logger.error(f"Firecrawl scrape error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Firecrawl scrape error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def crawl(self, url: str, limit: int = 10) -> List[Dict[str, Any]]:
         """Crawl a website."""
@@ -137,8 +138,8 @@ class FirecrawlTool(BaseTool):
                 })
             return pages
         except Exception as e:
-            logger.error(f"Firecrawl crawl error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Firecrawl crawl error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def search(self, query: str, limit: int = 5) -> List[Dict[str, Any]]:
         """Search the web and return results."""
@@ -171,8 +172,8 @@ class FirecrawlTool(BaseTool):
                 })
             return results
         except Exception as e:
-            logger.error(f"Firecrawl search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Firecrawl search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def firecrawl_scrape(url: str) -> Dict[str, Any]:

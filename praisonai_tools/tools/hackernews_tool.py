@@ -13,7 +13,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import http_error
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ class HackerNewsTool(BaseTool):
             resp = requests.get(f"{self.base_url}/{endpoint}.json", timeout=10)
             return http_error(resp, "Hacker News") or resp.json()
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def _get_stories(self, endpoint: str, limit: int, count_comments: bool = False) -> List[Dict[str, Any]]:
         """Read the first stories of a list. A story that cannot be read is left out."""

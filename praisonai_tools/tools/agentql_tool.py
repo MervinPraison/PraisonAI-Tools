@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -66,8 +67,8 @@ class AgentQLTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"AgentQL query error: {e}")
-            return {"error": str(e)}
+            logger.error(f"AgentQL query error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def agentql_query(url: str, query: str) -> Dict[str, Any]:

@@ -18,6 +18,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -97,8 +98,8 @@ class HiggsfieldTool(BaseTool):
             result = higgsfield_client.subscribe(model, arguments=arguments)
             return result
         except Exception as e:
-            logger.error(f"Higgsfield generate error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Higgsfield generate error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_status(self, request_id: str) -> Dict[str, Any]:
         """Check Higgsfield generation status."""
@@ -124,8 +125,8 @@ class HiggsfieldTool(BaseTool):
             # In practice, you'd need to implement proper request tracking
             return {"error": "Status checking requires request controller from original submit call"}
         except Exception as e:
-            logger.error(f"Higgsfield status error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Higgsfield status error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def upload_file(self, file_path: str) -> Union[str, Dict[str, Any]]:
         """Upload file to Higgsfield for image-to-video."""
@@ -150,8 +151,8 @@ class HiggsfieldTool(BaseTool):
             url = higgsfield_client.upload_file(file_path)
             return url
         except Exception as e:
-            logger.error(f"Higgsfield upload error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Higgsfield upload error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def higgsfield_generate(

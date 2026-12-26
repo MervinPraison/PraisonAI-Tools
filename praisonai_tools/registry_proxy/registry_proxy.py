@@ -24,6 +24,7 @@ import logging
 from typing import Any, Dict, Optional
 from urllib.parse import quote
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.decorator import tool
 
@@ -145,7 +146,7 @@ class RegistryProxyTool(BaseTool):
     def _http_error(exc: Any) -> Dict[str, Any]:
         response = getattr(exc, "response", None)
         status = getattr(response, "status_code", None)
-        text = getattr(response, "text", "") if response is not None else str(exc)
+        text = getattr(response, "text", "") if response is not None else error_text(exc)
         if status == 401 or status == 403:
             return {"error": f"Authentication failed (HTTP {status}): {text}"}
         if status == 402:
@@ -177,8 +178,8 @@ class RegistryProxyTool(BaseTool):
         except httpx.HTTPStatusError as exc:
             return self._http_error(exc)
         except Exception as exc:  # noqa: BLE001 - surface as tool-result error
-            logger.error("registry search error: %s", exc)
-            return {"error": str(exc)}
+            logger.error("registry search error: %s", error_text(exc))
+            return {"error": error_text(exc)}
 
     def describe(self, tool_id: str) -> Dict[str, Any]:
         """Describe one catalogue entry: params, price-per-call, example."""
@@ -203,7 +204,7 @@ class RegistryProxyTool(BaseTool):
         except (KeyError, IndexError, ValueError) as exc:
             return {
                 "error": (
-                    f"Invalid describe path template '{self.describe_path}': {exc}"
+                    f"Invalid describe path template '{self.describe_path}': {error_text(exc)}"
                 )
             }
         if not path.startswith("/"):
@@ -221,8 +222,8 @@ class RegistryProxyTool(BaseTool):
         except httpx.HTTPStatusError as exc:
             return self._http_error(exc)
         except Exception as exc:  # noqa: BLE001 - surface as tool-result error
-            logger.error("registry describe error: %s", exc)
-            return {"error": str(exc)}
+            logger.error("registry describe error: %s", error_text(exc))
+            return {"error": error_text(exc)}
 
     @staticmethod
     def _unwrap_envelope(data: Any) -> Any:
@@ -399,8 +400,8 @@ class RegistryProxyTool(BaseTool):
         except httpx.HTTPStatusError as exc:
             return self._http_error(exc)
         except Exception as exc:  # noqa: BLE001 - surface as tool-result error
-            logger.error("registry call error: %s", exc)
-            return {"error": str(exc)}
+            logger.error("registry call error: %s", error_text(exc))
+            return {"error": error_text(exc)}
 
         # Record cumulative spend. Prefer the charge reported by the proxy; fall
         # back to the price quoted at budget-check time so the session budget

@@ -18,7 +18,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import http_error
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ class LinearTool(BaseTool):
                 return {"error": "Linear: " + "; ".join(messages)}
             return result
         except Exception as e:
-            return {"error": str(e)}
+            return {"error": error_text(e)}
     
     def run(
         self,

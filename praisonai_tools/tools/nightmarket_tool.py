@@ -21,6 +21,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import quote
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -135,8 +136,8 @@ class NightmarketTool(BaseTool):
                 })
             return results
         except (requests.exceptions.RequestException, ValueError) as e:
-            logger.error("Nightmarket search error: %s", e)
-            return {"error": str(e)}
+            logger.error("Nightmarket search error: %s", error_text(e))
+            return {"error": error_text(e)}
 
     def get_service(
         self,
@@ -162,8 +163,8 @@ class NightmarketTool(BaseTool):
             resp.raise_for_status()
             return resp.json()
         except (requests.exceptions.RequestException, ValueError) as e:
-            logger.error("Nightmarket get_service error: %s", e)
-            return {"error": str(e)}
+            logger.error("Nightmarket get_service error: %s", error_text(e))
+            return {"error": error_text(e)}
 
     def call_service(
         self,
@@ -240,8 +241,8 @@ class NightmarketTool(BaseTool):
                 return {"response": resp.text}
 
         except (requests.exceptions.RequestException, ValueError) as e:
-            logger.error("Nightmarket call_service error: %s", e)
-            return {"error": str(e)}
+            logger.error("Nightmarket call_service error: %s", error_text(e))
+            return {"error": error_text(e)}
 
     def _authorize_payment(
         self,
@@ -267,8 +268,8 @@ class NightmarketTool(BaseTool):
             resp.raise_for_status()
             return resp.json()
         except (requests.exceptions.RequestException, ValueError) as e:
-            logger.error("CrowPay authorization failed: %s", e)
-            return {"error": f"CrowPay authorization failed: {e}"}
+            logger.error("CrowPay authorization failed: %s", error_text(e))
+            return {"error": f"CrowPay authorization failed: {error_text(e)}"}
 
 
 def nightmarket_search(

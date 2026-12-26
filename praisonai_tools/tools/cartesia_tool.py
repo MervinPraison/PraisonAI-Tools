@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -79,8 +80,8 @@ class CartesiaTool(BaseTool):
                 return {"success": True, "output_path": output_path}
             return {"success": True, "audio_bytes": len(resp.content)}
         except Exception as e:
-            logger.error(f"Cartesia speak error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Cartesia speak error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def list_voices(self) -> List[Dict[str, Any]]:
         """List available voices."""
@@ -97,8 +98,8 @@ class CartesiaTool(BaseTool):
             resp = requests.get("https://api.cartesia.ai/voices", headers=headers, timeout=10)
             return resp.json()
         except Exception as e:
-            logger.error(f"Cartesia list_voices error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Cartesia list_voices error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def cartesia_speak(text: str) -> Dict[str, Any]:

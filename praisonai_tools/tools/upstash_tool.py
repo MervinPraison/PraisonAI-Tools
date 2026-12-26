@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -79,8 +80,8 @@ class UpstashTool(BaseTool):
             value = self.redis.get(key)
             return {"key": key, "value": value}
         except Exception as e:
-            logger.error(f"Upstash get error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Upstash get error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def set(self, key: str, value: str, ex: int = None) -> Dict[str, Any]:
         """Set key-value pair."""
@@ -93,8 +94,8 @@ class UpstashTool(BaseTool):
                 self.redis.set(key, value)
             return {"success": True}
         except Exception as e:
-            logger.error(f"Upstash set error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Upstash set error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def delete(self, key: str) -> Dict[str, Any]:
         """Delete key."""
@@ -104,16 +105,16 @@ class UpstashTool(BaseTool):
             self.redis.delete(key)
             return {"success": True}
         except Exception as e:
-            logger.error(f"Upstash delete error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Upstash delete error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def keys(self, pattern: str = "*") -> List[str]:
         """List keys matching pattern."""
         try:
             return self.redis.keys(pattern)
         except Exception as e:
-            logger.error(f"Upstash keys error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Upstash keys error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def upstash_get(key: str) -> Dict[str, Any]:

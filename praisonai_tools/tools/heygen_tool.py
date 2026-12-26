@@ -41,6 +41,7 @@ import time
 import logging
 from typing import Any, Dict, Optional, Union, List
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -103,8 +104,8 @@ class HeyGenTool(BaseTool):
                 return {"error": f"HTTP {resp.status_code}", "detail": data}
             return data
         except Exception as e:
-            logger.error(f"HeyGen request error: {e}")
-            return {"error": str(e)}
+            logger.error(f"HeyGen request error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def run(
         self,
@@ -609,8 +610,8 @@ class HeyGenTool(BaseTool):
                 "raw": result,
             }
         except Exception as e:
-            logger.error(f"HeyGen upload_asset error: {e}")
-            return {"error": str(e)}
+            logger.error(f"HeyGen upload_asset error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def list_assets(self) -> Dict[str, Any]:
         """List all uploaded assets."""

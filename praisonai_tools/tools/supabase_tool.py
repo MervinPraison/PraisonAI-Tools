@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -91,8 +92,8 @@ class SupabaseTool(BaseTool):
             result = q.limit(limit).execute()
             return result.data
         except Exception as e:
-            logger.error(f"Supabase select error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Supabase select error: {error_text(e)}")
+            return [{"error": error_text(e)}]
     
     def insert(self, table: str, data: Dict) -> Dict[str, Any]:
         """Insert into table."""
@@ -103,8 +104,8 @@ class SupabaseTool(BaseTool):
             result = self.client.table(table).insert(data).execute()
             return {"success": True, "data": result.data}
         except Exception as e:
-            logger.error(f"Supabase insert error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Supabase insert error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def update(self, table: str, data: Dict, query: Dict) -> Dict[str, Any]:
         """Update table."""
@@ -118,8 +119,8 @@ class SupabaseTool(BaseTool):
             result = q.execute()
             return {"success": True, "data": result.data}
         except Exception as e:
-            logger.error(f"Supabase update error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Supabase update error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def delete(self, table: str, query: Dict) -> Dict[str, Any]:
         """Delete from table."""
@@ -133,8 +134,8 @@ class SupabaseTool(BaseTool):
             result = q.execute()
             return {"success": True, "deleted": len(result.data)}
         except Exception as e:
-            logger.error(f"Supabase delete error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Supabase delete error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def rpc(self, function: str, params: Optional[Dict] = None) -> Dict[str, Any]:
         """Call RPC function."""
@@ -145,8 +146,8 @@ class SupabaseTool(BaseTool):
             result = self.client.rpc(function, params or {}).execute()
             return {"data": result.data}
         except Exception as e:
-            logger.error(f"Supabase rpc error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Supabase rpc error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def supabase_select(table: str, limit: int = 100) -> List[Dict[str, Any]]:

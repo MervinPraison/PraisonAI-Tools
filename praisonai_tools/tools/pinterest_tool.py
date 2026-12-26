@@ -17,6 +17,7 @@ import time
 import logging
 from typing import Any, Dict, Optional
 
+from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 API_BASE = "https://api.pinterest.com/v5"
 
 
+@short_request_errors("access_token")
 class PinterestTool(BaseTool):
     """Tool for Pinterest API v5 operations."""
 

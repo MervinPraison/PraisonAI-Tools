@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -67,8 +68,8 @@ class LumaLabsTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"LumaLabs generate error: {e}")
-            return {"error": str(e)}
+            logger.error(f"LumaLabs generate error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def get_status(self, generation_id: str) -> Dict[str, Any]:
         """Get generation status."""
@@ -91,8 +92,8 @@ class LumaLabsTool(BaseTool):
             )
             return resp.json()
         except Exception as e:
-            logger.error(f"LumaLabs status error: {e}")
-            return {"error": str(e)}
+            logger.error(f"LumaLabs status error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 def lumalabs_generate(prompt: str) -> Dict[str, Any]:

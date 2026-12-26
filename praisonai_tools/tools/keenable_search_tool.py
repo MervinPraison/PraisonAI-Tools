@@ -22,6 +22,7 @@ import os
 from typing import Any, Dict, List, Optional, Union
 from urllib.request import HTTPRedirectHandler
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -135,11 +136,11 @@ class KeenableSearchTool(BaseTool):
             with opener.open(request, timeout=KEENABLE_SEARCH_TIMEOUT_SECONDS) as response:
                 raw = response.read(KEENABLE_MAX_RESPONSE_BYTES + 1)
         except URLError as exc:
-            logger.error(f"Keenable search error: {exc}")
-            return [{"error": str(exc)}]
+            logger.error(f"Keenable search error: {error_text(exc)}")
+            return [{"error": error_text(exc)}]
         except Exception as exc:
-            logger.error(f"Keenable search error: {exc}")
-            return [{"error": str(exc)}]
+            logger.error(f"Keenable search error: {error_text(exc)}")
+            return [{"error": error_text(exc)}]
 
         if len(raw) > KEENABLE_MAX_RESPONSE_BYTES:
             return [{"error": "Keenable returned an oversized response"}]
@@ -147,7 +148,7 @@ class KeenableSearchTool(BaseTool):
         try:
             payload = json.loads(raw)
         except ValueError as exc:
-            return [{"error": f"Keenable returned invalid JSON: {exc}"}]
+            return [{"error": f"Keenable returned invalid JSON: {error_text(exc)}"}]
         if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
             return [{"error": "Keenable returned an invalid response shape"}]
 

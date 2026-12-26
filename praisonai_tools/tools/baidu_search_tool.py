@@ -12,6 +12,7 @@ Usage:
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -63,8 +64,8 @@ class BaiduSearchTool(BaseTool):
                     })
             return results
         except Exception as e:
-            logger.error(f"Baidu search error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Baidu search error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def baidu_search(query: str, num: int = 10) -> List[Dict[str, Any]]:

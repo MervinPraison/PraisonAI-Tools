@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 from typing import Optional
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.decorator import tool
 
 logger = logging.getLogger(__name__)
@@ -187,8 +188,8 @@ def jira_watch_issue(
         return f"No changes detected in JIRA issue {issue_key} since {since_timestamp}"
 
     except Exception as e:
-        logger.error("Failed to watch JIRA issue: %s", e)
-        return f"Error watching JIRA issue {issue_key}: {e}"
+        logger.error("Failed to watch JIRA issue: %s", error_text(e))
+        return f"Error watching JIRA issue {issue_key}: {error_text(e)}"
 
 
 @tool
@@ -263,8 +264,8 @@ def jira_watch_project(
         return f"No changes detected in JIRA project {project_key} since {since_timestamp}"
 
     except Exception as e:
-        logger.error("Failed to watch JIRA project: %s", e)
-        return f"Error watching JIRA project {project_key}: {e}"
+        logger.error("Failed to watch JIRA project: %s", error_text(e))
+        return f"Error watching JIRA project {project_key}: {error_text(e)}"
 
 
 @tool
@@ -307,8 +308,8 @@ def jira_get_issue_info(
         return result
 
     except Exception as e:
-        logger.error("Failed to get JIRA issue info: %s", e)
-        return f"Error getting JIRA issue {issue_key}: {e}"
+        logger.error("Failed to get JIRA issue info: %s", error_text(e))
+        return f"Error getting JIRA issue {issue_key}: {error_text(e)}"
 
 
 @tool
@@ -339,8 +340,8 @@ def jira_search_issues(
         return result
 
     except Exception as e:
-        logger.error("Failed to search JIRA issues: %s", e)
-        return f"Error searching JIRA issues: {e}"
+        logger.error("Failed to search JIRA issues: %s", error_text(e))
+        return f"Error searching JIRA issues: {error_text(e)}"
 
 
 def jira_tools():

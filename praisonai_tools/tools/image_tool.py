@@ -25,6 +25,7 @@ import os
 import logging
 from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -251,8 +252,8 @@ class ImageTool(BaseTool):
             }
             
         except Exception as e:
-            logger.error(f"Image generation error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Image generation error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def _save_image(self, url: Optional[str], prompt: str, b64_json: Optional[str] = None) -> Optional[str]:
         """Save image from URL (or base64 data) to local file.
@@ -293,7 +294,7 @@ class ImageTool(BaseTool):
             return filepath
             
         except Exception as e:
-            logger.error(f"Failed to save image: {e}")
+            logger.error(f"Failed to save image: {error_text(e)}")
             return None
     
     def edit(
@@ -344,8 +345,8 @@ class ImageTool(BaseTool):
             }
             
         except Exception as e:
-            logger.error(f"Image edit error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Image edit error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def variation(
         self,
@@ -385,8 +386,8 @@ class ImageTool(BaseTool):
             }
             
         except Exception as e:
-            logger.error(f"Image variation error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Image variation error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 # Convenience function

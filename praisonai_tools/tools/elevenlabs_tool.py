@@ -38,7 +38,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
-from praisonai_tools.tools._http import http_error
+from praisonai_tools.tools._http import error_text, http_error
 
 logger = logging.getLogger(__name__)
 
@@ -205,8 +205,8 @@ class ElevenLabsTool(BaseTool):
                 "data": audio_bytes,
             }
         except Exception as e:
-            logger.error(f"ElevenLabs speak error: {e}")
-            return {"error": str(e)}
+            logger.error(f"ElevenLabs speak error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def speak_to_file(
         self,
@@ -273,8 +273,8 @@ class ElevenLabsTool(BaseTool):
                 })
             return voices
         except Exception as e:
-            logger.error(f"ElevenLabs list_voices error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"ElevenLabs list_voices error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
     def get_voice(self, voice_id: str) -> Dict[str, Any]:
         """Get details about a specific voice.
@@ -300,8 +300,8 @@ class ElevenLabsTool(BaseTool):
             )
             return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
-            logger.error(f"ElevenLabs get_voice error: {e}")
-            return {"error": str(e)}
+            logger.error(f"ElevenLabs get_voice error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def list_models(self) -> List[Dict[str, Any]]:
         """List all available TTS models."""
@@ -322,8 +322,8 @@ class ElevenLabsTool(BaseTool):
             failed = http_error(resp, "ElevenLabs", self.api_key)
             return [failed] if failed else resp.json()
         except Exception as e:
-            logger.error(f"ElevenLabs list_models error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"ElevenLabs list_models error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
     def get_history(self, page_size: int = 20) -> Dict[str, Any]:
         """Get speech generation history.
@@ -348,8 +348,8 @@ class ElevenLabsTool(BaseTool):
             )
             return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
-            logger.error(f"ElevenLabs get_history error: {e}")
-            return {"error": str(e)}
+            logger.error(f"ElevenLabs get_history error: {error_text(e)}")
+            return {"error": error_text(e)}
 
     def get_user_info(self) -> Dict[str, Any]:
         """Get current user/subscription info."""
@@ -369,8 +369,8 @@ class ElevenLabsTool(BaseTool):
             )
             return http_error(resp, "ElevenLabs", self.api_key) or resp.json()
         except Exception as e:
-            logger.error(f"ElevenLabs get_user_info error: {e}")
-            return {"error": str(e)}
+            logger.error(f"ElevenLabs get_user_info error: {error_text(e)}")
+            return {"error": error_text(e)}
 
 
 # ─── Standalone Functions ─────────────────────────────────────────────────────

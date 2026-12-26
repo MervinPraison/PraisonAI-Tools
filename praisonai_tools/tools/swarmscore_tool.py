@@ -19,6 +19,7 @@ try:
 except ImportError:
     requests = None
 
+from praisonai_tools.tools._http import error_text
 from .base import BaseTool, ToolResult
 
 logger = logging.getLogger(__name__)
@@ -69,18 +70,18 @@ class SwarmScoreTool(BaseTool):
             )
             
         except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON response for SwarmScore {slug}: {e}")
+            logger.error(f"Invalid JSON response for SwarmScore {slug}: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
                 error="Invalid response format from SwarmScore API"
             )
         except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to load SwarmScore for {slug}: {e}")
+            logger.error(f"Failed to load SwarmScore for {slug}: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
-                error=f"Failed to load SwarmScore: {str(e)}"
+                error=f"Failed to load SwarmScore: {error_text(e)}"
             )
     
     def verify_swarmscore(self, verify_payload: Dict[str, Any]) -> ToolResult:
@@ -111,18 +112,18 @@ class SwarmScoreTool(BaseTool):
             )
             
         except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON response for SwarmScore verification: {e}")
+            logger.error(f"Invalid JSON response for SwarmScore verification: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
                 error="Invalid response format from verification API"
             )
         except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to verify SwarmScore: {e}")
+            logger.error(f"Failed to verify SwarmScore: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
-                error=f"Failed to verify SwarmScore: {str(e)}"
+                error=f"Failed to verify SwarmScore: {error_text(e)}"
             )
     
     def get_discovery_manifest(self) -> ToolResult:
@@ -147,18 +148,18 @@ class SwarmScoreTool(BaseTool):
             )
             
         except json.JSONDecodeError as e:
-            logger.error(f"Invalid JSON in discovery manifest: {e}")
+            logger.error(f"Invalid JSON in discovery manifest: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
                 error="Invalid discovery manifest format"
             )
         except requests.exceptions.RequestException as e:
-            logger.error(f"Failed to get discovery manifest: {e}")
+            logger.error(f"Failed to get discovery manifest: {error_text(e)}")
             return ToolResult(
                 output=None,
                 success=False,
-                error=f"Failed to get discovery manifest: {str(e)}"
+                error=f"Failed to get discovery manifest: {error_text(e)}"
             )
 
     def run(self, action: str = "load", **kwargs) -> ToolResult:

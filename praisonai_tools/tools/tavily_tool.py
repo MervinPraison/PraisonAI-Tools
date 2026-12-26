@@ -16,6 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -111,8 +112,8 @@ class TavilyTool(BaseTool):
             
             return result
         except Exception as e:
-            logger.error(f"Tavily search error: {e}")
-            return {"error": str(e)}
+            logger.error(f"Tavily search error: {error_text(e)}")
+            return {"error": error_text(e)}
     
     def search_context(self, query: str) -> str:
         """Get search context for RAG."""
@@ -129,8 +130,8 @@ class TavilyTool(BaseTool):
                 max_tokens=self.max_tokens,
             )
         except Exception as e:
-            logger.error(f"Tavily search_context error: {e}")
-            return f"Error: {e}"
+            logger.error(f"Tavily search_context error: {error_text(e)}")
+            return f"Error: {error_text(e)}"
     
     def extract(self, urls: str) -> List[Dict[str, Any]]:
         """Extract content from URLs."""
@@ -152,8 +153,8 @@ class TavilyTool(BaseTool):
                 })
             return results
         except Exception as e:
-            logger.error(f"Tavily extract error: {e}")
-            return [{"error": str(e)}]
+            logger.error(f"Tavily extract error: {error_text(e)}")
+            return [{"error": error_text(e)}]
 
 
 def tavily_search(query: str, max_results: int = 5) -> Dict[str, Any]:

@@ -212,7 +212,7 @@ The tool provides comprehensive error handling for common scenarios:
 ```python
 {
     "success": False,
-    "error": "Failed to fetch market data: Connection timeout",
+    "error": "Failed to fetch market data: ReadTimeout at nexus-agent-xa12.onrender.com (timed out)",
     "market": "Fed"
 }
 ```
