@@ -116,7 +116,16 @@ class DuckDBTools:
                 df = result.df()
                 return df.to_dict('records')
             else:
-                return [dict(row) for row in result.fetchall()]
+                labels = [column[0] for column in result.description]
+                names = []
+                for label in labels:
+                    # Two columns can have one name, for example after a join: id, id_1
+                    name, number = label, 0
+                    while name in names or (number and name in labels):
+                        number += 1
+                        name = f"{label}_{number}"
+                    names.append(name)
+                return [dict(zip(names, row)) for row in result.fetchall()]
 
         except Exception as e:
             error_msg = f"Error executing query: {str(e)}"
@@ -245,6 +254,14 @@ _duckdb_tools = DuckDBTools()
 execute_query = _duckdb_tools.execute_query
 load_csv = _duckdb_tools.load_csv
 export_csv = _duckdb_tools.export_csv
+
+# The names that ``from praisonai_tools import ...`` finds.
+__all__ = [
+    "DuckDBTools",
+    "execute_query",
+    "load_csv",
+    "export_csv",
+]
 
 if __name__ == "__main__":
     print("\n==================================================")
