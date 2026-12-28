@@ -21,10 +21,10 @@ Environment Variables:
 """
 
 import os
-import re
 import logging
 from typing import Any, Dict, List, Optional, Union
 
+from praisonai_tools.tools import notion_blocks
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -33,21 +33,6 @@ logger = logging.getLogger(__name__)
 
 # 100 blocks per request, so at most 5,000 top-level blocks per page.
 _MAX_CONTENT_REQUESTS = 50
-
-_MD_PREFIX = {
-    "heading_1": "# ",
-    "heading_2": "## ",
-    "heading_3": "### ",
-    "bulleted_list_item": "- ",
-    "numbered_list_item": "1. ",
-    "quote": "> ",
-}
-
-
-# Notion takes at most 2,000 characters per text object and 100 of those per
-# block. Half of that is safe however an emoji is counted.
-_TEXT_CHARS = 1000
-
 
 # Columns of these types have always been returned under their own name.
 _PLAIN_TYPES = ("title", "rich_text", "number", "select", "multi_select", "checkbox", "date")
@@ -75,54 +60,12 @@ def _property_value(prop: Dict[str, Any]) -> Any:
 
 def _paragraphs(text: str) -> List[Dict[str, Any]]:
     """Split plain text into paragraph blocks that Notion accepts."""
-    parts = [
-        {"type": "text", "text": {"content": text[i:i + _TEXT_CHARS]}}
-        for i in range(0, len(text), _TEXT_CHARS)
-    ]
-    return [
-        {"object": "block", "type": "paragraph", "paragraph": {"rich_text": parts[i:i + 100]}}
-        for i in range(0, len(parts), 100)
-    ]
-
-
-def _with_marker(marker: str, text: str) -> str:
-    """Prefix *text* so that its later lines stay inside the same block."""
-    rest = marker if marker == "> " else " " * len(marker)
-    return marker + text.replace("\n", "\n" + rest)
+    return notion_blocks.paragraphs_from_text(text)
 
 
 def _blocks_to_markdown(blocks: List[Dict[str, Any]]) -> str:
-    """Convert Notion block dicts to a markdown string."""
-    lines: List[str] = []
-    for block in blocks:
-        btype = block.get("type", "")
-        data = block.get(btype) or {}
-        text = _plain_text(data.get("rich_text"))
-        if btype == "to_do":
-            box = f"[{'x' if data.get('checked') else ' '}] "
-            lines.append(_with_marker("- ", box + text))
-        elif btype == "code":
-            # Longer than any backtick run inside, so the code cannot end it.
-            fence = "`" * max([3, *(len(run) + 1 for run in re.findall("`{3,}", text))])
-            lines.append(f"{fence}{data.get('language', '')}\n{text}\n{fence}")
-        elif btype == "equation":
-            lines.append(f"$$\n{data.get('expression', '')}\n$$")
-        elif btype == "divider":
-            lines.append("---")
-        elif btype in ("child_page", "child_database"):
-            lines.append(f"[{btype.replace('_', ' ')}: {data.get('title', '')}]")
-            continue
-        elif btype in _MD_PREFIX:
-            if btype.startswith("heading"):
-                text = text.replace("\n", " ")
-            lines.append(_with_marker(_MD_PREFIX[btype], text))
-        elif text:
-            lines.append(text)
-        if block.get("has_children"):
-            # Indented under a list item, so a numbered list keeps counting.
-            indent = {"numbered_list_item": 3, "bulleted_list_item": 2, "to_do": 2}.get(btype, 0)
-            lines.append(" " * indent + f"[nested {btype} content not shown]")
-    return "\n\n".join(lines)
+    """Convert Notion block dicts to markdown (top-level only; legacy flat mode)."""
+    return notion_blocks.blocks_to_markdown(blocks, nested=False)
 
 
 class NotionTool(BaseTool):
@@ -132,7 +75,13 @@ class NotionTool(BaseTool):
     description = "Interact with Notion - search, read page content, create pages, query databases."
     approval_actions = {
         "create_page": "medium",
-        "search": None, "get_page": None, "get_page_content": None, "query_database": None,
+        "append_blocks": "medium",
+        "update_block": "high",
+        "search": None,
+        "get_page": None,
+        "get_page_content": None,
+        "get_block_children": None,
+        "query_database": None,
         "get_database": None,
     }
     
@@ -213,58 +162,117 @@ class NotionTool(BaseTool):
             return self.query_database(database_id=database_id, **kwargs)
         elif action == "get_database":
             return self.get_database(database_id=database_id)
+        elif action == "get_block_children":
+            return self.get_block_children(block_id=kwargs.get("block_id") or page_id)
+        elif action == "append_blocks":
+            return self.append_blocks(
+                block_id=kwargs.get("block_id") or page_id or parent_id,
+                content=content,
+                blocks=kwargs.get("blocks"),
+            )
+        elif action == "update_block":
+            return self.update_block(
+                block_id=kwargs.get("block_id"),
+                text=content or kwargs.get("text"),
+                checked=kwargs.get("checked"),
+                block_type=kwargs.get("block_type"),
+            )
         else:
             return {"error": f"Unknown action: {action}"}
-    
-    def search(self, query: Optional[str] = None, limit: int = 10) -> List[Dict[str, Any]]:
+
+    def _api_request(self, method: str, endpoint: str, data: Optional[Dict] = None) -> Dict:
+        """Adapter for ``notion_blocks`` pagination helpers."""
+        return self._request(method, endpoint, data)
+
+    def search(
+        self,
+        query: Optional[str] = None,
+        limit: int = 10,
+        start_cursor: Optional[str] = None,
+        filter_type: Optional[str] = None,
+        page: bool = False,
+    ) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
         """Search Notion workspace.
-        
+
         Args:
-            query: Search query
-            limit: Max results
-            
+            query: Search query string.
+            limit: Maximum items when aggregating pages (``page=False``).
+            start_cursor: Continue a previous search page (``page=True``).
+            filter_type: Optional ``"page"`` or ``"database"``.
+            page: When True, return one API page: ``{results, next_cursor, has_more}``.
+
         Returns:
-            List of search results
+            List of hits (default), or a single page dict when ``page=True``.
         """
-        data = {"page_size": limit}
+        data: Dict[str, Any] = {"page_size": min(limit, 100) if not page else min(limit, 100)}
         if query:
             data["query"] = query
-        
-        result = self._request("POST", "search", data)
-        
-        if "error" in result:
-            return [result]
-        
-        items = []
-        for item in result.get("results", []):
-            obj_type = item.get("object")
-            
-            if obj_type == "page":
-                title = ""
-                props = item.get("properties", {})
-                for prop in props.values():
-                    if prop.get("type") == "title":
-                        title = _plain_text(prop.get("title"))
-                        break
-                
-                items.append({
-                    "id": item.get("id"),
-                    "type": "page",
-                    "title": title,
-                    "url": item.get("url"),
-                    "created_time": item.get("created_time"),
-                })
-            elif obj_type == "database":
-                title = _plain_text(item.get("title"))
-                
-                items.append({
-                    "id": item.get("id"),
-                    "type": "database",
-                    "title": title,
-                    "url": item.get("url"),
-                })
-        
-        return items
+        if start_cursor:
+            data["start_cursor"] = start_cursor
+        if filter_type in ("page", "database"):
+            data["filter"] = {"value": filter_type, "property": "object"}
+
+        items: List[Dict[str, Any]] = []
+
+        def _consume(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+            if "error" in result:
+                return result
+            for item in result.get("results", []):
+                items.append(self._search_item(item))
+            return None
+
+        if page:
+            result = self._request("POST", "search", data)
+            err = _consume(result)
+            if err:
+                return err
+            return {
+                "results": items,
+                "next_cursor": result.get("next_cursor"),
+                "has_more": bool(result.get("has_more")),
+            }
+
+        seen_cursors: set = set()
+        while len(items) < limit:
+            data["page_size"] = min(limit - len(items), 100)
+            result = self._request("POST", "search", data)
+            err = _consume(result)
+            if err:
+                return [err]
+            if not result.get("has_more"):
+                break
+            cursor = result.get("next_cursor")
+            if not cursor or cursor in seen_cursors:
+                break
+            seen_cursors.add(cursor)
+            data["start_cursor"] = cursor
+
+        return items[:limit]
+
+    def _search_item(self, item: Dict[str, Any]) -> Dict[str, Any]:
+        obj_type = item.get("object")
+        if obj_type == "page":
+            title = ""
+            props = item.get("properties", {})
+            for prop in props.values():
+                if prop.get("type") == "title":
+                    title = _plain_text(prop.get("title"))
+                    break
+            return {
+                "id": item.get("id"),
+                "type": "page",
+                "title": title,
+                "url": item.get("url"),
+                "created_time": item.get("created_time"),
+            }
+        if obj_type == "database":
+            return {
+                "id": item.get("id"),
+                "type": "database",
+                "title": _plain_text(item.get("title")),
+                "url": item.get("url"),
+            }
+        return {"id": item.get("id"), "type": obj_type, "url": item.get("url")}
     
     def get_page(self, page_id: str) -> Dict[str, Any]:
         """Get page details.
@@ -299,17 +307,23 @@ class NotionTool(BaseTool):
             "properties": props,
         }
     
-    def get_page_content(self, page_id: str) -> Union[str, Dict[str, Any]]:
-        """Read a page's top-level blocks and return them as markdown.
+    def get_page_content(
+        self,
+        page_id: str,
+        *,
+        include_nested: bool = True,
+        max_depth: int = 8,
+    ) -> Union[str, Dict[str, Any]]:
+        """Read page blocks as markdown.
 
-        Nested blocks (toggle contents, sub-lists, columns, table rows) are
-        not read: a block that has them is followed by a
-        "[nested ... content not shown]" line. Child pages and databases are
-        shown by title only. Blocks without text, such as images, are left
-        out. Very long pages end with a "[page content truncated]" line.
+        By default nested toggles, sub-lists, and tables are expanded up to
+        ``max_depth``. Pass ``include_nested=False`` for the legacy top-level-only
+        view with ``[nested … content not shown]`` markers.
 
         Args:
             page_id: Page ID
+            include_nested: Fetch child blocks recursively
+            max_depth: Nesting limit when ``include_nested`` is True
 
         Returns:
             Markdown string, or an error dict
@@ -317,24 +331,84 @@ class NotionTool(BaseTool):
         if not page_id:
             return {"error": "page_id is required"}
 
-        blocks: List[Dict[str, Any]] = []
-        first_page = f"blocks/{page_id}/children?page_size=100"
-        endpoint = first_page
-        seen_cursors = set()
-        while len(seen_cursors) < _MAX_CONTENT_REQUESTS:
-            result = self._request("GET", endpoint)
-            if "error" in result:
-                return result
-            blocks.extend(result.get("results", []))
-            if not result.get("has_more"):
-                return _blocks_to_markdown(blocks)
-            cursor = result.get("next_cursor")
-            if not cursor or cursor in seen_cursors:
-                break
-            seen_cursors.add(cursor)
-            endpoint = f"{first_page}&start_cursor={cursor}"
+        if include_nested:
+            md, flag, api_error = notion_blocks.collect_blocks_markdown(
+                self._api_request,
+                page_id,
+                max_depth=max_depth,
+                max_requests=_MAX_CONTENT_REQUESTS,
+            )
+            if api_error:
+                return {"error": api_error}
+            if isinstance(md, str) and flag == "truncated" and "[page content truncated]" not in md:
+                return f"{md}\n\n[page content truncated]"
+            return md
 
-        return f"{_blocks_to_markdown(blocks)}\n\n[page content truncated]"
+        budget = [_MAX_CONTENT_REQUESTS]
+        blocks, err = notion_blocks.fetch_children_paginated(
+            self._api_request,
+            page_id,
+            request_budget=budget,
+        )
+        if err and err != "truncated" and not blocks:
+            return {"error": err}
+        md = _blocks_to_markdown(blocks)
+        if err == "truncated":
+            return f"{md}\n\n[page content truncated]"
+        return md
+
+    def get_block_children(self, block_id: str, limit: int = 100) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
+        """Return direct child blocks for a page or block ID."""
+        if not block_id:
+            return {"error": "block_id is required"}
+        budget = [max(1, (limit + 99) // 100)]
+        blocks, err = notion_blocks.fetch_children_paginated(
+            self._api_request,
+            block_id,
+            request_budget=budget,
+        )
+        if err and err != "truncated" and not blocks:
+            return {"error": err}
+        return blocks[:limit]
+
+    def append_blocks(
+        self,
+        block_id: str,
+        content: Optional[str] = None,
+        blocks: Optional[List[Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        """Append paragraph or custom blocks under a page or block."""
+        if not block_id:
+            return {"error": "block_id is required"}
+        payload = notion_blocks.append_children_payload(content=content, blocks=blocks)
+        if "error" in payload:
+            return payload
+        result = self._request("PATCH", f"blocks/{block_id}/children", payload)
+        if "error" in result:
+            return result
+        return {"success": True, "block_id": block_id, "children": result.get("results", [])}
+
+    def update_block(
+        self,
+        block_id: str,
+        text: Optional[str] = None,
+        checked: Optional[bool] = None,
+        block_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Update an existing block (paragraph text or to-do checked state)."""
+        if not block_id:
+            return {"error": "block_id is required"}
+        payload = notion_blocks.update_block_payload(
+            text=text,
+            checked=checked,
+            block_type=block_type,
+        )
+        if "error" in payload:
+            return payload
+        result = self._request("PATCH", f"blocks/{block_id}", payload)
+        if "error" in result:
+            return result
+        return {"success": True, "id": result.get("id"), "type": result.get("type")}
 
     def create_page(
         self,
@@ -481,15 +555,31 @@ def search_notion(query: str) -> List[Dict[str, Any]]:
     return NotionTool().search(query=query)
 
 
-def get_notion_page_content(page_id: str) -> Union[str, Dict[str, Any]]:
-    """Read a Notion page and return its top-level content as markdown.
-
-    Nested content (toggles, sub-lists, columns, child pages) is marked but not included.
+def get_notion_page_content(
+    page_id: str,
+    include_nested: bool = True,
+) -> Union[str, Dict[str, Any]]:
+    """Read a Notion page and return its content as markdown.
 
     Args:
         page_id: Notion page ID, as returned by search_notion
+        include_nested: When True (default), load toggles, sub-lists, and table rows.
     """
-    return NotionTool().get_page_content(page_id=page_id)
+    return NotionTool().get_page_content(page_id=page_id, include_nested=include_nested)
+
+
+def append_notion_blocks(block_id: str, content: str) -> Dict[str, Any]:
+    """Append plain-text paragraphs under a Notion page or block."""
+    return NotionTool().append_blocks(block_id=block_id, content=content)
+
+
+def update_notion_block(
+    block_id: str,
+    text: Optional[str] = None,
+    checked: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Update a Notion block's text or to-do checked state."""
+    return NotionTool().update_block(block_id=block_id, text=text, checked=checked)
 
 
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:

@@ -37,7 +37,7 @@ def test_converts_blocks_to_markdown():
         "has_more": False,
     }
     with patch("requests.get", return_value=_resp(payload)) as get:
-        md = NotionTool(api_key="x").get_page_content("page1")
+        md = NotionTool(api_key="x").get_page_content("page1", include_nested=False)
     assert md == "# Title\n\nbody\n\n- a\n\n1. b\n\n- [x] done\n\n```python\nprint(1)\n```\n\n---"
     assert get.call_args[0][0].endswith("/blocks/page1/children?page_size=100")
 
@@ -48,7 +48,7 @@ def test_follows_pagination():
         _resp({"results": [_block("paragraph", "two")], "has_more": False}),
     ]
     with patch("requests.get", side_effect=pages) as get:
-        md = NotionTool(api_key="x").get_page_content("page1")
+        md = NotionTool(api_key="x").get_page_content("page1", include_nested=False)
     assert md == "one\n\ntwo"
     assert get.call_args_list[1][0][0].endswith("start_cursor=c2")
 
@@ -69,7 +69,7 @@ def test_stops_on_repeated_cursor():
     page = {"results": [_block("paragraph", "x")], "has_more": True, "next_cursor": "same"}
     # Two answers only: a third request would raise StopIteration into the result.
     with patch("requests.get", side_effect=[_resp(page), _resp(page)]) as get:
-        md = NotionTool(api_key="x").get_page_content("p")
+        md = NotionTool(api_key="x").get_page_content("p", include_nested=False)
     assert get.call_count == 2
     assert md == "x\n\nx\n\n[page content truncated]"
 
@@ -81,7 +81,7 @@ def test_number_of_requests_is_capped(monkeypatch):
         for i in range(5)
     ]
     with patch("requests.get", side_effect=pages) as get:
-        md = NotionTool(api_key="x").get_page_content("p")
+        md = NotionTool(api_key="x").get_page_content("p", include_nested=False)
     assert get.call_count == 3
     assert md == "0\n\n1\n\n2\n\n[page content truncated]"
 
@@ -96,7 +96,7 @@ def test_nested_blocks_are_marked_not_read():
         "has_more": False,
     }
     with patch("requests.get", return_value=_resp(payload)) as get:
-        md = NotionTool(api_key="x").get_page_content("p")
+        md = NotionTool(api_key="x").get_page_content("p", include_nested=False)
     assert get.call_count == 1
     assert md == (
         "Details\n\n[nested toggle content not shown]\n\n"
@@ -161,6 +161,6 @@ def test_helper_schema_through_agent():
     (tool,) = agent._format_tools_for_completion()
     assert tool["function"]["name"] == "get_notion_page_content"
     params = tool["function"]["parameters"]
-    assert set(params["properties"]) == {"page_id"}
+    assert {"page_id", "include_nested"} <= set(params["properties"])
     assert params["properties"]["page_id"]["type"] == "string"
     assert params["required"] == ["page_id"]
