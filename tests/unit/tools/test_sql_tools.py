@@ -438,3 +438,21 @@ def test_duckdb_query_reads():
     assert len(tool.query("SELECT * FROM t")) == 1
     assert tool.query("SELECT nope FROM t")[0]["error"] and tool.execute("INSERT INTO t VALUES (2, 'c')") == {"success": True}
     assert len(tool.query("SELECT * FROM t")) == 2
+
+
+def test_duckdb_parser_error_is_not_one_statement():
+    pytest.importorskip("duckdb")
+    err = DuckDBTool().query("SELECT 1 +")[0]["error"]
+    assert _sql.ONE_STATEMENT not in err
+
+
+def test_duckdb_multivalue_pivot_column():
+    pytest.importorskip("duckdb")
+    pytest.importorskip("pandas")
+    tool = DuckDBTool()
+    tool.execute("CREATE TABLE pv AS SELECT 1 AS id, 'a' AS c1, 'b' AS c2")
+    result = tool.query("PIVOT pv ON c1, c2")
+    if len(result) == 1 and "error" in result[0]:
+        assert _sql.ONE_STATEMENT not in result[0]["error"]
+    else:
+        assert result
