@@ -20,8 +20,51 @@ _TEXT_CHARS = 1000
 _numbered_counters: Dict[int, int] = {}
 
 
-def _plain_text(rich_text: Optional[List[Dict[str, Any]]]) -> str:
-    return "".join(part.get("plain_text", "") for part in rich_text or [])
+def _rich_text_piece_text(part: Dict[str, Any]) -> str:
+    """Plain string for one Notion rich_text object (API may omit ``plain_text``)."""
+    if not part:
+        return ""
+    text = part.get("plain_text")
+    if text is None:
+        text = (part.get("text") or {}).get("content")
+    return text or ""
+
+
+def _plain_text(rich_text: Optional[Any]) -> str:
+    if rich_text is None:
+        return ""
+    if isinstance(rich_text, dict):
+        return _rich_text_piece_text(rich_text)
+    return "".join(_rich_text_piece_text(part) for part in rich_text)
+
+
+def _rich_text_to_markdown(rich_text: Optional[Any]) -> str:
+    """Rich text → markdown (inline code/bold/links preserved)."""
+    if rich_text is None:
+        return ""
+    if isinstance(rich_text, dict):
+        rich_text = [rich_text]
+    out: List[str] = []
+    for part in rich_text or []:
+        if not isinstance(part, dict):
+            continue
+        text = _rich_text_piece_text(part)
+        if not text:
+            continue
+        ann = part.get("annotations") or {}
+        if ann.get("code"):
+            text = f"`{text}`"
+        if ann.get("bold"):
+            text = f"**{text}**"
+        if ann.get("italic"):
+            text = f"*{text}*"
+        if ann.get("strikethrough"):
+            text = f"~~{text}~~"
+        url = (part.get("text") or {}).get("link", {}) or {}
+        if isinstance(url, dict) and url.get("url"):
+            text = f"[{text}]({url['url']})"
+        out.append(text)
+    return "".join(out)
 
 
 def _with_marker(marker: str, text: str) -> str:
@@ -83,7 +126,10 @@ def _render_block_lines(
 ) -> List[str]:
     btype = block.get("type", "")
     data = block.get(btype) or {}
-    text = _plain_text(data.get("rich_text"))
+    rich = data.get("rich_text")
+    if rich is None and btype in ("image", "video", "file", "pdf"):
+        rich = data.get("caption")
+    text = _rich_text_to_markdown(rich)
     lines: List[str] = []
 
     if btype == "table":
@@ -92,7 +138,7 @@ def _render_block_lines(
         return lines
     if btype == "table_row":
         cells = data.get("cells") or []
-        row = " | ".join(_plain_text(cell) for cell in cells)
+        row = " | ".join(_rich_text_to_markdown(cell) for cell in cells)
         lines.append(f"| {row} |" if row.strip() else "| |")
         return lines
     if btype == "to_do":
@@ -111,6 +157,8 @@ def _render_block_lines(
         return lines
     elif btype == "toggle":
         lines.append(text or "(toggle)")
+    elif btype == "paragraph":
+        lines.append(text)
     elif btype in _MD_PREFIX:
         if btype == "numbered_list_item":
             marker = _numbered_prefix(list_depth) if nested else _MD_PREFIX["numbered_list_item"]
@@ -145,9 +193,12 @@ def blocks_to_markdown(
         btype = block.get("type", "")
         block_lines = _render_block_lines(block, list_depth=list_depth, nested=nested)
         is_list = btype in ("bulleted_list_item", "to_do", "numbered_list_item", "toggle")
-        indent = _nested_indent(depth, parent_list=under_list or btype == "numbered_list_item")
+        if btype == "paragraph":
+            indent = 0
+        else:
+            indent = _nested_indent(depth, parent_list=under_list or btype == "numbered_list_item")
         for ln in block_lines:
-            lines.append(_indent_line(ln, indent))
+            lines.append(_indent_line(ln, indent) if indent else ln)
         if block.get("has_children") and not nested and btype not in ("child_page", "child_database"):
             indent_n = {"numbered_list_item": 3, "bulleted_list_item": 2, "to_do": 2}.get(btype, 0)
             lines.append(" " * indent_n + f"[nested {btype} content not shown]")
@@ -163,7 +214,7 @@ def table_rows_to_markdown(rows: Sequence[Dict[str, Any]]) -> str:
             continue
         cells = row.get("table_row", {}).get("cells") or []
         width = max(width, len(cells))
-        text = " | ".join(_plain_text(cell) for cell in cells)
+        text = " | ".join(_rich_text_to_markdown(cell) for cell in cells)
         md_rows.append(f"| {text} |")
     if not md_rows:
         return ""
@@ -224,15 +275,11 @@ def collect_blocks_markdown(
             api_error = err
             if children:
                 truncated = True
-            else:
-                return []
+            elif not children:
+                return ["[page content unavailable]"]
 
         parts: List[str] = []
         for block in children:
-            if budget[0] <= 0 and not parts:
-                truncated = True
-                parts.append("[page content truncated]")
-                break
             btype = block.get("type", "")
             if btype == "table" and block.get("has_children"):
                 rows, row_err = fetch_children_paginated(request, block["id"], request_budget=budget)
@@ -243,6 +290,9 @@ def collect_blocks_markdown(
                 table_md = table_rows_to_markdown(rows)
                 if table_md:
                     parts.append(table_md)
+                else:
+                    width = (block.get("table") or {}).get("table_width") or len(rows)
+                    parts.append(f"[table: {width} columns, rows unavailable]")
                 continue
             if btype in ("child_page", "child_database"):
                 parts.append(
@@ -256,7 +306,17 @@ def collect_blocks_markdown(
             )
             if head:
                 parts.append(head)
-            if block.get("has_children") and btype != "table":
+            elif block.get("has_children"):
+                pass
+            elif btype not in ("column_list", "column", "synced_block"):
+                fallback = _render_block_lines(block, list_depth=list_depth, nested=True)
+                if fallback:
+                    parts.append("\n\n".join(fallback))
+            if block.get("has_children") and btype not in ("table", "code"):
+                if budget[0] <= 0:
+                    truncated = True
+                    parts.append("[nested content truncated]")
+                    continue
                 is_list = btype in ("bulleted_list_item", "numbered_list_item", "to_do")
                 next_list_depth = list_depth + 1 if is_list else list_depth
                 parts.extend(
