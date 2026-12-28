@@ -41,8 +41,7 @@ def main():
         ]
         if args.dry_run:
             sys.argv.append('--dry-run')
-        rust_main()
-        return 0
+        return rust_main() or 0
     
     # For other packages, use the full generator (requires praisonaiagents)
     try:

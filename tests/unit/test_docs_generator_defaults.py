@@ -35,6 +35,29 @@ def test_no_maintainer_paths_in_defaults():
         assert "/Users/praison" not in inspect.getsource(mod)
 
 
+def test_rust_missing_workspace_exits_nonzero(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "docs_generator",
+            "--package",
+            "rust",
+            "--dry-run",
+            "--rust-path",
+            str(tmp_path / "missing"),
+            "--docs-root",
+            str(tmp_path),
+        ],
+    )
+    assert dg_main.main() == 1
+    assert "Rust workspace not found" in capsys.readouterr().out
+
+
 def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
     import json
     import sys
@@ -47,7 +70,7 @@ def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
     docs_json.write_text(json.dumps(original))
     monkeypatch.setattr(sys, "argv", [
         "generate_rust_docs.py", "--rust-path", str(tmp_path / "missing"), "--docs-root", str(tmp_path)])
-    generate_rust_docs.main()
+    assert generate_rust_docs.main() == 1
     assert json.loads(docs_json.read_text()) == original
     assert "--rust-path" in capsys.readouterr().out
 

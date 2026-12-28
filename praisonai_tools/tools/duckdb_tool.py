@@ -33,7 +33,7 @@ def _duckdb_preparser_statement_count(conn, sql: str) -> int:
     if count <= 1:
         return count
     if count > 1 and re.search(r"(?is)\bpivot\b", sql):
-        _sql.assert_single_user_statement(sql)
+        _sql.assert_single_user_statement(sql, strip_line_comments=True)
         return 1
     return count
 
