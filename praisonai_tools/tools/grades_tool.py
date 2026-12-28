@@ -269,7 +269,8 @@ class GradesTool(BaseTool):
             confirm: True to send; False (default) returns a preview and sends nothing
         """
         try:
-            path = f"/companies/{_uuid(company, 'company')}/review-requests"
+            business = _uuid(company, "company")
+            path = f"/companies/{business}/review-requests"
             address = str(email or "").strip()
             local, _, domain = address.partition("@")
             if (address.count("@") != 1 or not local or not domain or any(c.isspace() for c in address)
@@ -293,7 +294,7 @@ class GradesTool(BaseTool):
         if confirm is not True:
             return {
                 "accepted": False,
-                "preview": body,
+                "preview": {"company": business, **body},
                 "note": "Nothing was sent. Show this to the user and call again with confirm=True "
                         "only after they say yes.",
             }

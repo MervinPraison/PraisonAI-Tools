@@ -135,7 +135,7 @@ class TestReviewRequest:
                           customer_name="Pat", external_ref="JOB-7")
         req.assert_not_called()
         assert result["accepted"] is False
-        assert result["preview"] == {"contact": {"email": "pat@example.com", "name": "Pat"},
+        assert result["preview"] == {"company": BIZ, "contact": {"email": "pat@example.com", "name": "Pat"},
                                      "channels": ["email"], "external_ref": "JOB-7"}
 
     def test_a_truthy_string_is_not_a_confirmation(self, tool, req):
