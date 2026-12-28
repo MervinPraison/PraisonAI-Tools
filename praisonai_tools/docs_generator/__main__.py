@@ -58,11 +58,11 @@ def main():
     generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
     
     if args.package == "all":
-        generator.generate_all(dry_run=args.dry_run)
+        ok = generator.generate_all(dry_run=args.dry_run)
     else:
-        generator.generate_package(args.package, dry_run=args.dry_run)
+        ok = generator.generate_package(args.package, dry_run=args.dry_run)
     
-    return 0
+    return 0 if ok else 1
 
 if __name__ == "__main__":
     sys.exit(main())

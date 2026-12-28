@@ -22,7 +22,7 @@ def test_custom_source_root_honoured(tmp_path):
 
 def test_missing_source_prints_hint(tmp_path, capsys):
     gen = generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(tmp_path))
-    gen.generate_package("praisonaiagents", dry_run=True)
+    assert gen.generate_package("praisonaiagents", dry_run=True) is False
     out = capsys.readouterr().out
     assert "Source not found" in out and "--source-root" in out
 
@@ -52,6 +52,36 @@ def test_rust_missing_workspace_keeps_docs_json(tmp_path, monkeypatch, capsys):
     assert "--rust-path" in capsys.readouterr().out
 
 
+def test_tools_cli_docs_generate_accepts_rust(tmp_path, monkeypatch, capsys):
+  """praisonai-tools docs-generate must expose the same packages as the module CLI."""
+  import sys
+
+  crate = tmp_path / "checkout/src/praisonai-rust"
+  (crate / "praisonai/src").mkdir(parents=True)
+  (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+  (crate / "praisonai/src/lib.rs").write_text("/// Says hello.\npub fn hello() {}\n")
+  monkeypatch.chdir(tmp_path)
+  monkeypatch.setattr(
+      sys,
+      "argv",
+      [
+          "praisonai-tools",
+          "docs-generate",
+          "--package",
+          "rust",
+          "--dry-run",
+          "--source-root",
+          str(tmp_path / "checkout"),
+          "--docs-root",
+          str(tmp_path),
+      ],
+  )
+  from praisonai_tools import cli as tools_cli
+
+  assert tools_cli.main() == 0
+  assert "Would generate: hello.mdx" in capsys.readouterr().out
+
+
 def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
     import sys
 
@@ -60,7 +90,7 @@ def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", [
         "docs_generator", "--package", "praisonai", "--dry-run",
         "--docs-root", str(tmp_path), "--source-root", str(tmp_path)])
-    assert dg_main.main() == 0
+    assert dg_main.main() == 1
     assert str(tmp_path / "src/praisonai/praisonai") in capsys.readouterr().out
 
 
@@ -147,7 +177,7 @@ def test_rust_script_writes_the_same_pages(tmp_path):
         own_page.parent.mkdir(parents=True)
         own_page.write_text("written by hand")
         generate(root)
-        return {str(f.relative_to(root)): f.read_text() for f in root.rglob("*") if f.is_file()}
+        return {f.relative_to(root).as_posix(): f.read_text() for f in root.rglob("*") if f.is_file()}
 
     script = Path(generator_mod.__file__).with_name("generate_rust_docs.py")
     from_script = pages("script", lambda root: subprocess.run(

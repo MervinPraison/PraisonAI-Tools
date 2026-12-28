@@ -3227,20 +3227,23 @@ class ReferenceDocsGenerator:
         }
 
 
-    def generate_all(self, dry_run: bool = False):
-        """Generate documentation for all packages."""
+    def generate_all(self, dry_run: bool = False) -> bool:
+        """Generate documentation for all packages. Returns False if any package failed."""
+        ok = True
         for name in self.paths:
-            self.generate_package(name, dry_run=dry_run)
+            ok = self.generate_package(name, dry_run=dry_run) and ok
+        return ok
 
-    def generate_package(self, package_name: str, dry_run: bool = False, delete_orphans: bool = True):
+    def generate_package(self, package_name: str, dry_run: bool = False, delete_orphans: bool = True) -> bool:
         """Generate documentation for a specific package.
 
         ``delete_orphans=False`` keeps Rust pages that this run did not write.
+        Returns False when the package is unknown or sources are missing.
         """
         config = self.paths.get(package_name)
         if not config:
             print(f"Unknown package: {package_name}")
-            return
+            return False
         
         print(f"\n{'='*60}")
         print(f"Generating docs for: {package_name}")
@@ -3249,7 +3252,7 @@ class ReferenceDocsGenerator:
         if not config["source"].exists():
             print(f"Error: Source not found: {config['source']}")
             print("Hint: pass --source-root pointing at a PraisonAI source checkout.")
-            return
+            return False
         
         if package_name == "typescript":
             parser = TypeScriptDocParser(config["source"])
@@ -3281,7 +3284,7 @@ class ReferenceDocsGenerator:
                     self.cleanup_orphaned_files(config["output"], generator.generated_files)
                 print("\nUpdating docs.json navigation...")
                 self.update_docs_json(package_name, sorted(list(generator.generated_files)))
-            return
+            return True
         else:
             parser = PythonDocParser(config["source"], config["import_prefix"])
         
@@ -3326,6 +3329,7 @@ class ReferenceDocsGenerator:
             
             print("\nUpdating docs.json navigation...")
             self.update_docs_json(package_name, sorted(list(generator.generated_files)))
+        return True
 
     def cleanup_orphaned_files(self, output_dir: Path, current_files: set):
         """Delete MDX files that are no longer part of the generated set."""
