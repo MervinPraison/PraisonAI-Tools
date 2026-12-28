@@ -434,5 +434,7 @@ def test_duckdb_query_reads():
     ):
         assert "error" not in tool.query(sql)[0]
     assert tool.query("SHOW TABLES")[0]["name"] == "t"
+    assert "error" in tool.query("PIVOT t ON note -- ';\nDELETE FROM t")[0]
+    assert len(tool.query("SELECT * FROM t")) == 1
     assert tool.query("SELECT nope FROM t")[0]["error"] and tool.execute("INSERT INTO t VALUES (2, 'c')") == {"success": True}
     assert len(tool.query("SELECT * FROM t")) == 2

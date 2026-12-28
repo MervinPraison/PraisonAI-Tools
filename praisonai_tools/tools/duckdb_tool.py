@@ -22,18 +22,37 @@ _READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|met
           r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
 
 
-def _duckdb_preparser_statement_count(conn, sql: str) -> int:
-    """``extract_statements`` count, with a PIVOT-specific false-positive adjustment.
+def _duckdb_preparer_false_multistatement(conn, sql: str) -> bool:
+    """True when ``extract_statements`` over-counts one user ``PIVOT`` statement."""
+    try:
+        count = len(conn.extract_statements(sql))
+    except Exception:
+        return False
+    if count != 2 or not re.search(r"(?is)\bpivot\b", sql):
+        return False
+    try:
+        _sql.assert_single_user_statement(sql)
+        return True
+    except ValueError:
+        pass
+    if _sql.extra_statement_after_line_comments(sql):
+        return False
+    try:
+        _sql.assert_single_user_statement(sql, strip_line_comments=True)
+    except ValueError:
+        return False
+    return True
 
-    DuckDB's preparser reports two fragments for some single-statement ``PIVOT``
-    idioms (e.g. ``PIVOT t ON note``). Treat those as one statement when the
-    semicolon-outside-literals guard still passes; real stacked statements keep failing.
-    """
-    count = len(conn.extract_statements(sql))
+
+def _duckdb_preparser_statement_count(conn, sql: str) -> int:
+    """``extract_statements`` count, with a PIVOT-specific false-positive adjustment."""
+    try:
+        count = len(conn.extract_statements(sql))
+    except Exception:
+        return 99
     if count <= 1:
         return count
-    if count > 1 and re.search(r"(?is)\bpivot\b", sql):
-        _sql.assert_single_user_statement(sql, strip_line_comments=True)
+    if _duckdb_preparer_false_multistatement(conn, sql):
         return 1
     return count
 

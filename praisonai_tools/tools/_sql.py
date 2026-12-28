@@ -55,6 +55,26 @@ def check_reads(sql: str, more: str = "") -> None:
         raise ValueError(ONLY_READS)
 
 
+def _mask_quoted_literals(sql: str, *, mysql_backticks: bool = False) -> str:
+    return re.sub(
+        r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if mysql_backticks else ""),
+        "''",
+        sql,
+    )
+
+
+def extra_statement_after_line_comments(sql: str, *, mysql_backticks: bool = False) -> bool:
+    """True when ``--`` removal would hide a second statement (e.g. newline ``DELETE``)."""
+    stripped = re.sub(r"--[^\r\n]*", "", _mask_quoted_literals(sql, mysql_backticks=mysql_backticks))
+    lines = [ln.strip() for ln in stripped.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return False
+    write_start = re.compile(
+        r"(?i)^(?:;|\s)*(?:delete|update|insert|create|drop|alter|truncate|merge|attach|detach|copy|call)\b",
+    )
+    return any(write_start.match(ln) for ln in lines[1:])
+
+
 def assert_single_user_statement(
     sql: str,
     *,
@@ -62,11 +82,7 @@ def assert_single_user_statement(
     strip_line_comments: bool = False,
 ) -> None:
     """Raise ``ONE_STATEMENT`` when ``sql`` looks like more than one user statement."""
-    code = re.sub(
-        r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if mysql_backticks else ""),
-        "''",
-        sql,
-    )
+    code = _mask_quoted_literals(sql, mysql_backticks=mysql_backticks)
     if "\\" in sql:
         code = sql
     elif strip_line_comments and "--" in code:
