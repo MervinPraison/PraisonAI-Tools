@@ -171,9 +171,15 @@ class NotionTool(BaseTool):
                 blocks=kwargs.get("blocks"),
             )
         elif action == "update_block":
+            if "text" in kwargs:
+                text_arg = kwargs.get("text")
+            elif content is not None:
+                text_arg = content
+            else:
+                text_arg = None
             return self.update_block(
                 block_id=kwargs.get("block_id"),
-                text=content or kwargs.get("text"),
+                text=text_arg,
                 checked=kwargs.get("checked"),
                 block_type=kwargs.get("block_type"),
             )
@@ -350,26 +356,34 @@ class NotionTool(BaseTool):
             page_id,
             request_budget=budget,
         )
-        if err and err != "truncated" and not blocks:
-            return {"error": err}
+        if err and err != "truncated":
+            if not blocks:
+                return {"error": err}
         md = _blocks_to_markdown(blocks)
         if err == "truncated":
             return f"{md}\n\n[page content truncated]"
+        if err and blocks:
+            return {"error": err, "partial_markdown": md}
         return md
 
     def get_block_children(self, block_id: str, limit: int = 100) -> Union[List[Dict[str, Any]], Dict[str, Any]]:
         """Return direct child blocks for a page or block ID."""
         if not block_id:
             return {"error": "block_id is required"}
-        budget = [max(1, (limit + 99) // 100)]
+        budget = [_MAX_CONTENT_REQUESTS]
         blocks, err = notion_blocks.fetch_children_paginated(
             self._api_request,
             block_id,
             request_budget=budget,
+            max_blocks=limit,
         )
-        if err and err != "truncated" and not blocks:
-            return {"error": err}
-        return blocks[:limit]
+        if err and err != "truncated":
+            if not blocks:
+                return {"error": err}
+            return {"error": err, "results": blocks}
+        if err == "truncated":
+            return blocks
+        return blocks
 
     def append_blocks(
         self,

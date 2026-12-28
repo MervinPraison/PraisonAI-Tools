@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 RequestFn = Callable[[str, str, Optional[Dict[str, Any]]], Dict[str, Any]]
 
@@ -46,15 +46,33 @@ def _indent_line(line: str, spaces: int) -> str:
     return "\n".join(pad + ln if ln else ln for ln in line.split("\n"))
 
 
-def paragraphs_from_text(text: str) -> List[Dict[str, Any]]:
+def rich_text_runs(text: str) -> List[Dict[str, Any]]:
+    """Notion rich_text array; chunks long text to stay under API limits."""
+    if text == "":
+        return []
     parts = [
         {"type": "text", "text": {"content": text[i : i + _TEXT_CHARS]}}
         for i in range(0, len(text), _TEXT_CHARS)
     ]
+    return parts[:100]
+
+
+def paragraphs_from_text(text: str) -> List[Dict[str, Any]]:
+    parts = [
+        {"type": "text", "text": {"content": text[i : i + _TEXT_CHARS]}}
+        for i in range(0, max(len(text), 1), _TEXT_CHARS)
+    ] if text != "" else [{"type": "text", "text": {"content": " "}}]
     return [
         {"object": "block", "type": "paragraph", "paragraph": {"rich_text": parts[i : i + 100]}}
         for i in range(0, len(parts), 100)
     ]
+
+
+def _nested_indent(depth: int, parent_list: bool) -> int:
+    """Markdown list nesting: ordered lists need a 3-space continuation indent."""
+    if depth <= 0:
+        return 0
+    return 3 * depth if parent_list else 2 * depth
 
 
 def _render_block_lines(
@@ -117,6 +135,7 @@ def blocks_to_markdown(
     nested: bool = True,
     depth: int = 0,
     list_depth: int = 0,
+    under_list: bool = False,
 ) -> str:
     """Convert block dicts to markdown (no API calls)."""
     if depth == 0 and list_depth == 0:
@@ -125,7 +144,8 @@ def blocks_to_markdown(
     for block in blocks:
         btype = block.get("type", "")
         block_lines = _render_block_lines(block, list_depth=list_depth, nested=nested)
-        indent = 2 * depth if btype in ("bulleted_list_item", "to_do", "numbered_list_item", "toggle") else 0
+        is_list = btype in ("bulleted_list_item", "to_do", "numbered_list_item", "toggle")
+        indent = _nested_indent(depth, parent_list=under_list or btype == "numbered_list_item")
         for ln in block_lines:
             lines.append(_indent_line(ln, indent))
         if block.get("has_children") and not nested and btype not in ("child_page", "child_database"):
@@ -134,12 +154,30 @@ def blocks_to_markdown(
     return "\n\n".join(lines)
 
 
+def table_rows_to_markdown(rows: Sequence[Dict[str, Any]]) -> str:
+    """Render Notion table_row blocks as a GitHub-style markdown table."""
+    md_rows: List[str] = []
+    width = 0
+    for row in rows:
+        if row.get("type") != "table_row":
+            continue
+        cells = row.get("table_row", {}).get("cells") or []
+        width = max(width, len(cells))
+        text = " | ".join(_plain_text(cell) for cell in cells)
+        md_rows.append(f"| {text} |")
+    if not md_rows:
+        return ""
+    sep = "| " + " | ".join("---" for _ in range(width or md_rows[0].count("|") - 1)) + " |"
+    return "\n".join([md_rows[0], sep, *md_rows[1:]])
+
+
 def fetch_children_paginated(
     request: RequestFn,
     block_id: str,
     *,
     request_budget: List[int],
-) -> tuple[List[Dict[str, Any]], Optional[str]]:
+    max_blocks: Optional[int] = None,
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     blocks: List[Dict[str, Any]] = []
     endpoint = f"blocks/{block_id}/children?page_size=100"
     seen_cursors: set[str] = set()
@@ -149,6 +187,8 @@ def fetch_children_paginated(
         if "error" in result:
             return blocks, result["error"]
         blocks.extend(result.get("results", []))
+        if max_blocks is not None and len(blocks) >= max_blocks:
+            return blocks[:max_blocks], None
         if not result.get("has_more"):
             return blocks, None
         cursor = result.get("next_cursor")
@@ -166,12 +206,11 @@ def collect_blocks_markdown(
     max_depth: int = 8,
     max_requests: int = 50,
 ) -> tuple[str, Optional[str], Optional[str]]:
-    """Depth-first block walk with pagination budget. Returns (markdown, truncation, api_error)."""
     budget = [max_requests]
     truncated = False
     api_error: Optional[str] = None
 
-    def walk(parent_id: str, depth: int, list_depth: int) -> List[str]:
+    def walk(parent_id: str, depth: int, list_depth: int, under_list: bool) -> List[str]:
         nonlocal truncated, api_error
         if depth > max_depth:
             return ["[nested content: max depth reached]"]
@@ -182,32 +221,55 @@ def collect_blocks_markdown(
         if err == "truncated":
             truncated = True
         elif err:
-            api_error = err if isinstance(err, str) else str(err)
-            return []
+            api_error = err
+            if children:
+                truncated = True
+            else:
+                return []
 
         parts: List[str] = []
         for block in children:
-            btype = block.get("type", "")
-            if btype in ("child_page", "child_database"):
-                parts.append(blocks_to_markdown([block], nested=True, depth=depth, list_depth=list_depth))
-                continue
-            head = blocks_to_markdown([block], nested=True, depth=depth, list_depth=list_depth)
-            if head:
-                parts.append(head)
-            if block.get("has_children"):
-                next_list_depth = list_depth + 1 if btype in (
-                    "bulleted_list_item",
-                    "numbered_list_item",
-                    "to_do",
-                ) else list_depth
-                parts.extend(walk(block["id"], depth + 1, next_list_depth))
-            if budget[0] <= 0:
+            if budget[0] <= 0 and not parts:
                 truncated = True
                 parts.append("[page content truncated]")
                 break
+            btype = block.get("type", "")
+            if btype == "table" and block.get("has_children"):
+                rows, row_err = fetch_children_paginated(request, block["id"], request_budget=budget)
+                if row_err and row_err != "truncated":
+                    api_error = row_err
+                if row_err == "truncated":
+                    truncated = True
+                table_md = table_rows_to_markdown(rows)
+                if table_md:
+                    parts.append(table_md)
+                continue
+            if btype in ("child_page", "child_database"):
+                parts.append(
+                    blocks_to_markdown(
+                        [block], nested=True, depth=depth, list_depth=list_depth, under_list=under_list
+                    )
+                )
+                continue
+            head = blocks_to_markdown(
+                [block], nested=True, depth=depth, list_depth=list_depth, under_list=under_list
+            )
+            if head:
+                parts.append(head)
+            if block.get("has_children") and btype != "table":
+                is_list = btype in ("bulleted_list_item", "numbered_list_item", "to_do")
+                next_list_depth = list_depth + 1 if is_list else list_depth
+                parts.extend(
+                    walk(
+                        block["id"],
+                        depth + 1,
+                        next_list_depth,
+                        under_list or is_list or btype == "numbered_list_item",
+                    )
+                )
         return parts
 
-    text = "\n\n".join(p for p in walk(root_id, 0, 0) if p)
+    text = "\n\n".join(p for p in walk(root_id, 0, 0, False) if p)
     return text, ("truncated" if truncated else None), api_error
 
 
@@ -228,15 +290,18 @@ def update_block_payload(
     checked: Optional[bool] = None,
     block_type: Optional[str] = None,
 ) -> Dict[str, Any]:
-    if block_type == "to_do" and checked is not None:
-        body: Dict[str, Any] = {"to_do": {"checked": checked}}
+    if checked is not None and block_type is None:
+        block_type = "to_do"
+    if block_type == "to_do" or checked is not None:
+        body: Dict[str, Any] = {"to_do": {}}
+        if checked is not None:
+            body["to_do"]["checked"] = checked
         if text is not None:
-            body["to_do"]["rich_text"] = [{"type": "text", "text": {"content": text}}]
-        return body
-    if text is not None and block_type in (None, "paragraph"):
-        return {
-            "paragraph": {
-                "rich_text": [{"type": "text", "text": {"content": text}}],
-            },
-        }
-    return {"error": "Provide text and/or supported block_type (e.g. to_do with checked)"}
+            body["to_do"]["rich_text"] = rich_text_runs(text)
+        if body["to_do"]:
+            return body
+    if text is not None:
+        return {"paragraph": {"rich_text": rich_text_runs(text)}}
+    if checked is not None:
+        return {"to_do": {"checked": checked}}
+    return {"error": "Provide text and/or checked to update a block"}

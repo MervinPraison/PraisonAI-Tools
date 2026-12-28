@@ -31,6 +31,27 @@ def test_nested_toggle_children_are_included():
     assert "not shown" not in md
 
 
+def test_update_block_checked_without_block_type(notion):
+    notion.replies = [{"id": "b1", "type": "to_do"}]
+    out = notion.update_block("b1", checked=True)
+    assert out["success"] is True
+    assert notion.sent[0]["to_do"]["checked"] is True
+
+
+def test_update_block_clears_paragraph_text(notion):
+    notion.replies = [{"id": "b1", "type": "paragraph"}]
+    out = notion.update_block("b1", text="")
+    assert out["success"] is True
+    assert notion.sent[0]["paragraph"]["rich_text"] == []
+
+
+def test_run_update_block_accepts_empty_content():
+    tool = NotionTool(api_key="x")
+    with patch.object(tool, "update_block", return_value={"success": True}) as m:
+        assert tool.run(action="update_block", block_id="b", content="") == {"success": True}
+    m.assert_called_once_with(block_id="b", text="", checked=None, block_type=None)
+
+
 def test_table_rows_are_rendered():
     top = {
         "results": [
@@ -56,6 +77,7 @@ def test_table_rows_are_rendered():
     with patch("requests.get", side_effect=[_resp(top), _resp(rows)]):
         md = NotionTool(api_key="x").get_page_content("p")
     assert "| A | B |" in md
+    assert "| --- | --- |" in md
 
 
 def test_search_aggregates_past_100():
