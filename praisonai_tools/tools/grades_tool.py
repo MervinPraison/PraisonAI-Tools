@@ -92,6 +92,8 @@ class GradesTool(BaseTool):
         refused = http_error(response, "Grades.com", key)
         if refused:
             return refused
+        if not 200 <= response.status_code < 300:
+            return {"error": f"Grades.com request failed (HTTP {response.status_code})", "status_code": response.status_code}
         try:
             data = response.json()
         except ValueError:
@@ -269,7 +271,9 @@ class GradesTool(BaseTool):
         try:
             path = f"/companies/{_uuid(company, 'company')}/review-requests"
             address = str(email or "").strip()
-            if address.count("@") != 1 or any(c.isspace() for c in address) or len(address) > 254:
+            local, _, domain = address.partition("@")
+            if (address.count("@") != 1 or not local or not domain or any(c.isspace() for c in address)
+                    or len(address) > 254):
                 raise _InputError("email must be the customer's email address.")
             contact = {"email": address}
             if str(customer_name or "").strip():
@@ -288,7 +292,7 @@ class GradesTool(BaseTool):
             return {"error": error_text(e)}
         if confirm is not True:
             return {
-                "sent": False,
+                "accepted": False,
                 "preview": body,
                 "note": "Nothing was sent. Show this to the user and call again with confirm=True "
                         "only after they say yes.",
@@ -298,7 +302,8 @@ class GradesTool(BaseTool):
             return result
         data = result.get("data") or {}
         return {
-            "sent": True,
+            # Accepted means queued: "status" and "note" say when it goes out or why it waits.
+            "accepted": True,
             "request_id": data.get("id"),
             "status": data.get("status"),
             "existing": bool((result.get("meta") or {}).get("existing")),

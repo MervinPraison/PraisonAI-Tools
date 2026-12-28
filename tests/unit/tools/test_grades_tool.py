@@ -134,12 +134,12 @@ class TestReviewRequest:
         result = tool.run(action="send_review_request", company=BIZ, email="pat@example.com",
                           customer_name="Pat", external_ref="JOB-7")
         req.assert_not_called()
-        assert result["sent"] is False
+        assert result["accepted"] is False
         assert result["preview"] == {"contact": {"email": "pat@example.com", "name": "Pat"},
                                      "channels": ["email"], "external_ref": "JOB-7"}
 
     def test_a_truthy_string_is_not_a_confirmation(self, tool, req):
-        assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm="yes")["sent"] is False
+        assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm="yes")["accepted"] is False
         req.assert_not_called()
 
     def test_confirmed_request_is_sent(self, tool, req):
@@ -148,10 +148,10 @@ class TestReviewRequest:
         assert req.call_args.args == ("POST", f"{BASE_URL}/companies/{BIZ}/review-requests")
         assert req.call_args.kwargs["json"] == {"contact": {"email": "pat@example.com"},
                                                 "channels": ["email"], "delay_minutes": 60}
-        assert result == {"sent": True, "request_id": "rr_1", "status": "scheduled", "existing": False,
+        assert result == {"accepted": True, "request_id": "rr_1", "status": "scheduled", "existing": False,
                           "note": None}
 
-    @pytest.mark.parametrize("email", ["", "no-at-sign", "a@b@c", "pat @example.com"])
+    @pytest.mark.parametrize("email", ["", "no-at-sign", "a@b@c", "pat @example.com", "@", "pat@", "@example.com"])
     def test_bad_email(self, tool, req, email):
         assert "email" in tool.send_review_request(company=BIZ, email=email, confirm=True)["error"]
         req.assert_not_called()
@@ -177,6 +177,11 @@ class TestErrors:
     def test_unreadable_answer(self, tool, req):
         req.return_value = _response(ValueError("not json"))
         assert "could not read" in tool.list_businesses()["error"]
+
+    def test_a_redirect_is_not_a_success(self, tool, req):
+        req.return_value = _response({"detail": "Temporary Redirect"}, status_code=307)
+        result = tool.send_review_request(company=BIZ, email="pat@example.com", confirm=True)
+        assert result == {"error": "Grades.com request failed (HTTP 307)", "status_code": 307}
 
     def test_unknown_action(self, tool, req):
         assert "Unknown action" in tool.run(action="delete_everything")["error"]
