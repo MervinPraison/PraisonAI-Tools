@@ -37,6 +37,26 @@ def _date(value: Any, label: str) -> Optional[str]:
         raise _InputError(f"{label} must be a date such as 2026-12-01.") from None
 
 
+def _dict(value: Any) -> Dict[str, Any]:
+    """A nested object from an answer, or an empty one when the answer has another shape."""
+    return value if isinstance(value, dict) else {}
+
+
+def _rows(value: Any) -> list:
+    """The objects of a list in an answer; anything else counts as no rows."""
+    return [row for row in value if isinstance(row, dict)] if isinstance(value, list) else []
+
+
+def _confirmed(value: Any) -> bool:
+    """Only True sends. The string "true" also counts, for agent runtimes that pass booleans as text."""
+    return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
+
+UNKNOWN_OUTCOME = ("Grades.com accepted the call, but its answer could not be read, so it is not known whether a "
+                   "request was created. Check the review requests in Grades.com before sending again; the same "
+                   "external_ref never sends twice.")
+
+
 def _number(value: Any, label: str, low: int, high: int) -> Optional[int]:
     if value is None or value == "":
         return None
@@ -140,10 +160,10 @@ class GradesTool(BaseTool):
                 "id": row.get("uuid"),
                 "name": row.get("name"),
                 "location": row.get("location_nickname"),
-                "city": (row.get("address") or {}).get("city"),
+                "city": _dict(row.get("address")).get("city"),
                 "website": row.get("website"),
             }
-            for row in result.get("data") or [] if isinstance(row, dict)
+            for row in _rows(result.get("data"))
         ]
         return {"businesses": businesses, "count": len(businesses)}
 
@@ -195,9 +215,11 @@ class GradesTool(BaseTool):
                 "reply": row.get("response_text"),
                 "needs_reply": row.get("needs_reply"),
             }
-            for row in result.get("data") or [] if isinstance(row, dict)
+            for row in _rows(result.get("data"))
         ]
-        next_cursor = (result.get("meta") or {}).get("next_cursor") or ""
+        next_cursor = _dict(result.get("meta")).get("next_cursor") or ""
+        if not isinstance(next_cursor, str):
+            next_cursor = ""
         return {"reviews": reviews, "count": len(reviews), "next_cursor": next_cursor}
 
     def review_summary(self, company: str, from_date: str, to_date: str) -> Dict[str, Any]:
@@ -243,8 +265,8 @@ class GradesTool(BaseTool):
         result = self._request("POST", path, body={"instructions": wishes} if wishes else {})
         if "error" in result:
             return result
-        data = result.get("data") or {}
-        if not data.get("draft"):
+        data = _dict(result.get("data"))
+        if not isinstance(data.get("draft"), str) or not data["draft"]:
             return {"error": "The draft is not ready yet. Please try again in a minute."}
         return {
             "draft": data["draft"],
@@ -266,7 +288,7 @@ class GradesTool(BaseTool):
             customer_name: The customer's name, for the greeting
             external_ref: Order or job number; the same reference never sends twice
             delay_minutes: Minutes to wait before sending, 0 to 43200
-            confirm: True to send; False (default) returns a preview and sends nothing
+            confirm: True (or the text "true") to send; False (default) or anything else only previews
         """
         try:
             business = _uuid(company, "company")
@@ -291,7 +313,7 @@ class GradesTool(BaseTool):
                 body["delay_minutes"] = delay
         except _InputError as e:
             return {"error": error_text(e)}
-        if confirm is not True:
+        if not _confirmed(confirm):
             return {
                 "accepted": False,
                 "preview": {"company": business, **body},
@@ -301,12 +323,15 @@ class GradesTool(BaseTool):
         result = self._request("POST", path, body=body)
         if "error" in result:
             return result
-        data = result.get("data") or {}
+        data, meta = result.get("data"), _dict(result.get("meta"))
+        if not isinstance(data, dict) or not data.get("id"):
+            # The POST got a 2xx answer, so a request may exist: never report that nothing was sent.
+            return {"accepted": None, "error": UNKNOWN_OUTCOME}
         return {
             # Accepted means queued: "status" and "note" say when it goes out or why it waits.
             "accepted": True,
             "request_id": data.get("id"),
             "status": data.get("status"),
-            "existing": bool((result.get("meta") or {}).get("existing")),
+            "existing": meta.get("existing") is True,
             "note": data.get("held_message"),
         }

@@ -142,6 +142,31 @@ class TestReviewRequest:
         assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm="yes")["accepted"] is False
         req.assert_not_called()
 
+    @pytest.mark.parametrize("confirm", ["true", "True", " TRUE "])
+    def test_the_text_true_confirms(self, tool, req, confirm):
+        # Runtimes that describe confirm as a string send the JSON boolean as text after the user's yes.
+        req.return_value = _response({"data": {"id": "rr_1", "status": "scheduled"}})
+        assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm=confirm)["accepted"] is True
+        req.assert_called_once()
+
+    @pytest.mark.parametrize("confirm", ["false", "1", 1, "", None])
+    def test_other_values_only_preview(self, tool, req, confirm):
+        assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm=confirm)["accepted"] is False
+        req.assert_not_called()
+
+    @pytest.mark.parametrize("payload", [{"data": ["rr_1"]}, {"data": "rr_1"}, {"data": None}, {"data": {}},
+                                         {"meta": {"existing": True}}])
+    def test_an_unreadable_send_answer_is_an_unknown_outcome(self, tool, req, payload):
+        req.return_value = _response(payload, status_code=202)
+        result = tool.send_review_request(company=BIZ, email="pat@example.com", confirm=True)
+        assert result["accepted"] is None
+        assert "not known whether" in result["error"]
+
+    def test_a_list_meta_does_not_break_a_sent_request(self, tool, req):
+        req.return_value = _response({"data": {"id": "rr_1", "status": "queued"}, "meta": ["existing"]})
+        result = tool.send_review_request(company=BIZ, email="pat@example.com", confirm=True)
+        assert result["accepted"] is True and result["existing"] is False
+
     @pytest.mark.parametrize("method", ["run", "send_review_request"])
     def test_executor_keeps_a_string_confirmation_a_string(self, tool, req, method):
         # praisonaiagents casts "yes" to True for a bool parameter; Literal keeps the value as given.
@@ -170,6 +195,17 @@ class TestReviewRequest:
 
 
 class TestErrors:
+    def test_unexpected_shapes_do_not_raise(self, tool, req):
+        req.return_value = _response({"data": [{"uuid": BIZ, "address": ["Main St"]}, "x"], "meta": ["n"]})
+        assert tool.list_businesses() == {"businesses": [{"id": BIZ, "name": None, "location": None, "city": None,
+                                                          "website": None}], "count": 1}
+        req.return_value = _response({"data": {"uuid": REV}, "meta": {"next_cursor": ["c"]}})
+        assert tool.search_reviews(company=BIZ) == {"reviews": [], "count": 0, "next_cursor": ""}
+        req.return_value = _response({"data": ["draft"]})
+        assert "not ready" in tool.draft_reply(company=BIZ, review=REV)["error"]
+        req.return_value = _response({"data": {"draft": {"text": "Thanks"}}})
+        assert "not ready" in tool.draft_reply(company=BIZ, review=REV)["error"]
+
     def test_refusal_shows_reason_without_the_key(self, tool, req):
         req.return_value = _response({"detail": f"Invalid key {KEY}"}, status_code=401)
         result = tool.list_businesses()
