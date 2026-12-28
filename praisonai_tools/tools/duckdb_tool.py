@@ -10,6 +10,7 @@ Usage:
 """
 
 import logging
+import re
 from typing import Any, Dict, List
 
 from praisonai_tools.tools import _sql
@@ -19,6 +20,22 @@ logger = logging.getLogger(__name__)
 
 _READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|metadata_info|database_list|database_size|"
           r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
+
+
+def _duckdb_preparser_statement_count(conn, sql: str) -> int:
+    """``extract_statements`` count, with a PIVOT-specific false-positive adjustment.
+
+    DuckDB's preparser reports two fragments for some single-statement ``PIVOT``
+    idioms (e.g. ``PIVOT t ON note``). Treat those as one statement when the
+    semicolon-outside-literals guard still passes; real stacked statements keep failing.
+    """
+    count = len(conn.extract_statements(sql))
+    if count <= 1:
+        return count
+    if count > 1 and re.match(rf"(?is){_sql._SKIP}pivot\b", sql):
+        _sql.assert_single_user_statement(sql)
+        return 1
+    return count
 
 
 class DuckDBTool(BaseTool):
@@ -53,7 +70,7 @@ class DuckDBTool(BaseTool):
         try:
             _sql.check_reads(sql, _READS)
             with _sql.lock(self.conn):
-                if len(self.conn.extract_statements(sql)) > 1:
+                if _duckdb_preparser_statement_count(self.conn, sql) > 1:
                     raise ValueError(_sql.ONE_STATEMENT)
                 self.conn.execute("BEGIN TRANSACTION READ ONLY")
                 try:

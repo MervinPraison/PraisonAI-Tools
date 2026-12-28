@@ -55,6 +55,20 @@ def check_reads(sql: str, more: str = "") -> None:
         raise ValueError(ONLY_READS)
 
 
+def assert_single_user_statement(sql: str, *, mysql_backticks: bool = False) -> None:
+    """Raise ``ONE_STATEMENT`` when ``sql`` looks like more than one user statement."""
+    code = re.sub(
+        r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if mysql_backticks else ""),
+        "''",
+        sql,
+    )
+    if "\\" in sql or _UNCLEAR.search(code):
+        code = sql
+    _, _, rest = code.rstrip("; \t\r\n").partition(";")
+    if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
+        raise ValueError(ONE_STATEMENT)
+
+
 def _status(conn: Any) -> Any:
     """The transaction of a psycopg2 connection: 2 is open, 3 has failed."""
     return getattr(getattr(conn, "info", None), "transaction_status", None)
@@ -80,13 +94,10 @@ def read_only(conn: Any, sql: str = "", begin: Optional[Callable[[], Any]] = Non
     """
     if sql:
         check_reads(sql)
+    assert_single_user_statement(sql, mysql_backticks=bool(begin))
     code = re.sub(r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if begin else ""), "''", sql)
     if "\\" in sql or _UNCLEAR.search(code):
         code = sql
-    # After the only semicolon, comments are fine: also when it is part of a text, there is no second statement
-    _, _, rest = code.rstrip("; \t\r\n").partition(";")
-    if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
-        raise ValueError(ONE_STATEMENT)
     if begin and re.search(r"(?:(?<![^\W\d])|\\N)into\b", code, re.IGNORECASE):  # also 1INTO and \NINTO, not pinto
         raise ValueError("query() only reads. Use execute() for SELECT ... INTO, and leave out comments with that word")
     with lock(conn):
