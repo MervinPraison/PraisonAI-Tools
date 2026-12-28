@@ -55,6 +55,12 @@ def check_reads(sql: str, more: str = "") -> None:
         raise ValueError(ONLY_READS)
 
 
+def _strip_sql_comments_outside_literals(code: str) -> str:
+    """Drop ``--`` and ``/* */`` comments; literals should already be masked."""
+    code = re.sub(r"--[^\r\n]*", "", code)
+    return re.sub(r"/\*(?:(?!\*/).)*\*/", "", code, flags=re.DOTALL)
+
+
 def assert_single_user_statement(sql: str, *, mysql_backticks: bool = False) -> None:
     """Raise ``ONE_STATEMENT`` when ``sql`` looks like more than one user statement."""
     code = re.sub(
@@ -62,8 +68,11 @@ def assert_single_user_statement(sql: str, *, mysql_backticks: bool = False) -> 
         "''",
         sql,
     )
-    if "\\" in sql or _UNCLEAR.search(code):
+    if "\\" in sql:
         code = sql
+    elif _UNCLEAR.search(code):
+        # ``--`` in masked SQL is a line comment, not a literal; strip before ``;`` checks.
+        code = _strip_sql_comments_outside_literals(code)
     _, _, rest = code.rstrip("; \t\r\n").partition(";")
     if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
         raise ValueError(ONE_STATEMENT)

@@ -419,8 +419,19 @@ def test_duckdb_query_reads():
     assert "Use execute()" in tool.query("DELETE FROM t")[0]["error"]
     for sql in ("SELECT id FROM t WHERE note = 'a;b' -- x;", "FROM t SELECT id;", "WITH q AS (FROM t) SELECT id FROM q"):
         assert tool.query(sql) == [{"id": 1}]
-    for sql in ("SHOW TABLES", "DESCRIBE t", "SUMMARIZE t", "PRAGMA table_info('t')", "PRAGMA version", "PIVOT t ON note",
-                "UNPIVOT t ON id", "EXPLAIN ANALYZE FROM t"):
+    for sql in (
+        "SHOW TABLES",
+        "DESCRIBE t",
+        "SUMMARIZE t",
+        "PRAGMA table_info('t')",
+        "PRAGMA version",
+        "PIVOT t ON note",
+        "PIVOT t ON note -- pivot; not a second statement",
+        "SELECT * FROM (PIVOT t ON note) AS p",
+        "WITH p AS (PIVOT t ON note) SELECT * FROM p",
+        "UNPIVOT t ON id",
+        "EXPLAIN ANALYZE FROM t",
+    ):
         assert "error" not in tool.query(sql)[0]
     assert tool.query("SHOW TABLES")[0]["name"] == "t"
     assert tool.query("SELECT nope FROM t")[0]["error"] and tool.execute("INSERT INTO t VALUES (2, 'c')") == {"success": True}
