@@ -142,6 +142,18 @@ class TestReviewRequest:
         assert tool.send_review_request(company=BIZ, email="pat@example.com", confirm="yes")["accepted"] is False
         req.assert_not_called()
 
+    @pytest.mark.parametrize("method", ["run", "send_review_request"])
+    def test_executor_keeps_a_string_confirmation_a_string(self, tool, req, method):
+        # praisonaiagents casts "yes" to True for a bool parameter; Literal keeps the value as given.
+        from typing import get_type_hints
+        _coerce_value = getattr(pytest.importorskip("praisonaiagents.agent.tool_execution"), "_coerce_value", None)
+        if _coerce_value is None:
+            pytest.skip("this praisonaiagents has no _coerce_value")
+        annotation = get_type_hints(getattr(tool, method))["confirm"]
+        assert _coerce_value("yes", annotation, strict_model=True) == "yes"
+        assert _coerce_value(True, annotation, strict_model=True) is True
+        assert tool.get_schema()["function"]["parameters"]["properties"]["confirm"]["type"] == "boolean"
+
     def test_confirmed_request_is_sent(self, tool, req):
         req.return_value = _response({"data": {"id": "rr_1", "status": "scheduled"}, "meta": {"existing": False}})
         result = tool.send_review_request(company=BIZ, email="pat@example.com", delay_minutes=60, confirm=True)

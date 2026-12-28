@@ -6,7 +6,7 @@ Uses GRADES_API_KEY, a key the business creates at https://my.grades.com/connect
 import os
 import uuid
 from datetime import date
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools._http import error_text, hide, http_error
 from praisonai_tools.tools.base import BaseTool
@@ -110,7 +110,7 @@ class GradesTool(BaseTool):
             to_date: Optional[str] = None, instructions: Optional[str] = None,
             email: Optional[str] = None, customer_name: Optional[str] = None,
             external_ref: Optional[str] = None, delay_minutes: Optional[int] = None,
-            confirm: bool = False) -> Dict[str, Any]:
+            confirm: Literal[True, False] = False) -> Dict[str, Any]:
         """Run one action: list_businesses, search_reviews, review_summary, draft_reply or send_review_request."""
         name = (action or "").lower().replace("-", "_")
         if name == "list_businesses":
@@ -254,7 +254,7 @@ class GradesTool(BaseTool):
 
     def send_review_request(self, company: str, email: str, customer_name: Optional[str] = None,
                             external_ref: Optional[str] = None, delay_minutes: Optional[int] = None,
-                            confirm: bool = False) -> Dict[str, Any]:
+                            confirm: Literal[True, False] = False) -> Dict[str, Any]:
         """Email one real customer a request to review the business. Without confirm=True it only previews.
 
         Pass confirm=True only after the user explicitly said yes to sending to this person. Ask every
