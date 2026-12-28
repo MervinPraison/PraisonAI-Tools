@@ -59,6 +59,7 @@ _MODULE_EXTRAS = {
     "serply_tool": ("serply",),
     "stripe_tool": ("stripe",),
     "hubspot_tool": ("hubspot",),
+    "grades_tool": ("grades",),
     "gmail_tool": ("google-workspace",),
     "google_calendar_tool": ("google-workspace",),
     "google_docs_tool": ("google-workspace",),

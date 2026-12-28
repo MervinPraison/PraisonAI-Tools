@@ -746,6 +746,7 @@ In a script that runs without a person, use `Agent(approval=True, ...)` or `PRAI
 | SerperTool | `SERPER_API_KEY` (optional `SERPER_BASE_URL` for a Serper-compatible endpoint; base URL without `/search`, defaults to `https://google.serper.dev`) |
 | LinkUpTool | `LINKUP_API_KEY` |
 | GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool | `GOOGLE_SERVICE_ACCOUNT_FILE` on a server, or a `credentials.json` for browser sign-in (files set for one tool win). `GOOGLE_CALENDAR_ID` picks a shared calendar. Install with `pip install "praisonai-tools[google-workspace]"` |
+| GradesTool | `GRADES_API_KEY` (create one at https://my.grades.com/connect). Install with `pip install "praisonai-tools[grades]"` |
 | SwarmScoreTool | None (uses public API) |
 
 ### Using with PraisonAI Agents
