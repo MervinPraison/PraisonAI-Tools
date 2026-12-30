@@ -232,7 +232,7 @@ else:
 def __getattr__(name):
     """Without wikipedia the module still loads. Using one of its functions says what to install."""
     if name in ("wiki_search", "wiki_summary", "wiki_page", "wiki_random", "wiki_language"):
-        WikipediaTools()
+        return getattr(WikipediaTools(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.

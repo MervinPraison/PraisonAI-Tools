@@ -333,7 +333,7 @@ else:
 def __getattr__(name):
     """Without pyyaml and jsonschema the module still loads. Using one of its functions says what to install."""
     if name in ("read_yaml", "write_yaml", "merge_yaml", "validate_yaml", "analyze_yaml", "transform_yaml"):
-        YAMLTools()
+        return getattr(YAMLTools(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.

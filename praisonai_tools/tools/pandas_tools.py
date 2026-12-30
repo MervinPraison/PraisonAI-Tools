@@ -334,7 +334,7 @@ else:
 def __getattr__(name):
     """Without pandas the module still loads. Using one of its functions says what to install."""
     if name in ("read_csv", "read_excel", "write_csv", "write_excel", "filter_data", "get_summary", "group_by", "pivot_table"):
-        PandasTools()
+        return getattr(PandasTools(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.

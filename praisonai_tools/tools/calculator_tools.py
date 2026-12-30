@@ -241,7 +241,7 @@ else:
 def __getattr__(name):
     """Without sympy and pint the module still loads. Using one of its functions says what to install."""
     if name in ("evaluate", "solve_equation", "convert_units", "calculate_statistics", "calculate_financial"):
-        CalculatorTools()
+        return getattr(CalculatorTools(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.

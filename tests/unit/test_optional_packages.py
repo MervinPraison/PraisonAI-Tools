@@ -66,6 +66,27 @@ def test_using_a_function_says_what_to_install(module):
     assert "has no attribute 'no_such_function'" in out
 
 
+@pytest.mark.parametrize("module", OPTIONAL)
+def test_a_function_is_there_after_installing_the_package(module):
+    """A notebook imports the function, installs the package and imports again in the same process."""
+    _, function = OPTIONAL[module]
+    out = _python(BLOCK + textwrap.dedent(f"""
+        import importlib.machinery, types
+        try:
+            from praisonai_tools.tools.{module} import {function}
+        except ImportError:
+            print("missing")
+        for name in ("arxiv", "jsonschema", "newspaper", "numpy", "pandas", "pint", "sympy", "wikipedia", "yaml"):
+            fake = types.ModuleType(name)
+            fake.__spec__ = importlib.machinery.ModuleSpec(name, None)
+            fake.set_lang = lambda language: None
+            sys.modules[name] = fake
+        from praisonai_tools.tools.{module} import {function}
+        print({function}.__name__)
+    """))
+    assert out.split() == ["missing", function]
+
+
 def test_functions_work_when_the_package_is_there():
     out = _python("""
         import importlib.machinery, sys, types

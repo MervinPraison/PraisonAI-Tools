@@ -78,7 +78,7 @@ python generator.py --layout granular --source-root /path/to/PraisonAI --docs-ro
 - **Recursive scanning**: Scans all `__init__.py` files in package tree
 - **MDX output**: Mintlify-compatible MDX format
 - **Navigation generation**: Auto-updates the group `Reference` in the tab `SDK Reference` (or `SDK`) of `docs.json`, and says why when it cannot
-- **Exit code**: 1 if the source of a requested package was not found. With `all` the other packages are still written
+- **Exit code**: 1 if the source of a requested package was not found or one of its Python or TypeScript modules could not be parsed. Everything else is still written
 - **Icon support**: Maps modules to Font Awesome icons
 - **Multi-language support**: Python, TypeScript, and Rust
 

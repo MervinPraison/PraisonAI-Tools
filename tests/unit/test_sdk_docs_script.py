@@ -69,6 +69,36 @@ def test_one_module_joins_the_navigation(folders, nav, prefix):
     assert functions == [listed, f"{prefix}sdk/reference/praisonaiagents/functions/hello"]
 
 
+def test_one_module_keeps_other_links_and_settings(folders):
+    nav = folders[1].parents[2] / "docs.json"
+    base = "sdk/reference/praisonaiagents"
+    own = {"group": "Guides", "icon": "book", "pages": [f"{base}/guides/start", f"{base}/modules/greet"]}
+    write_nav(nav, [f"{base}/overview", own, {
+        "group": "Functions", "icon": "star", "expanded": True, "pages": [f"{base}/functions/bye"]}])
+    result = run(folders, "--module", "greet", "--update-nav")
+    assert result.returncode == 0, result.stdout + result.stderr
+    pages = json.loads(nav.read_text())["navigation"]["tabs"][0]["groups"][0]["pages"][0]["pages"]
+    assert pages == [f"{base}/overview", own, {
+        "group": "Functions", "icon": "star", "expanded": True,
+        "pages": [f"{base}/functions/bye", f"{base}/functions/hello"]}]
+
+
+def test_writes_a_module_with_tool_in_its_name(folders):
+    (folders[0] / "search_tools.py").write_text('def find():\n    """Finds."""\n')
+    result = run(folders, "--module", "search_tools")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert {"modules/search_tools.mdx", "functions/find.mdx"} <= names(folders[1])
+
+
+def test_exit_code_for_a_module_that_cannot_be_parsed(folders):
+    (folders[0] / "greet.py").write_text("def hello(:\n")
+    result = run(folders)
+    assert result.returncode == 1
+    assert "Could not parse praisonaiagents.greet" in result.stdout
+    assert "functions/bye.mdx" in names(folders[1])  # the other modules are still written
+    assert run(folders, "--module", "leave").returncode == 0
+
+
 def test_exit_code_when_the_navigation_cannot_change(folders):
     assert run(folders, "--update-nav").returncode == 1
     write_nav(folders[1].parents[2] / "docs.json", tab="Other")

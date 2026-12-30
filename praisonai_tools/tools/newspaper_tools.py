@@ -314,7 +314,7 @@ else:
 def __getattr__(name):
     """Without newspaper3k the module still loads. Using one of its functions says what to install."""
     if name in ("get_article", "get_news_sources", "get_articles_from_source", "get_trending_topics"):
-        NewspaperTools()
+        return getattr(NewspaperTools(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.

@@ -11,6 +11,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import ast
+import bisect
 import re
 import json
 import uuid
@@ -1974,7 +1975,7 @@ def get_icon_for_module(module_name: str) -> str:
         return ICON_MAP[module_name]
     
     if "agent" in module_name: return ICON_MAP["agent"]
-    if "tool" in module_name: return ICON_MAP["tool"]
+    if "tool" in module_name: return ICON_MAP["tools"]
     if "task" in module_name: return ICON_MAP["task"]
     if "llm" in module_name: return ICON_MAP["llm"]
     if "config" in module_name: return ICON_MAP["config"]
@@ -1995,6 +1996,7 @@ class PythonDocParser:
         self.package_path = package_path
         self.package_name = package_name
         self._lazy_imports: Dict[str, Tuple[str, str]] = {}
+        self.failed: List[str] = []  # modules that could not be parsed
         self._load_lazy_imports()
     
     def _load_lazy_imports(self):
@@ -2115,7 +2117,9 @@ class PythonDocParser:
                             info.constants.append((target.id, self._get_value(node.value)))
             
             return info
-        except Exception:
+        except Exception as e:
+            print(f"  Could not parse {module_path}: {e}")
+            self.failed.append(module_path)
             return None
     
     def _parse_class(self, node: ast.ClassDef) -> Optional[ClassInfo]:
@@ -2348,6 +2352,7 @@ class TypeScriptDocParser:
     
     def __init__(self, source_path: Path):
         self.source_path = source_path
+        self.failed: List[str] = []  # modules that could not be parsed
     
     def get_modules(self) -> List[str]:
         """Get list of modules from directory structure."""
@@ -2384,7 +2389,9 @@ class TypeScriptDocParser:
             info.classes = self._parse_classes(content, source_file)
             info.functions = self._parse_functions(content, source_file)
             return info
-        except Exception:
+        except Exception as e:
+            print(f"  Could not parse {module_name}: {e}")
+            self.failed.append(f"praisonai.{module_name}")
             return None
     
     def _extract_module_doc(self, content: str) -> str:
@@ -3242,7 +3249,7 @@ class ReferenceDocsGenerator:
         ``delete_orphans=False`` keeps Rust pages that this run did not write.
         ``module`` writes only the modules with this text in their name (Python and TypeScript).
         ``update_nav=False`` leaves docs.json as it is.
-        Returns False when the package is unknown or sources are missing.
+        Returns False when the package is unknown, sources are missing or a wanted module could not be parsed.
         """
         config = self.paths.get(package_name)
         if not config:
@@ -3337,7 +3344,7 @@ class ReferenceDocsGenerator:
                 print("\nUpdating docs.json navigation...")
                 self.nav_updated = self.update_docs_json(
                     package_name, sorted(list(generator.generated_files)), keep_others=bool(module))
-        return True
+        return not any(module is None or module in name for name in parser.failed)
 
     def cleanup_orphaned_files(self, output_dir: Path, current_files: set):
         """Delete MDX files that are no longer part of the generated set."""
@@ -3358,7 +3365,7 @@ class ReferenceDocsGenerator:
     def update_docs_json(self, package_name: str, generated_pages: List[str], keep_others: bool = False) -> bool:
         """List the generated pages in the group Reference of docs.json. Returns False when it was not changed.
 
-        ``keep_others`` keeps the pages of the package that are listed already.
+        ``keep_others`` only adds pages, and keeps what the package lists already.
         """
         def unchanged(reason: str) -> bool:
             print(f"  Navigation not changed: {reason}")
@@ -3389,40 +3396,37 @@ class ReferenceDocsGenerator:
             prefix = self.docs_json_path.parent.relative_to(self.docs_root).as_posix() + "/"
             pages = {p[len(prefix):] if p.startswith(prefix) else p for p in generated_pages}
             if keep_others:
-                listed = list(package_group['pages'])
+                # Only add. Other links, groups and their settings stay as they are.
+                entries = package_group.setdefault('pages', [])
+                listed = list(entries)
                 while listed:
                     page = listed.pop()
                     if isinstance(page, dict):
                         listed.extend(page.get('pages', []))
                     else:
-                        pages.add(page)
-            unique_pages = sorted(pages)
+                        pages.discard(page)
+            else:
+                entries = package_group['pages'] = []
             
             if self.layout == LayoutType.GRANULAR:
-                modules = [p for p in unique_pages if '/modules/' in p]
-                classes = [p for p in unique_pages if '/classes/' in p]
-                functions = [p for p in unique_pages if '/functions/' in p]
-                
-                new_pages = []
-                if modules:
-                    new_pages.append({"group": "Modules", "icon": "box", "pages": modules})
-                if classes:
-                    new_pages.append({"group": "Classes", "icon": "brackets-curly", "pages": classes})
-                if functions:
-                    new_pages.append({"group": "Functions", "icon": "function", "pages": functions})
-                
-                package_group['pages'] = new_pages
+                for title, icon in (("Modules", "box"), ("Classes", "brackets-curly"), ("Functions", "function")):
+                    found = sorted(p for p in pages if f"/{title.lower()}/" in p)
+                    if not found:
+                        continue
+                    group = next((e for e in entries if isinstance(e, dict) and e.get('group') == title), None)
+                    if group is None:
+                        group = {"group": title, "icon": icon, "pages": []}
+                        entries.append(group)
+                    for page in found:
+                        bisect.insort(group.setdefault('pages', []), page, key=str)
             else:
-                package_group['pages'] = [p for p in unique_pages if not p.lower().endswith(('/index', '/__init__'))]
+                entries.extend(p for p in sorted(pages) if not p.lower().endswith(('/index', '/__init__')))
             
             with open(self.docs_json_path, 'w', encoding='utf-8') as f:
                 json.dump(docs_config, f, indent=2)
                 f.write("\n")
 
-            if self.layout == LayoutType.GRANULAR:
-                page_count = sum(len(group.get('pages', [])) for group in package_group['pages'])
-            else:
-                page_count = len(package_group['pages'])
+            page_count = sum(len(e.get('pages', [])) if isinstance(e, dict) else 1 for e in entries)
             print(f"  Updated docs.json: {page_count} pages for {package_name}")
             return True
 
