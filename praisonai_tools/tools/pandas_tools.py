@@ -316,15 +316,26 @@ class PandasTools:
             return {"error": error_msg}
 
 # Create instance for direct function access
-_pandas_tools = PandasTools()
-read_csv = _pandas_tools.read_csv
-read_excel = _pandas_tools.read_excel
-write_csv = _pandas_tools.write_csv
-write_excel = _pandas_tools.write_excel
-filter_data = _pandas_tools.filter_data
-get_summary = _pandas_tools.get_summary
-group_by = _pandas_tools.group_by
-pivot_table = _pandas_tools.pivot_table
+try:
+    _pandas_tools = PandasTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    read_csv = _pandas_tools.read_csv
+    read_excel = _pandas_tools.read_excel
+    write_csv = _pandas_tools.write_csv
+    write_excel = _pandas_tools.write_excel
+    filter_data = _pandas_tools.filter_data
+    get_summary = _pandas_tools.get_summary
+    group_by = _pandas_tools.group_by
+    pivot_table = _pandas_tools.pivot_table
+
+
+def __getattr__(name):
+    """Without pandas the module still loads. Using one of its functions says what to install."""
+    if name in ("read_csv", "read_excel", "write_csv", "write_excel", "filter_data", "get_summary", "group_by", "pivot_table"):
+        PandasTools()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 # The CSV and Excel functions come from csv_tool.py, csv_tools.py and excel_tools.py.

@@ -226,12 +226,23 @@ class CalculatorTools:
             return {"error": error_msg}
 
 # Create instance for direct function access
-_calculator_tools = CalculatorTools()
-evaluate = _calculator_tools.evaluate
-solve_equation = _calculator_tools.solve_equation
-convert_units = _calculator_tools.convert_units
-calculate_statistics = _calculator_tools.calculate_statistics
-calculate_financial = _calculator_tools.calculate_financial
+try:
+    _calculator_tools = CalculatorTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    evaluate = _calculator_tools.evaluate
+    solve_equation = _calculator_tools.solve_equation
+    convert_units = _calculator_tools.convert_units
+    calculate_statistics = _calculator_tools.calculate_statistics
+    calculate_financial = _calculator_tools.calculate_financial
+
+
+def __getattr__(name):
+    """Without sympy and pint the module still loads. Using one of its functions says what to install."""
+    if name in ("evaluate", "solve_equation", "convert_units", "calculate_statistics", "calculate_financial"):
+        CalculatorTools()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [

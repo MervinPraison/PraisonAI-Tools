@@ -232,31 +232,39 @@ class ArxivTools:
         return paper
 
 # Create instance for direct function access
-_arxiv_tools = ArxivTools()
+try:
+    _arxiv_tools = ArxivTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    # Functions and not aliases: an agent shows a tool under its __name__, and "search" is
+    # a name that the user's own tools often have.
+    def search_arxiv(
+        query: str,
+        max_results: int = 10,
+        sort_by: str = "relevance",
+        sort_order: str = "descending",
+        include_fields: Optional[List[str]] = None
+    ) -> Union[List[Dict[str, Any]], Dict[str, str]]:
+        return _arxiv_tools.search(query, max_results, sort_by, sort_order, include_fields)
 
-# Functions and not aliases: an agent shows a tool under its __name__, and "search" is
-# a name that the user's own tools often have.
-def search_arxiv(
-    query: str,
-    max_results: int = 10,
-    sort_by: str = "relevance",
-    sort_order: str = "descending",
-    include_fields: Optional[List[str]] = None
-) -> Union[List[Dict[str, Any]], Dict[str, str]]:
-    return _arxiv_tools.search(query, max_results, sort_by, sort_order, include_fields)
+    def get_arxiv_paper(
+        paper_id: str,
+        include_fields: Optional[List[str]] = None
+    ) -> Union[Dict[str, Any], Dict[str, str]]:
+        return _arxiv_tools.get_paper(paper_id, include_fields)
+
+    search_arxiv.__doc__ = ArxivTools.search.__doc__
+    get_arxiv_paper.__doc__ = ArxivTools.get_paper.__doc__
+    get_papers_by_author = _arxiv_tools.get_papers_by_author
+    get_papers_by_category = _arxiv_tools.get_papers_by_category
 
 
-def get_arxiv_paper(
-    paper_id: str,
-    include_fields: Optional[List[str]] = None
-) -> Union[Dict[str, Any], Dict[str, str]]:
-    return _arxiv_tools.get_paper(paper_id, include_fields)
-
-
-search_arxiv.__doc__ = ArxivTools.search.__doc__
-get_arxiv_paper.__doc__ = ArxivTools.get_paper.__doc__
-get_papers_by_author = _arxiv_tools.get_papers_by_author
-get_papers_by_category = _arxiv_tools.get_papers_by_category
+def __getattr__(name):
+    """Without arxiv the module still loads. Using one of its functions says what to install."""
+    if name in ("search_arxiv", "get_arxiv_paper", "get_papers_by_author", "get_papers_by_category"):
+        ArxivTools()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [

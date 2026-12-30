@@ -300,11 +300,22 @@ class NewspaperTools:
             return {"error": error_msg}
 
 # Create instance for direct function access
-_newspaper_tools = NewspaperTools()
-get_article = _newspaper_tools.get_article
-get_news_sources = _newspaper_tools.get_news_sources
-get_articles_from_source = _newspaper_tools.get_articles_from_source
-get_trending_topics = _newspaper_tools.get_trending_topics
+try:
+    _newspaper_tools = NewspaperTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    get_article = _newspaper_tools.get_article
+    get_news_sources = _newspaper_tools.get_news_sources
+    get_articles_from_source = _newspaper_tools.get_articles_from_source
+    get_trending_topics = _newspaper_tools.get_trending_topics
+
+
+def __getattr__(name):
+    """Without newspaper3k the module still loads. Using one of its functions says what to install."""
+    if name in ("get_article", "get_news_sources", "get_articles_from_source", "get_trending_topics"):
+        NewspaperTools()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [
