@@ -75,6 +75,20 @@ def test_people_without_a_visible_name_keep_their_id(notion):
     assert notion.query_database("db")[0]["Owner"] == ["u1"]
 
 
+def test_search_follows_cursor_until_limit(notion):
+    notion.replies = [
+        {
+            "results": [{"object": "page", "id": str(i), "properties": {}} for i in range(100)],
+            "has_more": True,
+            "next_cursor": "c1",
+        },
+        {"results": [{"object": "page", "id": "x", "properties": {}}], "has_more": False},
+    ]
+    hits = notion.search(limit=150)
+    assert len(hits) == 101
+    assert notion.sent[1]["start_cursor"] == "c1"
+
+
 def test_search_returns_the_whole_title(notion):
     notion.replies = [{"results": [
         {"object": "page", "id": "p", "properties": {"title": {"type": "title", "title": SPLIT}}},
