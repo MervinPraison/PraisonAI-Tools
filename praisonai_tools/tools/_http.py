@@ -186,6 +186,19 @@ def short_request_errors(key: str):
     return decorate
 
 
+def fetch_public(url: str, **kwargs: Any) -> Any:
+    """The ``httpx.Response`` of a public web address, for tools that read any address they are given.
+
+    Local and private addresses raise a ``ValueError``, also behind a redirect. ``ALLOW_LOCAL_CRAWL=true``
+    allows them for local development. Takes ``method``, ``headers``, ``json`` and ``timeout``.
+    """
+    try:
+        from praisonaiagents.tools.url_safety import safe_fetch
+    except ImportError:
+        raise ImportError("This tool needs praisonaiagents 1.8 or newer: pip install -U praisonaiagents") from None
+    return safe_fetch(url, **kwargs)
+
+
 _KEYS = re.compile(
     r"""(?i)([?&][\w-]*(?:key|token|secret|password|appid|signature)=)["']?[^&\s"']+"""
     r"""|(/bot(?=["']?[^/\s"']*(?::|%3A))|/webhooks/\d+/)["']?[^/?\s"']+"""
