@@ -1,6 +1,7 @@
 """WebTools Tool for PraisonAI Agents.
 
-Common web utilities like URL parsing, HTTP requests.
+Common web utilities like URL parsing, HTTP requests. Requests go to public
+addresses only; set ALLOW_LOCAL_CRAWL=true to reach local ones in development.
 
 Usage:
     from praisonai_tools import WebToolsTool
@@ -13,7 +14,7 @@ import logging
 from typing import Any, Dict, Optional, Union
 from urllib.parse import urlparse, parse_qs
 
-from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._http import error_text, fetch_public
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -49,15 +50,10 @@ class WebToolsTool(BaseTool):
             return {"error": "url is required"}
         
         try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-        
-        try:
             if method.upper() == "GET":
-                resp = requests.get(url, headers=headers, timeout=30)
+                resp = fetch_public(url, headers=headers, timeout=30)
             elif method.upper() == "POST":
-                resp = requests.post(url, headers=headers, json=data, timeout=30)
+                resp = fetch_public(url, method="POST", headers=headers, json=data, timeout=30)
             else:
                 return {"error": f"Unsupported method: {method}"}
             
@@ -95,16 +91,11 @@ class WebToolsTool(BaseTool):
             return {"error": "url is required"}
         
         try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-        
-        try:
-            resp = requests.head(url, timeout=10, allow_redirects=True)
+            resp = fetch_public(url, method="HEAD", timeout=10)
             return {
                 "status_code": resp.status_code,
                 "headers": dict(resp.headers),
-                "url": resp.url,
+                "url": str(resp.url),
             }
         except Exception as e:
             logger.error(f"WebTools head error: {error_text(e)}")

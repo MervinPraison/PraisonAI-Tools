@@ -28,20 +28,12 @@ try:
 except ImportError:
     from base import RecipeToolBase
 try:
-    from ..tools._http import error_text
+    from ..tools._http import error_text, fetch_public
 except ImportError:
     sys.path.append(_os.path.join(_os.path.dirname(_dir), "tools"))
-    from _http import error_text
+    from _http import error_text, fetch_public
 
 logger = logging.getLogger(__name__)
-
-# Try to import requests
-try:
-    import requests
-    REQUESTS_AVAILABLE = True
-except ImportError:
-    REQUESTS_AVAILABLE = False
-    requests = None
 
 # Try to import BeautifulSoup
 try:
@@ -102,16 +94,10 @@ class WebTool(RecipeToolBase):
         self._robots_cache: Dict[str, urllib.robotparser.RobotFileParser] = {}
     
     def check_dependencies(self) -> Dict[str, bool]:
-        """Check for requests and beautifulsoup4."""
+        """Check for beautifulsoup4."""
         return {
-            "requests": REQUESTS_AVAILABLE,
             "beautifulsoup4": BS4_AVAILABLE,
         }
-    
-    def _require_requests(self):
-        """Ensure requests is available."""
-        if not REQUESTS_AVAILABLE:
-            raise ImportError("requests is required. Install with: pip install requests")
     
     def _require_bs4(self):
         """Ensure BeautifulSoup is available."""
@@ -138,7 +124,15 @@ class WebTool(RecipeToolBase):
             rp = urllib.robotparser.RobotFileParser()
             rp.set_url(robots_url)
             try:
-                rp.read()
+                response = fetch_public(robots_url, headers={"User-Agent": self.user_agent}, timeout=10)
+                if response.status_code in (401, 403):
+                    rp.disallow_all = True
+                elif response.status_code >= 400:
+                    rp.allow_all = True
+                else:
+                    rp.parse(response.text.splitlines())
+            except ValueError:  # not a public address: the page is not fetched either
+                raise
             except Exception:
                 pass  # Ignore robots.txt errors
             self._robots_cache[robots_url] = rp
@@ -167,7 +161,6 @@ class WebTool(RecipeToolBase):
         Returns:
             WebContent with page data
         """
-        self._require_requests()
         self._require_bs4()
         
         # Check robots.txt
@@ -180,7 +173,7 @@ class WebTool(RecipeToolBase):
         
         # Fetch
         headers = {"User-Agent": self.user_agent}
-        response = requests.get(url, headers=headers, timeout=timeout)
+        response = fetch_public(url, headers=headers, timeout=timeout)
         response.raise_for_status()
         
         html = response.text
@@ -342,9 +335,7 @@ class WebTool(RecipeToolBase):
     
     def _download_image(self, url: str, path: Path):
         """Download an image."""
-        self._require_requests()
-        
-        response = requests.get(url, timeout=30, headers={"User-Agent": self.user_agent})
+        response = fetch_public(url, timeout=30, headers={"User-Agent": self.user_agent})
         response.raise_for_status()
         
         path.write_bytes(response.content)
@@ -364,7 +355,6 @@ class WebTool(RecipeToolBase):
         Returns:
             List of URLs from sitemap
         """
-        self._require_requests()
         self._require_bs4()
         
         # If not a sitemap URL, try to find it
@@ -373,7 +363,7 @@ class WebTool(RecipeToolBase):
             url = f"{parsed.scheme}://{parsed.netloc}/sitemap.xml"
         
         headers = {"User-Agent": self.user_agent}
-        response = requests.get(url, headers=headers, timeout=30)
+        response = fetch_public(url, headers=headers, timeout=30)
         response.raise_for_status()
         
         soup = BeautifulSoup(response.text, "xml")

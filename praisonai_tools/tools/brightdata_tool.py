@@ -12,6 +12,8 @@ Environment Variables:
     BRIGHTDATA_USERNAME: BrightData username
     BRIGHTDATA_PASSWORD: BrightData password
     BRIGHTDATA_HOST: BrightData proxy host
+    BRIGHTDATA_CA_CERT: Path of BrightData's certificate, which some of its
+        products need (https://docs.brightdata.com/general/account/ssl-certificate)
 """
 
 import os
@@ -73,12 +75,17 @@ class BrightDataTool(BaseTool):
         try:
             proxy = f"http://{self.username}:{self.password}@{self.host}"
             proxies = {"http": proxy, "https": proxy}
-            resp = requests.get(url, proxies=proxies, timeout=30, verify=False)
+            resp = requests.get(url, proxies=proxies, timeout=30,
+                                verify=os.getenv("BRIGHTDATA_CA_CERT") or True)
             return {
                 "url": url,
                 "status_code": resp.status_code,
                 "content": resp.text[:10000],
             }
+        except requests.exceptions.SSLError as e:
+            logger.error(f"BrightData scrape error: {error_text(e)}")
+            return {"error": f"{error_text(e)}. If your BrightData product needs its certificate, "
+                             "set BRIGHTDATA_CA_CERT to the path of the file"}
         except Exception as e:
             logger.error(f"BrightData scrape error: {error_text(e)}")
             return {"error": error_text(e)}
