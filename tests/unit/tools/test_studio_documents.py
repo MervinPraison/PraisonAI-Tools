@@ -178,3 +178,24 @@ def test_heavy_formulas_do_not_spoil_plain_cells():
         rows[0][column] = "=SUM(A2:AX200)"
     values = studio.sheet_create("H", [{"rows": rows}], scope="h")["document"]["tabs"][0]["values"]
     assert values[0][:4] == [9950] * 4 and values[199] == [1] * 50
+
+
+def test_long_formula_chains_have_values():
+    cells = {f"A{n}": f"=A{n + 1}+1" for n in range(1, 200)}
+    chain = studio.sheet_create("C", [{"cells": {**cells, "A200": "1"}}], scope="c")["document"]["tabs"][0]["values"]
+    assert [row[0] for row in chain] == list(range(200, 0, -1))
+    cells = {f"A{n}": f"=SUM(A{n + 1})" for n in range(1, 200)}
+    cycle = studio.sheet_create("C", [{"cells": {**cells, "A200": "=SUM(A1)"}}], scope="c")["document"]["tabs"][0]["values"]
+    assert {row[0] for row in cycle} == {"#CYCLE"}
+
+
+def test_quoted_text_is_not_a_cell():
+    book = studio.sheet_create("Q", [{"cells": {"A1": '="A2"', "A2": "=A1"}}], scope="q")
+    assert book["document"]["tabs"][0]["values"] == [["A2"], ["A2"]]
+
+
+def test_formula_work_is_bounded(monkeypatch):
+    monkeypatch.setattr(studio, "MAX_FORMULA_READS", 5)
+    cells = {"A1": "1", "A2": "2", "B1": "=SUM(A1:A2)", "B2": "=SUM(A1:A2,A1:A2)", "C1": "3", "C2": "=A1"}
+    values = studio.sheet_create("W", [{"cells": cells}], scope="w")["document"]["tabs"][0]["values"]
+    assert values == [[1, 3, 3], [2, "#ERR", "#ERR"]]

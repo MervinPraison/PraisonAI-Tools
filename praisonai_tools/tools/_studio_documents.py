@@ -19,6 +19,8 @@ _lock = threading.Lock()
 _stores: "OrderedDict[str, Dict[str, Dict[str, Any]]]" = OrderedDict()
 
 _CELL = re.compile(r"^([A-Z]+)(\d+)$")
+# A quoted text, or a cell with an optional range end
+_REFS = re.compile(r'"[^"]*"?|([A-Za-z]+\d+)(?::([A-Za-z]+\d+))?')
 
 MAX_GRID_ROWS = 200
 MAX_GRID_COLS = 50
@@ -28,6 +30,7 @@ MAX_TABS = 20
 MAX_SCOPES = 500
 MAX_DOCUMENTS = 50  # of each kind in one scope; the oldest goes first
 MAX_CELLS_PER_SET = 500
+MAX_FORMULA_READS = 500_000  # cells that the formulas of one tab may read
 
 
 def resolve_scope(*, session_id: Optional[str] = None, workspace_id: Optional[str] = None) -> str:
@@ -366,34 +369,57 @@ def _display_book(book: Dict[str, Any]) -> Dict[str, Any]:
 def _evaluate(grid: List[List[str]]) -> List[List[Any]]:
     cache: Dict[Tuple[int, int], Any] = {}
     stack: set[Tuple[int, int]] = set()
-    steps = 0
-    max_steps = MAX_GRID_ROWS * MAX_GRID_COLS * 4
+    path: List[Tuple[Tuple[int, int], str, Any]] = []
+    reads = 0
+
+    def enter(key: Tuple[int, int]) -> None:
+        """Store a plain cell, or put a formula on the path with the cells it needs."""
+        nonlocal reads
+        col, row = key
+        raw = grid[row][col] if row < len(grid) and col < len(grid[row]) else ""
+        if not isinstance(raw, str) or not raw.startswith("="):
+            cache[key] = _literal(raw)
+            return
+        needed: List[Tuple[int, int]] = []
+        try:
+            if len(raw) > MAX_FORMULA_CHARS or reads > MAX_FORMULA_READS:
+                raise ValueError("formula limit exceeded")
+            for start, end in _REFS.findall(raw):
+                if start:
+                    needed += _range_keys(start, end or start)
+            reads += len(needed)
+            if reads > MAX_FORMULA_READS:
+                raise ValueError("formula limit exceeded")
+        except ValueError:
+            cache[key] = "#ERR"
+            return
+        stack.add(key)
+        path.append((key, raw, iter(needed)))
 
     def cell(col: int, row: int) -> Any:
-        nonlocal steps
         key = (col, row)
         if key in cache:
             return cache[key]
         if key in stack:
             return "#CYCLE"
-        raw = grid[row][col] if row < len(grid) and col < len(grid[row]) else ""
-        if not isinstance(raw, str) or not raw.startswith("="):
-            cache[key] = _literal(raw)
-            return cache[key]
-        steps += 1
-        if len(raw) > MAX_FORMULA_CHARS or steps > max_steps:
-            cache[key] = "#ERR"
-            return cache[key]
-        stack.add(key)
-        try:
-            value = _parse(raw[1:].strip(), cell)
-            if isinstance(value, float) and not math.isfinite(value):
+        # The needed cells come first, so a long chain of formulas does not nest calls
+        enter(key)
+        while path:
+            current, raw, needed = path[-1]
+            missing = next((k for k in needed if k not in cache and k not in stack), None)
+            if missing is not None:
+                enter(missing)
+                continue
+            try:
+                value = _parse(raw[1:].strip(), cell)
+                if isinstance(value, float) and not math.isfinite(value):
+                    value = "#ERR"
+            except Exception:
                 value = "#ERR"
-        except Exception:
-            value = "#ERR"
-        stack.discard(key)
-        cache[key] = value
-        return value
+            path.pop()
+            stack.discard(current)
+            cache[current] = value
+        return cache[key]
 
     height = len(grid)
     width = max((len(r) for r in grid), default=0)
@@ -529,18 +555,21 @@ def _parse(expr: str, cell) -> Any:
     return value
 
 
-def _range_values(token: str, cell) -> List[Any]:
-    start, end = token.split(":")
+def _range_keys(start: str, end: str) -> List[Tuple[int, int]]:
     c1, r1 = _addr(start)
     c2, r2 = _addr(end)
-    out = []
     span = (abs(r2 - r1) + 1) * (abs(c2 - c1) + 1)
     if span > MAX_GRID_ROWS * MAX_GRID_COLS:
         raise ValueError("range too large")
-    for row in range(min(r1, r2), max(r1, r2) + 1):
-        for col in range(min(c1, c2), max(c1, c2) + 1):
-            out.append(cell(col, row))
-    return out
+    return [
+        (col, row)
+        for row in range(min(r1, r2), max(r1, r2) + 1)
+        for col in range(min(c1, c2), max(c1, c2) + 1)
+    ]
+
+
+def _range_values(token: str, cell) -> List[Any]:
+    return [cell(col, row) for col, row in _range_keys(*token.split(":"))]
 
 
 _SHEET_ERROR_TOKENS = frozenset(
