@@ -41,6 +41,7 @@ CASES = {
         "get -> get_file(file_id)",
         "search -> search(query)",
         "download -> download(file_id, output_path)",
+        "upload -> upload(file_path, name, folder_id)",
     ],
     "LineTool": [
         "push -> push_message(to, message, messages, notification_disabled)",
