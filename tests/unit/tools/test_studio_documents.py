@@ -79,6 +79,35 @@ def test_excalidraw_scene():
     assert "items" not in scene["document"]
 
 
+def test_sheet_batch_rolls_back_on_invalid_cell():
+    book = studio.sheet_create("B", [{"name": "T", "headers": ["A"], "rows": [["1"]]}], scope="rb")
+    with pytest.raises(ValueError):
+        studio.sheet_set_cells(book["id"], "T", {"A1": "2", "A0": "bad"}, scope="rb")
+    again = studio.sheet_get(book["id"], scope="rb")
+    assert again["document"]["tabs"][0]["grid"][0][0] == "1"
+
+
+def test_sum_propagates_div_zero():
+    book = studio.sheet_create(
+        "M",
+        [{"name": "S1", "cells": {"A1": "=1/0", "A2": "=SUM(A1)"}}],
+        scope="sum",
+    )
+  values = book["document"]["tabs"][0]["values"]
+    assert values[0][0] == "#DIV/0"
+    assert values[1][0] == "#DIV/0"
+
+
+def test_arrow_label_for_ui():
+    created = studio.whiteboard_create(
+        "L",
+        [{"type": "arrow", "from": "a", "to": "b", "label": "go"}],
+        scope="arr",
+    )
+    arrow = next(i for i in created["document"]["items"] if i["type"] == "arrow")
+    assert arrow.get("label") == "go"
+
+
 def test_tools_run_interface():
     from praisonai_tools.tools.studio_whiteboard_tool import StudioWhiteboardTool
     from praisonai_tools.tools.studio_sheet_tool import StudioSheetTool

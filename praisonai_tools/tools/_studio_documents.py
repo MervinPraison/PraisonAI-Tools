@@ -83,11 +83,20 @@ def whiteboard_create(
     *,
     scope: str,
 ) -> Dict[str, Any]:
+    raw_items = items or []
+    if len(raw_items) > MAX_ITEMS_PER_BOARD:
+        raise ValueError(f"whiteboard item limit ({MAX_ITEMS_PER_BOARD}) exceeded")
+    normalized = [_normalize_item(raw) for raw in raw_items if isinstance(raw, dict)]
     store = _bucket(scope)
-    board = {"id": _id("wb_"), "title": (title or "Whiteboard").strip() or "Whiteboard", "items": []}
+    board = {
+        "id": _id("wb_"),
+        "title": (title or "Whiteboard").strip() or "Whiteboard",
+        "items": normalized,
+    }
     with _lock:
         store["boards"][board["id"]] = board
-    return whiteboard_add(board["id"], items or [], scope=scope)
+        doc = json.loads(json.dumps(board))
+    return _public("whiteboard", doc, f"{len(doc['items'])} items on '{doc['title']}'")
 
 
 def whiteboard_add(board_id: str, items: List[Dict[str, Any]], *, scope: str) -> Dict[str, Any]:
@@ -163,6 +172,12 @@ def _normalize_item(raw: Dict[str, Any]) -> Dict[str, Any]:
     if kind == "arrow":
         item["from"] = str(raw.get("from") or raw.get("from_id") or "")
         item["to"] = str(raw.get("to") or raw.get("to_id") or "")
+        label = str(raw.get("label") or raw.get("text") or "").strip()
+        if label:
+            item["label"] = label[:500]
+        item.pop("text", None)
+        item.pop("w", None)
+        item.pop("h", None)
     return item
 
 
@@ -245,18 +260,25 @@ def _excalidraw_element(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def sheet_create(title: str, tabs: Optional[List[Dict[str, Any]]] = None, *, scope: str) -> Dict[str, Any]:
-    store = _bucket(scope)
-    book = {"id": _id("sh_"), "title": (title or "Sheet").strip() or "Sheet", "tabs": []}
-    with _lock:
-        store["books"][book["id"]] = book
     if not tabs:
         tabs = [{"name": "Sheet1", "headers": ["A", "B"], "rows": []}]
     if len(tabs) > MAX_TABS:
         raise ValueError(f"tab limit ({MAX_TABS}) exceeded")
+    prepared: List[Tuple[str, List[List[str]]]] = []
     for tab in tabs:
-        label = tab.get("name") or tab.get("title") or "Sheet"
-        sheet_add_tab(book["id"], label, tab, scope=scope)
-    return sheet_get(book["id"], scope=scope)
+        label = (tab.get("name") or tab.get("title") or "Sheet").strip() or "Sheet"
+        grid = _grid_from_spec(tab)
+        _validate_grid(grid)
+        prepared.append((label, grid))
+    store = _bucket(scope)
+    book = {"id": _id("sh_"), "title": (title or "Sheet").strip() or "Sheet", "tabs": []}
+    with _lock:
+        for label, grid in prepared:
+            book["tabs"] = [t for t in book["tabs"] if t["name"] != label]
+            book["tabs"].append({"name": label, "grid": grid})
+        store["books"][book["id"]] = book
+        doc = _display_book(book)
+    return _public("sheet", doc, f"{len(doc['tabs'])} tabs")
 
 
 def sheet_add_tab(book_id: str, name: str, spec: Optional[Dict[str, Any]] = None, *, scope: str) -> Dict[str, Any]:
@@ -289,14 +311,21 @@ def sheet_set_cells(book_id: str, tab: str, cells: Dict[str, Any], *, scope: str
         if found is None:
             raise KeyError(f"tab not found: {tab}")
         grid: List[List[str]] = found["grid"]
+        pending: List[Tuple[int, int, str]] = []
         for addr, value in (cells or {}).items():
             text = "" if value is None else str(value)
             if text.startswith("=") and len(text) > MAX_FORMULA_CHARS:
                 raise ValueError(f"formula exceeds {MAX_FORMULA_CHARS} characters")
             col, row = _addr(str(addr))
+            pending.append((row, col, text))
+        trial = json.loads(json.dumps(grid))
+        for row, col, text in pending:
+            _ensure(trial, row, col)
+            trial[row][col] = text
+        _validate_grid(trial)
+        for row, col, text in pending:
             _ensure(grid, row, col)
             grid[row][col] = text
-        _validate_grid(grid)
         doc = _display_book(book)
     return _public("sheet", doc, f"updated {len(cells or {})} cells on '{tab}'")
 
@@ -361,7 +390,10 @@ def _addr(addr: str) -> Tuple[int, int]:
     col = 0
     for ch in match.group(1):
         col = col * 26 + (ord(ch) - 64)
-    row = int(match.group(2)) - 1
+    row_num = int(match.group(2))
+    if row_num < 1:
+        raise ValueError(f"not a cell address: {addr}")
+    row = row_num - 1
     if row >= MAX_GRID_ROWS:
         raise ValueError("row out of bounds")
     return col - 1, row
@@ -370,7 +402,7 @@ def _addr(addr: str) -> Tuple[int, int]:
 def _display_book(book: Dict[str, Any]) -> Dict[str, Any]:
     tabs = []
     for tab in book["tabs"]:
-        grid = tab["grid"]
+        grid = json.loads(json.dumps(tab["grid"]))
         values = _evaluate(grid)
         tabs.append({"name": tab["name"], "grid": grid, "values": values})
     return {"id": book["id"], "title": book["title"], "tabs": tabs}
@@ -483,8 +515,9 @@ def _parse(expr: str, cell) -> Any:
             pos += 1
             value = parse_expr()
             skip()
-            if peek() == ")":
-                pos += 1
+            if peek() != ")":
+                raise ValueError("missing )")
+            pos += 1
             return value
         if peek() == '"':
             pos += 1
@@ -492,8 +525,9 @@ def _parse(expr: str, cell) -> Any:
             while pos < len(expr) and expr[pos] != '"':
                 pos += 1
             text = expr[start:pos]
-            if peek() == '"':
-                pos += 1
+            if peek() != '"':
+                raise ValueError('missing "')
+            pos += 1
             return text
         match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", expr[pos:])
         if match and pos + match.end() < len(expr) and expr[pos + match.end()] == "(":
@@ -509,8 +543,9 @@ def _parse(expr: str, cell) -> Any:
                         pos += 1
                         continue
                     break
-            if peek() == ")":
-                pos += 1
+            if peek() != ")":
+                raise ValueError("missing )")
+            pos += 1
             return _call(name, args)
         ref = re.match(r"[A-Za-z]+\d+", expr[pos:])
         if ref:
@@ -533,7 +568,11 @@ def _parse(expr: str, cell) -> Any:
             return _range_values(rng.group(0), cell)
         return parse_expr()
 
-    return parse_expr()
+    value = parse_expr()
+    skip()
+    if pos != len(expr):
+        raise ValueError("trailing tokens")
+    return value
 
 
 def _range_values(token: str, cell) -> List[Any]:
@@ -557,9 +596,12 @@ def _call(name: str, args: List[Any]) -> Any:
             flat.extend(arg)
         else:
             flat.append(arg)
+    for value in flat:
+        if isinstance(value, str) and value.startswith("#"):
+            return value
     nums = [n for n in (_as_num(v) for v in flat) if n is not None]
     if name == "SUM":
-        return sum(nums)
+        return sum(nums) if nums else 0
     if name == "AVERAGE":
         return sum(nums) / len(nums) if nums else "#DIV/0"
     if name == "MIN":
