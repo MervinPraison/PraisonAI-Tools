@@ -178,8 +178,8 @@ class ElevenLabsTool(BaseTool):
         voice_id = voice_id or "21m00Tcm4TlvDq8ikWAM"
         model_id = model_id or "eleven_multilingual_v2"
         output_format = output_format or "mp3_44100_128"
-        stability = stability if stability else 0.5
-        similarity_boost = similarity_boost if similarity_boost else 0.75
+        stability = 0.5 if stability in (None, "") else stability  # 0 is a setting
+        similarity_boost = 0.75 if similarity_boost in (None, "") else similarity_boost
         speed = speed if speed else 1.0
         if not self.api_key:
             return {"error": "ELEVENLABS_API_KEY required"}

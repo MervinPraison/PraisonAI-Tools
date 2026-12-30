@@ -33,8 +33,8 @@ class VisualizationTool(BaseTool):
         data: Optional[Dict] = None,
         output_path: str = "chart.png",
         title: Optional[str] = None,
-        x: Optional[List] = None,
-        y: Optional[List] = None,
+        x: Optional[List[float]] = None,
+        y: Optional[List[float]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Run one Visualization action.

@@ -163,7 +163,7 @@ class JiraTool(BaseTool):
             summary: Issue title (create_issue, update_issue)
             board_id: Board ID (board, backlog and sprint actions)
             state: active, future or closed (list_sprints)
-            description: Issue text (create_issue, update_issue)
+            description: Issue text (create_issue, update_issue; an empty text clears it)
             issue_type: Issue type (create_issue, default Task)
             priority: Priority name (create_issue)
             assignee: Account to assign (create_issue)

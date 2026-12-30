@@ -3,6 +3,8 @@
 import pytest
 from action_cases import check_tool
 
+from praisonai_tools import VisualizationTool
+
 CASES = {
     "OpenCVTool": [
         "resize -> resize(image_path, width, height, output_path)",
@@ -71,3 +73,10 @@ CASES = {
 @pytest.mark.parametrize("class_name", CASES)
 def test_run(monkeypatch, class_name):
     check_tool(monkeypatch, class_name, CASES[class_name])
+
+
+def test_scatter_values_are_shown_as_numbers():
+    # For a list without a type the agent tells the model to send texts, which are plotted as categories.
+    properties = VisualizationTool().get_schema()["function"]["parameters"]["properties"]
+    for name in ("x", "y"):
+        assert {"type": "array", "items": {"type": "number"}} in properties[name]["anyOf"]

@@ -1,7 +1,11 @@
 """Speech, picture, video, paper and news tools: the model sees each action and argument, and each argument arrives."""
 
+from types import SimpleNamespace
+
 import pytest
 from action_cases import check_tool
+
+from praisonai_tools import ElevenLabsTool
 
 CASES = {
     "ElevenLabsTool": [
@@ -67,3 +71,20 @@ CASES = {
 @pytest.mark.parametrize("class_name", CASES)
 def test_run(monkeypatch, class_name):
     check_tool(monkeypatch, class_name, CASES[class_name])
+
+
+@pytest.mark.parametrize("action", ["speak", "speak_to_file"])
+@pytest.mark.parametrize("given, sent", [(0, (0, 0)), ("", (0.5, 0.75)), (None, (0.5, 0.75))])
+def test_a_voice_setting_of_zero_is_sent(monkeypatch, tmp_path, action, given, sent):
+    bodies = []
+
+    def post(url, json, **kwargs):
+        bodies.append(json["voice_settings"])
+        return SimpleNamespace(status_code=200, content=b"audio")
+
+    monkeypatch.setattr("requests.post", post)
+    result = ElevenLabsTool(api_key="k").run(
+        action=action, text="Hi", stability=given, similarity_boost=given, output_path=str(tmp_path / "a.mp3")
+    )
+    assert result["success"]
+    assert (bodies[0]["stability"], bodies[0]["similarity_boost"]) == sent
