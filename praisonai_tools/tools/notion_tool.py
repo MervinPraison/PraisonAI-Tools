@@ -22,7 +22,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import notion_blocks
 from praisonai_tools.tools._actions import accepted, given
@@ -120,7 +120,10 @@ class NotionTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal[
+            "search", "get_page", "get_page_content", "get_block_children", "create_page", "append_blocks",
+            "update_block", "query_database", "get_database",
+        ] = "search",
         query: Optional[str] = None,
         page_id: Optional[str] = None,
         database_id: Optional[str] = None,
@@ -131,42 +134,58 @@ class NotionTool(BaseTool):
         checked: Optional[bool] = None,
         block_type: Optional[str] = None,
         include_nested: Optional[bool] = None,
+        blocks: Optional[List[Dict[str, Any]]] = None,
+        parent_type: Optional[Literal["page", "database"]] = None,
+        filter_obj: Optional[Dict[str, Any]] = None,
+        sorts: Optional[List[Dict[str, Any]]] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute Notion action.
 
         Args:
-            action: search, get_page, get_page_content, get_block_children, create_page, append_blocks,
-                update_block, query_database or get_database
-            query: Words to search for
-            page_id: Page ID
-            database_id: Database ID
-            parent_id: Page that create_page adds a page to
-            title: Title of the new page
-            content: Text of the new page, the text to append, or the new text of the block
+            action: What to do.
+            query: Words to search for (search)
+            page_id: Page ID (get_page, get_page_content)
+            database_id: Database ID (query_database, get_database)
+            parent_id: Page or database that gets the new page (create_page)
+            title: Title of the new page (create_page)
+            content: Text of the new page (create_page), the text to append (append_blocks), or the new
+                text of the block (update_block)
             block_id: Block to read, append to or update. A page ID works too, except for update_block
-            checked: Tick or untick a to-do with update_block
-            block_type: Type of the block to update, such as heading_2. It is looked up when left out
-            include_nested: False reads only the top level of a page
+            checked: Tick or untick a to-do (update_block)
+            block_type: Type of the block, such as heading_2. It is looked up when left out (update_block)
+            include_nested: False reads only the top level of a page (get_page_content)
+            blocks: Notion block objects to append instead of content (append_blocks)
+            parent_type: What parent_id is (create_page, default page)
+            filter_obj: Notion filter object (query_database)
+            sorts: Notion sort objects (query_database)
+            limit: Most results (search default 10, query_database and get_block_children default 100)
         """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(**accepted(self.search, query=query, **kwargs))
+            return self.search(**accepted(self.search, query=query, limit=limit, **kwargs))
         elif action == "get_page":
             return self.get_page(page_id=page_id)
         elif action == "get_page_content":
             return self.get_page_content(page_id=page_id, **given(include_nested=include_nested))
         elif action == "create_page":
-            return self.create_page(parent_id=parent_id, title=title, content=content)
+            return self.create_page(
+                parent_id=parent_id, title=title, content=content, **given(parent_type=parent_type)
+            )
         elif action == "query_database":
-            return self.query_database(database_id=database_id, **kwargs)
+            return self.query_database(
+                database_id=database_id, **given(filter_obj=filter_obj, sorts=sorts, limit=limit), **kwargs
+            )
         elif action == "get_database":
             return self.get_database(database_id=database_id)
         elif action == "get_block_children":
-            return self.get_block_children(block_id or page_id, **accepted(self.get_block_children, **kwargs))
+            return self.get_block_children(
+                block_id or page_id, **accepted(self.get_block_children, limit=limit, **kwargs)
+            )
         elif action == "append_blocks":
-            return self.append_blocks(block_id or page_id, content=content, blocks=kwargs.get("blocks"))
+            return self.append_blocks(block_id or page_id, content=content, blocks=blocks)
         elif action == "update_block":
             return self.update_block(
                 block_id=block_id, text=kwargs.get("text", content), checked=checked, block_type=block_type,

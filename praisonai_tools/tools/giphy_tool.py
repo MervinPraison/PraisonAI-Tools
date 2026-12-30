@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -35,16 +36,26 @@ class GiphyTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "trending", "random"] = "search",
         query: Optional[str] = None,
+        limit: Optional[int] = None,
+        tag: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Giphy action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            limit: Most GIFs to return (search, trending; default 10)
+            tag: Topic of the GIF (random)
+        """
         if action == "search":
-            return self.search(query=query, **kwargs)
+            return self.search(query=query, **given(limit=limit), **kwargs)
         elif action == "trending":
-            return self.trending(**kwargs)
+            return self.trending(**given(limit=limit), **kwargs)
         elif action == "random":
-            return self.random(tag=kwargs.get("tag"))
+            return self.random(tag=tag)
         return {"error": f"Unknown action: {action}"}
     
     def search(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:

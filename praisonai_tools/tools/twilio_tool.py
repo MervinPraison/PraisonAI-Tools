@@ -16,9 +16,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -59,11 +60,24 @@ class TwilioTool(BaseTool):
     
     def run(
         self,
-        action: str = "send_sms",
+        action: Literal["send_sms", "send_whatsapp", "make_call", "get_messages"] = "send_sms",
         to: Optional[str] = None,
         body: Optional[str] = None,
+        twiml: Optional[str] = None,
+        url: Optional[str] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Twilio action.
+
+        Args:
+            action: What to do.
+            to: Phone number with country code, for example +15551234567
+            body: Message text (send_sms, send_whatsapp)
+            twiml: TwiML of the call, or use url (make_call)
+            url: URL that returns TwiML, or use twiml (make_call)
+            limit: Most messages to return (get_messages, default 20)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "send_sms":
@@ -71,9 +85,9 @@ class TwilioTool(BaseTool):
         elif action == "send_whatsapp":
             return self.send_whatsapp(to=to, body=body)
         elif action == "make_call":
-            return self.make_call(to=to, **kwargs)
+            return self.make_call(to=to, **given(twiml=twiml, url=url), **kwargs)
         elif action == "get_messages":
-            return self.get_messages(**kwargs)
+            return self.get_messages(**given(limit=limit), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
     

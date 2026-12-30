@@ -29,9 +29,10 @@ Required Slack Bot Scopes:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -93,24 +94,25 @@ class SlackTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send", "reply", "list_channels", "history", "users"] = "send",
         channel: Optional[str] = None,
         text: Optional[str] = None,
         thread_ts: Optional[str] = None,
         limit: int = 10,
+        oldest: Optional[str] = None,
+        latest: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute Slack action.
-        
+
         Args:
-            action: "send", "list_channels", "history", "reply"
-            channel: Channel ID or name (e.g., "#general" or "C01234567")
-            text: Message text to send
-            thread_ts: Thread timestamp for replies
-            limit: Max messages for history
-            
-        Returns:
-            Action result
+            action: What to do.
+            channel: Channel ID or name, if not the default one (send, reply, history)
+            text: Message text (send, reply)
+            thread_ts: Timestamp of the message that starts the thread (reply)
+            limit: Most messages to return (history)
+            oldest: Only messages after this timestamp (history)
+            latest: Only messages before this timestamp (history)
         """
         action = action.lower()
         channel = channel or self.default_channel
@@ -122,7 +124,7 @@ class SlackTool(BaseTool):
         elif action == "list_channels":
             return self.list_channels()
         elif action == "history":
-            return self.get_history(channel=channel, limit=limit)
+            return self.get_history(channel=channel, limit=limit, **given(oldest=oldest, latest=latest))
         elif action == "users":
             return self.list_users()
         else:

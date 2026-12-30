@@ -1,6 +1,6 @@
 """Session-scoped spreadsheet tool for PraisonAIUI ```sheet fences."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _studio_documents as studio
 from praisonai_tools.tools.base import BaseTool
@@ -32,7 +32,7 @@ class StudioSheetTool(BaseTool):
 
     def run(
         self,
-        action: str = "create",
+        action: Literal["create", "set_cells", "add_tab", "get"] = "create",
         book_id: Optional[str] = None,
         title: Optional[str] = None,
         tabs: Optional[List[Dict[str, Any]]] = None,
@@ -46,7 +46,7 @@ class StudioSheetTool(BaseTool):
         """Create or change a spreadsheet.
 
         Args:
-            action: create, set_cells, add_tab or get
+            action: What to do.
             book_id: ID of the spreadsheet, for every action but create
             title: Title of the new spreadsheet
             tabs: Tabs to create. Each has a name, headers and rows. The headers are row 1. A cell that starts

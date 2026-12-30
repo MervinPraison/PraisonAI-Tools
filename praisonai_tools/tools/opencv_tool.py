@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -26,18 +27,40 @@ class OpenCVTool(BaseTool):
     
     def run(
         self,
-        action: str = "resize",
+        action: Literal["resize", "grayscale", "blur", "detect_faces"] = "resize",
         image_path: Optional[str] = None,
+        output_path: Optional[str] = None,
+        width: Optional[int] = None,
+        height: Optional[int] = None,
+        kernel_size: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one OpenCV action.
+
+        Args:
+            action: What to do.
+            image_path: Path of the picture
+            output_path: Path of the new picture (resize, grayscale, blur)
+            width: New width in pixels (resize)
+            height: New height in pixels (resize)
+            kernel_size: Strength of the blur, an odd number (blur, default 5)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "resize":
-            return self.resize(image_path=image_path, **kwargs)
+            return self.resize(
+                image_path=image_path,
+                **given(width=width, height=height, output_path=output_path),
+                **kwargs
+            )
         elif action == "grayscale":
-            return self.grayscale(image_path=image_path, **kwargs)
+            return self.grayscale(image_path=image_path, **given(output_path=output_path), **kwargs)
         elif action == "blur":
-            return self.blur(image_path=image_path, **kwargs)
+            return self.blur(
+                image_path=image_path,
+                **given(kernel_size=kernel_size, output_path=output_path),
+                **kwargs
+            )
         elif action == "detect_faces":
             return self.detect_faces(image_path=image_path)
         else:

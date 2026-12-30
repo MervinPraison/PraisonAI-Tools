@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -35,12 +35,20 @@ class ReplicateTool(BaseTool):
     
     def run(
         self,
-        action: str = "run_model",
+        action: Literal["run_model"] = "run_model",
         model: Optional[str] = None,
+        input_data: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Replicate action.
+
+        Args:
+            action: What to do.
+            model: Model name
+            input_data: Input of the model, for example {"prompt": "a cat"}
+        """
         if action == "run_model":
-            return self.run_model(model=model, input_data=kwargs.get("input_data", kwargs))
+            return self.run_model(model=model, input_data=kwargs if input_data is None else input_data)
         return {"error": f"Unknown action: {action}"}
     
     def run_model(self, model: str, input_data: Dict) -> Dict[str, Any]:

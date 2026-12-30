@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -33,20 +34,34 @@ class KnowledgeTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["add", "search", "get", "delete", "list"] = "search",
         query: Optional[str] = None,
+        doc_id: Optional[str] = None,
+        content: Optional[str] = None,
+        metadata: Optional[Dict] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Knowledge action.
+
+        Args:
+            action: What to do.
+            query: Text to look for (search)
+            doc_id: Document ID (add, get, delete)
+            content: Document text (add)
+            metadata: Extra fields to keep with the document (add)
+            limit: Most documents to return (search, default 10)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "add":
-            return self.add_document(doc_id=kwargs.get("doc_id"), content=kwargs.get("content"), metadata=kwargs.get("metadata"))
+            return self.add_document(doc_id=doc_id, content=content, metadata=metadata)
         elif action == "search":
-            return self.search(query=query, **kwargs)
+            return self.search(query=query, **given(limit=limit), **kwargs)
         elif action == "get":
-            return self.get_document(doc_id=kwargs.get("doc_id"))
+            return self.get_document(doc_id=doc_id)
         elif action == "delete":
-            return self.delete_document(doc_id=kwargs.get("doc_id"))
+            return self.delete_document(doc_id=doc_id)
         elif action == "list":
             return self.list_documents()
         else:

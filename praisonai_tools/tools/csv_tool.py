@@ -12,8 +12,9 @@ Usage:
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -36,18 +37,30 @@ class CSVTool(BaseTool):
     
     def run(
         self,
-        action: str = "read",
+        action: Literal["read", "write", "query"] = "read",
         file_path: Optional[str] = None,
+        limit: Optional[int] = None,
+        data: Optional[List[Dict]] = None,
+        sql: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one CSV action.
+
+        Args:
+            action: What to do.
+            file_path: Path of the CSV file
+            limit: Most rows to return (read, default 100)
+            data: Rows as objects with the same keys (write)
+            sql: DuckDB SQL with $FILE for the file, for example SELECT * FROM $FILE LIMIT 5 (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "read":
-            return self.read(file_path=file_path, **kwargs)
+            return self.read(file_path=file_path, **given(limit=limit), **kwargs)
         elif action == "write":
-            return self.write(file_path=file_path, data=kwargs.get("data"))
+            return self.write(file_path=file_path, data=data)
         elif action == "query":
-            return self.query(file_path=file_path, sql=kwargs.get("sql"))
+            return self.query(file_path=file_path, sql=sql)
         else:
             return {"error": f"Unknown action: {action}"}
     

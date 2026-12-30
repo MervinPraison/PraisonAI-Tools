@@ -21,9 +21,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -129,19 +130,30 @@ class FirefliesTool(BaseTool):
 
     def run(
         self,
-        action: str = "list_recent_meetings",
+        action: Literal["list_recent_meetings", "get_transcript", "search"] = "list_recent_meetings",
         meeting_id: Optional[str] = None,
         keywords: Optional[str] = None,
-        **kwargs,
+        limit: Optional[int] = None,
+        after: Optional[str] = None,
+        **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Fireflies action.
+
+        Args:
+            action: What to do.
+            meeting_id: Meeting ID (get_transcript)
+            keywords: Words to look for (search)
+            limit: Most meetings to return (list_recent_meetings, search; default 10)
+            after: Number of meetings to skip, for the next page (list_recent_meetings)
+        """
         action = action.lower().replace("-", "_")
 
         if action == "list_recent_meetings":
-            return self.list_recent_meetings(**kwargs)
+            return self.list_recent_meetings(**given(limit=limit, after=after), **kwargs)
         elif action == "get_transcript":
             return self.get_transcript(meeting_id=meeting_id)
         elif action == "search":
-            return self.search(keywords=keywords, **kwargs)
+            return self.search(keywords=keywords, **given(limit=limit), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
 

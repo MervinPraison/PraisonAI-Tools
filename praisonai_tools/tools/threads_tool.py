@@ -16,9 +16,10 @@ Environment Variables:
 import os
 import time
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -49,11 +50,36 @@ class ThreadsTool(BaseTool):
         self.user_id = user_id or os.getenv("THREADS_USER_ID")
         super().__init__()
 
-    def run(self, action: str = "post_text", **kwargs):
+    def run(
+        self,
+        action: Literal[
+            "post_text", "post_image", "post_video", "post_carousel", "get_threads",
+            "get_profile",
+        ] = "post_text",
+        text: Optional[str] = None,
+        image_url: Optional[str] = None,
+        video_url: Optional[str] = None,
+        items: Optional[List[Dict[str, str]]] = None,
+        limit: Optional[int] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one Threads action.
+
+        Args:
+            action: What to do.
+            text: Text, at most 500 characters
+            image_url: Public URL of the image (post_image)
+            video_url: Public URL of the MP4 video (post_video)
+            items: Two or more items, each with media_type (IMAGE or VIDEO) and url (post_carousel)
+            limit: Most threads to return, at most 100 (get_threads, default 10)
+        """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                text=text, image_url=image_url, video_url=video_url, items=items, limit=limit
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def post_text(self, text: str) -> Dict[str, Any]:

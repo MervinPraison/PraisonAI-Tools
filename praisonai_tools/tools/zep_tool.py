@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -52,18 +53,30 @@ class ZepTool(BaseTool):
     
     def run(
         self,
-        action: str = "add_memory",
+        action: Literal["add_memory", "get_memory", "search_memory"] = "add_memory",
         session_id: Optional[str] = None,
+        content: Optional[str] = None,
+        query: Optional[str] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Zep action.
+
+        Args:
+            action: What to do.
+            session_id: Session ID
+            content: Text to remember (add_memory)
+            query: Text to look for (search_memory)
+            limit: Most results (search_memory, default 10)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "add_memory":
-            return self.add_memory(session_id=session_id, content=kwargs.get("content"))
+            return self.add_memory(session_id=session_id, content=content)
         elif action == "get_memory":
             return self.get_memory(session_id=session_id)
         elif action == "search_memory":
-            return self.search_memory(session_id=session_id, query=kwargs.get("query"))
+            return self.search_memory(session_id=session_id, query=query, **given(limit=limit))
         else:
             return {"error": f"Unknown action: {action}"}
     

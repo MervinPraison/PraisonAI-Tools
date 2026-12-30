@@ -16,7 +16,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -55,10 +55,16 @@ class CassandraTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "execute"] = "query",
         cql: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Cassandra action.
+
+        Args:
+            action: What to do. query reads rows, execute runs any other statement.
+            cql: CQL statement
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":

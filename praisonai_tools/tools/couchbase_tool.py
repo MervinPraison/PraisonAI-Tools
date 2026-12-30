@@ -16,7 +16,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -57,19 +57,30 @@ class CouchbaseTool(BaseTool):
     
     def run(
         self,
-        action: str = "get",
+        action: Literal["get", "upsert", "query"] = "get",
         bucket: Optional[str] = None,
         key: Optional[str] = None,
+        value: Optional[Dict] = None,
+        sql: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Couchbase action.
+
+        Args:
+            action: What to do.
+            bucket: Bucket name (get, upsert)
+            key: Document key (get, upsert)
+            value: The document (upsert)
+            sql: SQL++ (N1QL) statement (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "get":
             return self.get(bucket=bucket, key=key)
         elif action == "upsert":
-            return self.upsert(bucket=bucket, key=key, value=kwargs.get("value"))
+            return self.upsert(bucket=bucket, key=key, value=value)
         elif action == "query":
-            return self.query(sql=kwargs.get("sql"))
+            return self.query(sql=sql)
         else:
             return {"error": f"Unknown action: {action}"}
     

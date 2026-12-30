@@ -23,10 +23,11 @@ import logging
 import hashlib
 import hmac
 import base64
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from dataclasses import dataclass
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -134,28 +135,52 @@ class LineTool(BaseTool):
     
     def run(
         self,
-        action: str = "push",
+        action: Literal["push", "reply", "multicast", "broadcast", "get_profile", "get_quota"] = "push",
         to: Optional[str] = None,
         message: Optional[str] = None,
+        reply_token: Optional[str] = None,
+        user_ids: Optional[List[str]] = None,
+        messages: Optional[List[Dict]] = None,
+        notification_disabled: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute LINE action.
-        
+
         Args:
-            action: "push", "reply", "multicast", "broadcast", "get_profile"
-            to: User ID, group ID, or room ID
-            message: Message text
+            action: What to do.
+            to: User, group or room ID (push), user ID (get_profile)
+            message: Message text (push, reply, multicast, broadcast)
+            reply_token: Token from the webhook event (reply)
+            user_ids: User IDs, at most 500 (multicast)
+            messages: LINE message objects, at most 5, sent instead of message
+            notification_disabled: Send without a push notification
         """
         action = action.lower().replace("-", "_")
         
         if action == "push":
-            return self.push_message(to=to, message=message, **kwargs)
+            return self.push_message(
+                to=to, message=message,
+                **given(messages=messages, notification_disabled=notification_disabled),
+                **kwargs
+            )
         elif action == "reply":
-            return self.reply_message(reply_token=kwargs.get("reply_token"), message=message, **kwargs)
+            return self.reply_message(
+                reply_token=reply_token, message=message,
+                **given(messages=messages, notification_disabled=notification_disabled),
+                **kwargs
+            )
         elif action == "multicast":
-            return self.multicast(user_ids=kwargs.get("user_ids", []), message=message, **kwargs)
+            return self.multicast(
+                user_ids=user_ids or [], message=message,
+                **given(messages=messages, notification_disabled=notification_disabled),
+                **kwargs
+            )
         elif action == "broadcast":
-            return self.broadcast(message=message, **kwargs)
+            return self.broadcast(
+                message=message,
+                **given(messages=messages, notification_disabled=notification_disabled),
+                **kwargs
+            )
         elif action == "get_profile":
             return self.get_profile(user_id=to)
         elif action == "get_quota":

@@ -32,7 +32,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
@@ -134,7 +134,7 @@ class EmailTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send", "read", "search"] = "send",
         to: Optional[str] = None,
         subject: Optional[str] = None,
         body: Optional[str] = None,
@@ -145,25 +145,24 @@ class EmailTool(BaseTool):
         folder: str = "INBOX",
         limit: int = 10,
         unread_only: bool = False,
+        query: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute email action.
-        
+
         Args:
-            action: "send" to send email, "read" to read inbox, "search" to search
-            to: Recipient email address(es), comma-separated
-            subject: Email subject
-            body: Plain text body
-            html: HTML body (optional, takes precedence over body)
-            cc: CC recipients, comma-separated
-            bcc: BCC recipients, comma-separated
-            attachments: List of file paths to attach
-            folder: IMAP folder to read from (default: INBOX)
-            limit: Maximum emails to return when reading
-            unread_only: Only return unread emails
-            
-        Returns:
-            Success message or email data
+            action: What to do.
+            to: Recipient addresses, separated by commas (send)
+            subject: Subject line (send)
+            body: Plain text of the email (send)
+            html: HTML version of the email (send)
+            cc: CC addresses, separated by commas (send)
+            bcc: BCC addresses, separated by commas (send)
+            attachments: Paths of files to attach (send)
+            folder: IMAP folder (read, search)
+            limit: Most emails to return (read, search)
+            unread_only: True for unread emails only (read)
+            query: Words to look for in subject and sender (search)
         """
         action = action.lower()
         
@@ -184,8 +183,7 @@ class EmailTool(BaseTool):
                 unread_only=unread_only
             )
         elif action == "search":
-            query = kwargs.get("query", "")
-            return self.search(query=query, folder=folder, limit=limit)
+            return self.search(query=query or "", folder=folder, limit=limit)
         else:
             return f"Unknown action: {action}. Use 'send', 'read', or 'search'."
     

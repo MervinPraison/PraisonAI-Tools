@@ -16,8 +16,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -68,18 +69,32 @@ class ConfluenceTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "get_page", "create_page", "list_spaces"] = "search",
         query: Optional[str] = None,
+        page_id: Optional[str] = None,
+        space_key: Optional[str] = None,
+        title: Optional[str] = None,
+        content: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Confluence action.
+
+        Args:
+            action: What to do.
+            query: Text to search for (search)
+            page_id: Page ID (get_page)
+            space_key: Key of the space, see list_spaces (create_page)
+            title: Page title (create_page)
+            content: Page content (create_page)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
             return self.search(query=query)
         elif action == "get_page":
-            return self.get_page(page_id=kwargs.get("page_id"))
+            return self.get_page(page_id=page_id)
         elif action == "create_page":
-            return self.create_page(**kwargs)
+            return self.create_page(**given(space_key=space_key, title=title, content=content), **kwargs)
         elif action == "list_spaces":
             return self.list_spaces()
         else:

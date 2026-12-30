@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
 
@@ -70,29 +71,50 @@ class TelegramTool(BaseTool):
     
     def run(
         self,
-        action: str = "send_message",
+        action: Literal["send_message", "send_photo", "get_me", "get_updates"] = "send_message",
         text: Optional[str] = None,
         chat_id: Optional[Union[str, int]] = None,
+        parse_mode: Optional[str] = None,
+        disable_notification: Optional[bool] = None,
+        reply_to_message_id: Optional[int] = None,
+        photo: Optional[str] = None,
+        caption: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute Telegram action.
-        
+
         Args:
-            action: "send_message", "send_photo", "get_me", "get_updates"
-            text: Message text
-            chat_id: Target chat ID (overrides default)
+            action: What to do.
+            text: Message text (send_message)
+            chat_id: Chat to write to, if not the default chat (send_message, send_photo)
+            parse_mode: HTML, Markdown or MarkdownV2 (send_message)
+            disable_notification: True to send without a sound (send_message)
+            reply_to_message_id: ID of the message to answer (send_message)
+            photo: URL or file_id of the photo (send_photo)
+            caption: Text under the photo (send_photo)
+            limit: Most updates to return (get_updates, default 10)
+            offset: First update ID to return (get_updates)
         """
         action = action.lower().replace("-", "_")
         target_chat = chat_id or self.chat_id
         
         if action == "send_message":
-            return self.send_message(text=text, chat_id=target_chat, **kwargs)
+            return self.send_message(
+                text=text, chat_id=target_chat,
+                **given(
+                    parse_mode=parse_mode, disable_notification=disable_notification,
+                    reply_to_message_id=reply_to_message_id
+                ),
+                **kwargs
+            )
         elif action == "send_photo":
-            return self.send_photo(chat_id=target_chat, **kwargs)
+            return self.send_photo(chat_id=target_chat, **given(photo=photo, caption=caption), **kwargs)
         elif action == "get_me":
             return self.get_me()
         elif action == "get_updates":
-            return self.get_updates(**kwargs)
+            return self.get_updates(**given(limit=limit, offset=offset), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
     

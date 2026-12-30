@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -29,12 +29,20 @@ class ArxivTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "get_paper"] = "search",
         query: Optional[str] = None,
         paper_id: Optional[str] = None,
         max_results: int = 5,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Arxiv action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            paper_id: arXiv ID, for example 1706.03762 (get_paper)
+            max_results: Most papers to return (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":

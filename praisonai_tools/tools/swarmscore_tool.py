@@ -11,7 +11,7 @@ More information: https://swarmsync.ai/docs/protocol-specs/swarmscore
 
 import json
 import logging
-from typing import Dict, Any
+from typing import Any, Dict, Literal, Optional
 from urllib.parse import urlparse, quote
 
 try:
@@ -162,18 +162,24 @@ class SwarmScoreTool(BaseTool):
                 error=f"Failed to get discovery manifest: {error_text(e)}"
             )
 
-    def run(self, action: str = "load", **kwargs) -> ToolResult:
+    def run(
+        self,
+        action: Literal["load", "verify", "discover"] = "load",
+        slug: Optional[str] = None,
+        verify_payload: Optional[Dict[str, Any]] = None,
+        **kwargs
+    ) -> ToolResult:
         """Execute SwarmScore action.
-        
+
         Args:
-            action: Action to perform ('load', 'verify', or 'discover')
-            **kwargs: Action-specific parameters
-            
+            action: What to do.
+            slug: Slug of the agent (load)
+            verify_payload: The verification part of a load result (verify)
+
         Returns:
             ToolResult with action results
         """
         if action == "load":
-            slug = kwargs.get("slug")
             if not slug:
                 return ToolResult(
                     output=None,
@@ -183,7 +189,6 @@ class SwarmScoreTool(BaseTool):
             return self.load_swarmscore(slug)
         
         elif action == "verify":
-            verify_payload = kwargs.get("verify_payload")
             if not verify_payload:
                 return ToolResult(
                     output=None,

@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
 
@@ -35,24 +36,38 @@ class AgentFolioTool(BaseTool):
     
     def run(
         self,
-        action: str = "check_behavioral_trust",
+        action: Literal["check_behavioral_trust", "verify_delegation_safety"] = "check_behavioral_trust",
         agent_name: Optional[str] = None,
         task_class: Optional[str] = None,
+        min_trust_score: Optional[float] = None,
+        organization_filter: Optional[str] = None,
+        task_description: Optional[str] = None,
+        required_trust_level: Optional[float] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one AgentFolio action.
+
+        Args:
+            action: What to do.
+            agent_name: Name of the agent to check
+            task_class: Kind of task, for example code_review or web_research
+            min_trust_score: Lowest score to accept, 0 to 100 (check_behavioral_trust, default 50)
+            organization_filter: Only the history with this organization (check_behavioral_trust)
+            task_description: The task to hand over (verify_delegation_safety)
+            required_trust_level: Lowest level to accept, 0 to 100 (verify_delegation_safety, default 70)
+        """
         if action == "check_behavioral_trust":
             return self.check_behavioral_trust(
                 agent_name=agent_name,
                 task_class=task_class,
-                min_trust_score=kwargs.get("min_trust_score", 50.0),
-                organization_filter=kwargs.get("organization_filter")
+                **given(min_trust_score=min_trust_score, organization_filter=organization_filter)
             )
         elif action == "verify_delegation_safety":
             return self.verify_delegation_safety(
                 agent_name=agent_name,
                 task_class=task_class,
-                task_description=kwargs.get("task_description", ""),
-                required_trust_level=kwargs.get("required_trust_level", 70.0)
+                task_description=task_description or "",
+                **given(required_trust_level=required_trust_level)
             )
         return {"error": f"Unknown action: {action}"}
     

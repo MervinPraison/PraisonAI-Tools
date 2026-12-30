@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -29,10 +29,16 @@ class OpenBBTool(BaseTool):
     
     def run(
         self,
-        action: str = "stock",
+        action: Literal["stock", "news", "crypto"] = "stock",
         symbol: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one OpenBB action.
+
+        Args:
+            action: What to do.
+            symbol: Ticker, for example AAPL or BTC-USD
+        """
         action = action.lower().replace("-", "_")
         
         if action == "stock":

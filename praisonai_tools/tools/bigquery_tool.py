@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -45,10 +45,18 @@ class BigQueryTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "list_datasets", "list_tables"] = "query",
         sql: Optional[str] = None,
+        dataset: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one BigQuery action.
+
+        Args:
+            action: What to do.
+            sql: SQL statement (query)
+            dataset: Dataset name (list_tables)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":
@@ -56,7 +64,7 @@ class BigQueryTool(BaseTool):
         elif action == "list_datasets":
             return self.list_datasets()
         elif action == "list_tables":
-            return self.list_tables(dataset=kwargs.get("dataset"))
+            return self.list_tables(dataset=dataset)
         else:
             return {"error": f"Unknown action: {action}"}
     

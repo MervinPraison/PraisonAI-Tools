@@ -22,8 +22,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text
 
@@ -75,32 +76,42 @@ class YouTubeTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "video", "channel", "transcript", "comments"] = "search",
         query: Optional[str] = None,
         video_id: Optional[str] = None,
         channel_id: Optional[str] = None,
         limit: int = 10,
+        video_type: Optional[str] = None,
+        order: Optional[str] = None,
+        language: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute YouTube action.
-        
+
         Args:
-            action: "search", "video", "channel", "transcript"
-            query: Search query
-            video_id: YouTube video ID
-            channel_id: YouTube channel ID
-            limit: Max results
+            action: What to do.
+            query: Search text (search)
+            video_id: Video ID (video, transcript, comments)
+            channel_id: Channel ID (channel)
+            limit: Most results (search, comments)
+            video_type: video, channel or playlist (search, default video)
+            order: relevance, date, viewCount or rating (search, default relevance)
+            language: Language code (transcript, default en)
         """
         action = action.lower()
         
         if action == "search":
-            return self.search(query=query, limit=limit, **kwargs)
+            return self.search(
+                query=query, limit=limit,
+                **given(video_type=video_type, order=order),
+                **kwargs
+            )
         elif action in ("video", "get_video"):
             return self.get_video(video_id=video_id)
         elif action in ("channel", "get_channel"):
             return self.get_channel(channel_id=channel_id)
         elif action == "transcript":
-            return self.get_transcript(video_id=video_id)
+            return self.get_transcript(video_id=video_id, **given(language=language))
         elif action == "comments":
             return self.get_comments(video_id=video_id, limit=limit)
         else:

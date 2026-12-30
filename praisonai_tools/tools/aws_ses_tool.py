@@ -16,8 +16,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -47,14 +48,28 @@ class AWSSESTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send"] = "send",
         to: Optional[str] = None,
         subject: Optional[str] = None,
         body: Optional[str] = None,
+        from_email: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one AWS SES action.
+
+        Args:
+            action: What to do.
+            to: Recipient address
+            subject: Subject line
+            body: Text of the email
+            from_email: Sender address, if not the default one
+        """
         if action == "send":
-            return self.send_email(to=to, subject=subject, body=body, **kwargs)
+            return self.send_email(
+                to=to, subject=subject, body=body,
+                **given(from_email=from_email),
+                **kwargs
+            )
         return {"error": f"Unknown action: {action}"}
     
     def send_email(self, to: str, subject: str, body: str, from_email: str = None) -> Dict[str, Any]:

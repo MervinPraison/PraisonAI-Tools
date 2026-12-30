@@ -15,10 +15,11 @@ Environment Variables:
 import os
 import time
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -48,11 +49,52 @@ class PinterestTool(BaseTool):
             "Content-Type": "application/json",
         }
 
-    def run(self, action: str = "create_pin", **kwargs):
+    def run(
+        self,
+        action: Literal[
+            "create_pin", "create_video_pin", "list_boards", "get_pin", "delete_pin",
+            "get_account_info",
+        ] = "create_pin",
+        board_id: Optional[str] = None,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        image_url: Optional[str] = None,
+        image_base64: Optional[str] = None,
+        link: Optional[str] = None,
+        alt_text: Optional[str] = None,
+        note: Optional[str] = None,
+        video_url: Optional[str] = None,
+        cover_image_url: Optional[str] = None,
+        page_size: Optional[int] = None,
+        pin_id: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one Pinterest action.
+
+        Args:
+            action: What to do.
+            board_id: Board ID, see list_boards (create_pin, create_video_pin)
+            title: Pin title, at most 100 characters
+            description: Pin text, at most 800 characters
+            image_url: Public URL of the image, or use image_base64 (create_pin)
+            image_base64: Image data in Base64, or use image_url (create_pin)
+            link: URL that the pin opens
+            alt_text: Text for screen readers (create_pin)
+            note: Private note (create_pin)
+            video_url: URL of the video (create_video_pin)
+            cover_image_url: URL of the cover image (create_video_pin)
+            page_size: Most boards to return, at most 250 (list_boards, default 25)
+            pin_id: Pin ID (get_pin, delete_pin)
+        """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                board_id=board_id, title=title, description=description, image_url=image_url,
+                image_base64=image_base64, link=link, alt_text=alt_text, note=note, video_url=video_url,
+                cover_image_url=cover_image_url, page_size=page_size, pin_id=pin_id
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def create_pin(

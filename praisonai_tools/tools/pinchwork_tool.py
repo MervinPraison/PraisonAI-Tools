@@ -14,9 +14,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -35,15 +36,25 @@ class PinchworkTool(BaseTool):
     
     def run(
         self,
-        action: str = "delegate",
+        action: Literal["delegate"] = "delegate",
         task: Optional[str] = None,
+        skills_required: Optional[List[str]] = None,
+        budget: Optional[float] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Pinchwork action.
+
+        Args:
+            action: What to do.
+            task: Description of the task to hand over
+            skills_required: Skills that the agent must have
+            budget: Highest price for the task (default 0)
+        """
         if action == "delegate":
             return self.delegate(
                 task=task,
-                skills_required=kwargs.get("skills_required"),
-                budget=kwargs.get("budget", 0.0)
+                skills_required=skills_required,
+                **given(budget=budget)
             )
         return {"error": f"Unknown action: {action}"}
     

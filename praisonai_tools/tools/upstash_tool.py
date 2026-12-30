@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -54,21 +55,32 @@ class UpstashTool(BaseTool):
     
     def run(
         self,
-        action: str = "get",
+        action: Literal["get", "set", "delete", "keys"] = "get",
         key: Optional[str] = None,
         value: Optional[str] = None,
+        ex: Optional[int] = None,
+        pattern: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Upstash action.
+
+        Args:
+            action: What to do.
+            key: Key (get, set, delete)
+            value: Value (set)
+            ex: Seconds until the key expires (set)
+            pattern: Pattern of the keys (keys, default *)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "get":
             return self.get(key=key)
         elif action == "set":
-            return self.set(key=key, value=value, **kwargs)
+            return self.set(key=key, value=value, **given(ex=ex), **kwargs)
         elif action == "delete":
             return self.delete(key=key)
         elif action == "keys":
-            return self.keys(pattern=kwargs.get("pattern", "*"))
+            return self.keys(**given(pattern=pattern))
         else:
             return {"error": f"Unknown action: {action}"}
     

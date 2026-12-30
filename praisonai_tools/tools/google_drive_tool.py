@@ -16,9 +16,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -54,19 +55,32 @@ class GoogleDriveTool(BaseTool):
     
     def run(
         self,
-        action: str = "list",
+        action: Literal["list", "get", "search", "download"] = "list",
+        file_id: Optional[str] = None,
+        query: Optional[str] = None,
+        output_path: Optional[str] = None,
+        page_size: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Google Drive action.
+
+        Args:
+            action: What to do.
+            file_id: ID of the file (get, download)
+            query: Part of the file name (search)
+            output_path: Local path to save the file to (download)
+            page_size: Most files to return (list, default 20)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list":
-            return self.list_files(**kwargs)
+            return self.list_files(**given(page_size=page_size), **kwargs)
         elif action == "get":
-            return self.get_file(file_id=kwargs.get("file_id"))
+            return self.get_file(file_id=file_id)
         elif action == "search":
-            return self.search(query=kwargs.get("query"))
+            return self.search(query=query)
         elif action == "download":
-            return self.download(file_id=kwargs.get("file_id"), output_path=kwargs.get("output_path"))
+            return self.download(file_id=file_id, output_path=output_path)
         else:
             return {"error": f"Unknown action: {action}"}
     

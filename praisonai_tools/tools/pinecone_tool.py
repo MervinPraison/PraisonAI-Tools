@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -68,17 +69,34 @@ class PineconeTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "upsert", "delete", "describe_index", "list_indexes"] = "query",
         vector: Optional[List[float]] = None,
         vectors: Optional[List[Dict]] = None,
         ids: Optional[List[str]] = None,
         top_k: int = 10,
+        include_metadata: Optional[bool] = None,
+        filter_dict: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Pinecone action.
+
+        Args:
+            action: What to do.
+            vector: Embedding to look for (query)
+            vectors: Vectors, each with id, values and metadata (upsert)
+            ids: Vector IDs (delete)
+            top_k: Most vectors to return (query)
+            include_metadata: False to leave the metadata out (query)
+            filter_dict: Pinecone metadata filter (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":
-            return self.query(vector=vector, top_k=top_k, **kwargs)
+            return self.query(
+                vector=vector, top_k=top_k,
+                **given(include_metadata=include_metadata, filter_dict=filter_dict),
+                **kwargs
+            )
         elif action == "upsert":
             return self.upsert(vectors=vectors)
         elif action == "delete":

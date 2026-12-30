@@ -16,9 +16,10 @@ Usage:
 import logging
 import os
 from importlib import util
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -198,15 +199,24 @@ class ComposioTool(BaseTool):
 
     def run(
         self,
-        action: str = "execute",
+        action: Literal["execute", "list_actions"] = "execute",
         action_name: Optional[str] = None,
         params: Optional[Dict] = None,
-        **kwargs,
+        app: Optional[str] = None,
+        **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Composio action.
+
+        Args:
+            action: What to do.
+            action_name: Name of the Composio action, see list_actions (execute)
+            params: Arguments of the Composio action (execute)
+            app: Only the actions of this app (list_actions)
+        """
         if action == "execute":
-            return self.execute(action_name=action_name, params=params or kwargs)
+            return self.execute(action_name=action_name, params=params or {**given(app=app), **kwargs})
         if action == "list_actions":
-            return self.list_actions(app=kwargs.get("app"))
+            return self.list_actions(app=app)
         return {"error": f"Unknown action: {action}"}
 
     def execute(self, action_name: str, params: Dict = None) -> Dict[str, Any]:

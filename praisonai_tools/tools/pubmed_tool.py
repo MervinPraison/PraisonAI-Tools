@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -30,17 +30,26 @@ class PubMedTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "get_article"] = "search",
         query: Optional[str] = None,
         max_results: int = 10,
+        pmid: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one PubMed action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            max_results: Most articles to return (search)
+            pmid: PubMed ID (get_article)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
             return self.search(query=query, max_results=max_results)
         elif action == "get_article":
-            return self.get_article(pmid=kwargs.get("pmid"))
+            return self.get_article(pmid=pmid)
         else:
             return {"error": f"Unknown action: {action}"}
     

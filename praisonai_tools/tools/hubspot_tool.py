@@ -3,7 +3,7 @@
 import os
 import time
 from email.utils import parsedate_to_datetime
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from urllib.parse import quote
 
 from praisonai_tools.tools._http import error_text, hide
@@ -69,10 +69,23 @@ class HubSpotTool(BaseTool):
             return data if isinstance(data, dict) else {"error": "Invalid JSON response"}
         return {"error": "Rate limited (429) after retries", "status_code": 429}
 
-    def run(self, action: str = "search_contacts", contact_id: Optional[str] = None,
-            query: Optional[str] = None, limit: int = 20,
-            properties: Optional[List[str]] = None) -> Union[Dict, List[Dict]]:
-        """Run "search_contacts" (query, limit) or "get_contact" (contact_id, properties)."""
+    def run(
+        self,
+        action: Literal["search_contacts", "get_contact"] = "search_contacts",
+        contact_id: Optional[str] = None,
+        query: Optional[str] = None,
+        limit: int = 20,
+        properties: Optional[List[str]] = None,
+    ) -> Union[Dict, List[Dict]]:
+        """Run "search_contacts" (query, limit) or "get_contact" (contact_id, properties).
+
+        Args:
+            action: What to do.
+            contact_id: Contact ID (get_contact)
+            query: Search text (search_contacts)
+            limit: Most contacts to return, 1 to 200 (search_contacts)
+            properties: Contact properties to return (get_contact)
+        """
         name = action.lower().replace("-", "_")
         if name == "get_contact":
             return self.get_contact(contact_id=contact_id, properties=properties)
