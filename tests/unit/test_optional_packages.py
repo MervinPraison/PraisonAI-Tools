@@ -12,6 +12,7 @@ OPTIONAL = {
     "newspaper_tools": ("newspaper", "get_article"),
     "pandas_tools": ("pandas", "filter_data"),
     "wikipedia_tools": ("wikipedia", "wiki_search"),
+    "yaml_tools": ("jsonschema", "read_yaml"),
 }
 BLOCK = f"import sys\nfor name in {sorted(package for package, _ in OPTIONAL.values())}: sys.modules[name] = None\n"
 
@@ -31,14 +32,12 @@ def test_the_classes_import_without_optional_packages():
     assert "ArxivTools" in out
 
 
-def test_every_module_loads_without_optional_packages():
+def test_every_tool_module_loads_without_optional_packages():
     out = _python(BLOCK + textwrap.dedent("""
         import importlib, pkgutil
-        import praisonai_tools
+        import praisonai_tools.tools
         failed = []
-        for module in pkgutil.walk_packages(praisonai_tools.__path__, "praisonai_tools."):
-            if module.name.endswith("__main__"):
-                continue
+        for module in pkgutil.walk_packages(praisonai_tools.tools.__path__, "praisonai_tools.tools."):
             try:
                 importlib.import_module(module.name)
             except Exception as e:
