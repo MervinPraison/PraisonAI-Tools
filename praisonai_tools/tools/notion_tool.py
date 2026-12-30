@@ -477,18 +477,17 @@ class NotionTool(BaseTool):
         # Build parent reference
         if parent_type == "database":
             parent = {"database_id": parent_id}
-            values = {
-                "Name": {"title": [{"text": {"content": title}}]}
-            }
         else:
             parent = {"page_id": parent_id}
-            values = {
-                "title": {"title": [{"text": {"content": title}}]}
-            }
+        
+        values = dict(properties or {})
+        if not any(isinstance(value, dict) and "title" in value for value in values.values()):
+            # "title" is the ID of the title column, whatever the column is called.
+            values["title"] = {"title": [{"text": {"content": title}}]}
         
         data = {
             "parent": parent,
-            "properties": {**values, **(properties or {})},
+            "properties": values,
         }
         
         # Add content as children blocks
@@ -520,7 +519,8 @@ class NotionTool(BaseTool):
             columns: Columns by name. Each is a type ("rich_text", "number", "date",
                 "checkbox", "url", "people", ...), a list of choices, or a property
                 definition as Notion writes it. Notion needs one title column, so
-                "Name" is added when there is none.
+                "Name" is added when there is none. Give a title column yourself
+                when "Name" has another type.
 
         Returns:
             Dict with id and url, or an error dict
@@ -532,7 +532,9 @@ class NotionTool(BaseTool):
 
         properties = {name: _column(kind) for name, kind in (columns or {}).items()}
         if not any("title" in definition for definition in properties.values()):
-            properties = {**properties, "Name": {"title": {}}}
+            if "Name" in properties:
+                return {"error": 'columns needs a title column, such as {"Task": "title"}, because "Name" has another type'}
+            properties["Name"] = {"title": {}}
         result = self._request("POST", "databases", {
             "parent": {"type": "page_id", "page_id": parent_id},
             "title": notion_blocks.text_runs(title),

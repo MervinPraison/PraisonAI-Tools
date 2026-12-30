@@ -63,6 +63,14 @@ def test_create_database_keeps_the_given_title_column(notion):
     assert notion.sent[0]["properties"] == {"Task": {"title": {}}}
 
 
+def test_create_database_does_not_change_the_type_of_a_name_column(notion):
+    assert "title column" in notion.create_database("p1", "Tasks", {"Name": "rich_text"})["error"]
+    assert notion.sent == []
+    notion.replies = [{"id": "db1"}]
+    notion.create_database("p1", "Tasks", {"Name": "rich_text", "Task": "title"})
+    assert notion.sent[0]["properties"] == {"Name": {"rich_text": {}}, "Task": {"title": {}}}
+
+
 def test_create_database_needs_a_page_and_a_title(notion):
     assert "parent_id" in notion.create_database("", "Tasks")["error"]
     assert "title" in notion.create_database("p1", "")["error"]
@@ -74,7 +82,14 @@ def test_a_new_row_takes_property_values(notion):
     due = {"date": {"start": "2027-01-05"}}
     notion.run(action="create_page", parent_id="db1", parent_type="database", title="Ship", properties={"Due": due})
     properties = notion.sent[0]["properties"]
-    assert properties["Due"] == due and properties["Name"]["title"][0]["text"]["content"] == "Ship"
+    assert properties == {"Due": due, "title": {"title": [{"text": {"content": "Ship"}}]}}
+
+
+def test_a_title_given_by_column_name_is_sent_once(notion):
+    notion.replies = [{"id": "r1"}]
+    task = {"title": [{"text": {"content": "Ship it"}}]}
+    notion.create_page("db1", "Ship", parent_type="database", properties={"Task": task})
+    assert notion.sent[0]["properties"] == {"Task": task}
 
 
 @pytest.mark.parametrize("cursor", [None, "same"])
