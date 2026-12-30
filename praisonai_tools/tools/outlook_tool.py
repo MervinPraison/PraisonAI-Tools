@@ -17,11 +17,13 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
+from urllib.parse import quote
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools._token_file import save_token_file
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -118,17 +120,40 @@ class OutlookTool(BaseTool):
             return response.json()
         return {"error": f"Graph API error {response.status_code}: {response.text}"}
 
-    def run(self, action: str = "list", **kwargs) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+    def run(
+        self,
+        action: Literal["list", "get", "send", "search", "archive", "draft", "mark_read", "trash"] = "list",
+        message_id: Optional[str] = None,
+        folder: Optional[str] = None,
+        limit: Optional[int] = None,
+        to: Optional[str] = None,
+        subject: Optional[str] = None,
+        body: Optional[str] = None,
+        query: Optional[str] = None,
+        **kwargs
+    ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Outlook action.
+
+        Args:
+            action: What to do. trash moves to Deleted Items, draft saves without sending.
+            message_id: ID of the email (get, archive, mark_read, trash)
+            folder: Folder to list (list, default inbox)
+            limit: Most emails to return (list, search; default 10)
+            to: Recipient address (send, draft)
+            subject: Subject line (send, draft)
+            body: Plain text of the email (send, draft)
+            query: Words to search for (search)
+        """
         action = action.lower().replace("-", "_")
         actions = {
-            "list": lambda: self.list_emails(**kwargs),
-            "get": lambda: self.read_email(message_id=kwargs.get("message_id")),
-            "send": lambda: self.send_email(**kwargs),
-            "search": lambda: self.search_emails(**{"query": None, **kwargs}),
-            "archive": lambda: self.archive_email(message_id=kwargs.get("message_id")),
-            "draft": lambda: self.draft_email(**kwargs),
-            "mark_read": lambda: self.mark_read(message_id=kwargs.get("message_id")),
-            "trash": lambda: self.trash_email(message_id=kwargs.get("message_id")),
+            "list": lambda: self.list_emails(**given(limit=limit, folder=folder), **kwargs),
+            "get": lambda: self.read_email(message_id=message_id),
+            "send": lambda: self.send_email(**given(to=to, subject=subject, body=body), **kwargs),
+            "search": lambda: self.search_emails(query=query, **given(limit=limit), **kwargs),
+            "archive": lambda: self.archive_email(message_id=message_id),
+            "draft": lambda: self.draft_email(**given(to=to, subject=subject, body=body), **kwargs),
+            "mark_read": lambda: self.mark_read(message_id=message_id),
+            "trash": lambda: self.trash_email(message_id=message_id),
         }
         handler = actions.get(action)
         if handler:
@@ -207,9 +232,8 @@ class OutlookTool(BaseTool):
         if not query:
             return [{"error": "query is required"}]
         try:
-            data = self._graph_request(
-                "GET", f'/me/messages?$search="{query}"&$top={limit}&$orderby=receivedDateTime desc'
-            )
+            escaped = query.replace("\\", "\\\\").replace('"', '\\"')
+            data = self._graph_request("GET", f'/me/messages?$search="{quote(escaped, safe="")}"&$top={limit}')
             if "error" in data:
                 return [data]
             messages = data.get("value", [])

@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -65,17 +66,37 @@ class WebexTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_rooms",
+        action: Literal["list_rooms", "send_message", "create_meeting", "list_meetings"] = "list_rooms",
+        room_id: Optional[str] = None,
+        person_email: Optional[str] = None,
+        text: Optional[str] = None,
+        title: Optional[str] = None,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Webex action.
+
+        Args:
+            action: What to do.
+            room_id: Room to write to, or use person_email (send_message)
+            person_email: Person to write to, or use room_id (send_message)
+            text: Message text (send_message)
+            title: Meeting title (create_meeting)
+            start: Start time, ISO 8601 (create_meeting)
+            end: End time, ISO 8601 (create_meeting)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_rooms":
             return self.list_rooms()
         elif action == "send_message":
-            return self.send_message(**kwargs)
+            return self.send_message(
+                **given(room_id=room_id, person_email=person_email, text=text),
+                **kwargs
+            )
         elif action == "create_meeting":
-            return self.create_meeting(**kwargs)
+            return self.create_meeting(**given(title=title, start=start, end=end), **kwargs)
         elif action == "list_meetings":
             return self.list_meetings()
         else:

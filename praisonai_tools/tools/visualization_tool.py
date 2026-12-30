@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -28,21 +29,34 @@ class VisualizationTool(BaseTool):
     
     def run(
         self,
-        action: str = "bar_chart",
+        action: Literal["bar_chart", "line_chart", "pie_chart", "scatter"] = "bar_chart",
         data: Optional[Dict] = None,
         output_path: str = "chart.png",
+        title: Optional[str] = None,
+        x: Optional[List[float]] = None,
+        y: Optional[List[float]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Visualization action.
+
+        Args:
+            action: What to do.
+            data: Labels and their values, for example {"A": 3, "B": 5} (bar_chart, line_chart, pie_chart)
+            output_path: Path of the picture
+            title: Title of the chart
+            x: X values (scatter)
+            y: Y values (scatter)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "bar_chart":
-            return self.bar_chart(data=data, output_path=output_path, **kwargs)
+            return self.bar_chart(data=data, output_path=output_path, **given(title=title), **kwargs)
         elif action == "line_chart":
-            return self.line_chart(data=data, output_path=output_path, **kwargs)
+            return self.line_chart(data=data, output_path=output_path, **given(title=title), **kwargs)
         elif action == "pie_chart":
-            return self.pie_chart(data=data, output_path=output_path, **kwargs)
+            return self.pie_chart(data=data, output_path=output_path, **given(title=title), **kwargs)
         elif action == "scatter":
-            return self.scatter(x=kwargs.get("x"), y=kwargs.get("y"), output_path=output_path)
+            return self.scatter(x=x, y=y, output_path=output_path, **given(title=title))
         else:
             return {"error": f"Unknown action: {action}"}
     

@@ -18,9 +18,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _sql
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -67,17 +68,30 @@ class PGVectorTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "insert"] = "search",
         table: Optional[str] = None,
         vector: Optional[List[float]] = None,
+        limit: Optional[int] = None,
+        column: Optional[str] = None,
+        data: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one PGVector action.
+
+        Args:
+            action: What to do.
+            table: Table name
+            vector: Embedding to look for (search) or to store (insert)
+            limit: Most rows to return (search, default 10)
+            column: Column that holds the vectors (default embedding)
+            data: Values of the other columns (insert)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(table=table, vector=vector, **kwargs)
+            return self.search(table=table, vector=vector, **given(limit=limit, column=column), **kwargs)
         elif action == "insert":
-            return self.insert(table=table, vector=vector, **kwargs)
+            return self.insert(table=table, vector=vector, **given(data=data, column=column), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
     

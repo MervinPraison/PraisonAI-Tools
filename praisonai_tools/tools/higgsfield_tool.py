@@ -16,9 +16,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -48,16 +49,36 @@ class HiggsfieldTool(BaseTool):
     
     def run(
         self,
-        action: str = "generate",
+        action: Literal["generate", "status", "upload"] = "generate",
         prompt: Optional[str] = None,
+        model: Optional[str] = None,
+        resolution: Optional[str] = None,
+        aspect_ratio: Optional[str] = None,
+        request_id: Optional[str] = None,
+        file_path: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Higgsfield action.
+
+        Args:
+            action: What to do.
+            prompt: Description of the image or video (generate)
+            model: Model path, if not the default one (generate)
+            resolution: Resolution, for example 2K (generate, default 2K)
+            aspect_ratio: Shape, for example 16:9 (generate, default 16:9)
+            request_id: ID of the request (status)
+            file_path: Local path of the file (upload)
+        """
         if action == "generate":
-            return self.generate(prompt=prompt, **kwargs)
+            return self.generate(
+                prompt=prompt,
+                **given(model=model, resolution=resolution, aspect_ratio=aspect_ratio),
+                **kwargs
+            )
         elif action == "status":
-            return self.get_status(request_id=kwargs.get("request_id"))
+            return self.get_status(request_id=request_id)
         elif action == "upload":
-            return self.upload_file(file_path=kwargs.get("file_path"))
+            return self.upload_file(file_path=file_path)
         return {"error": f"Unknown action: {action}"}
     
     def generate(

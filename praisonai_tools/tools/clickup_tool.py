@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -60,19 +61,37 @@ class ClickUpTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_tasks",
+        action: Literal["list_tasks", "create_task", "get_task", "list_spaces"] = "list_tasks",
+        list_id: Optional[str] = None,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+        task_id: Optional[str] = None,
+        team_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one ClickUp action.
+
+        Args:
+            action: What to do.
+            list_id: List ID (list_tasks, create_task)
+            name: Task name (create_task)
+            description: Task text (create_task)
+            task_id: Task ID (get_task)
+            team_id: Workspace (team) ID (list_spaces)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_tasks":
-            return self.list_tasks(list_id=kwargs.get("list_id"))
+            return self.list_tasks(list_id=list_id)
         elif action == "create_task":
-            return self.create_task(**kwargs)
+            return self.create_task(
+                **given(list_id=list_id, name=name, description=description),
+                **kwargs
+            )
         elif action == "get_task":
-            return self.get_task(task_id=kwargs.get("task_id"))
+            return self.get_task(task_id=task_id)
         elif action == "list_spaces":
-            return self.list_spaces(team_id=kwargs.get("team_id"))
+            return self.list_spaces(team_id=team_id)
         else:
             return {"error": f"Unknown action: {action}"}
     

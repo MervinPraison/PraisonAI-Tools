@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -49,22 +50,34 @@ class FirestoreTool(BaseTool):
     
     def run(
         self,
-        action: str = "list",
+        action: Literal["list", "get", "add", "update", "delete"] = "list",
         collection: Optional[str] = None,
+        limit: Optional[int] = None,
+        doc_id: Optional[str] = None,
+        data: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Firestore action.
+
+        Args:
+            action: What to do.
+            collection: Collection name
+            limit: Most documents to return (list, default 100)
+            doc_id: Document ID (get, update, delete)
+            data: Fields of the document (add, update)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list":
-            return self.list_documents(collection=collection, **kwargs)
+            return self.list_documents(collection=collection, **given(limit=limit), **kwargs)
         elif action == "get":
-            return self.get_document(collection=collection, doc_id=kwargs.get("doc_id"))
+            return self.get_document(collection=collection, doc_id=doc_id)
         elif action == "add":
-            return self.add_document(collection=collection, data=kwargs.get("data"))
+            return self.add_document(collection=collection, data=data)
         elif action == "update":
-            return self.update_document(collection=collection, doc_id=kwargs.get("doc_id"), data=kwargs.get("data"))
+            return self.update_document(collection=collection, doc_id=doc_id, data=data)
         elif action == "delete":
-            return self.delete_document(collection=collection, doc_id=kwargs.get("doc_id"))
+            return self.delete_document(collection=collection, doc_id=doc_id)
         else:
             return {"error": f"Unknown action: {action}"}
     

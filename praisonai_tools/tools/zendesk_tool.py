@@ -16,8 +16,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -65,23 +66,50 @@ class ZendeskTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_tickets",
+        action: Literal[
+            "list_tickets", "get_ticket", "create_ticket", "update_ticket", "search_tickets",
+        ] = "list_tickets",
         ticket_id: Optional[int] = None,
         subject: Optional[str] = None,
+        limit: Optional[int] = None,
+        description: Optional[str] = None,
+        priority: Optional[str] = None,
+        status: Optional[str] = None,
+        query: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Zendesk action.
+
+        Args:
+            action: What to do.
+            ticket_id: Ticket ID (get_ticket, update_ticket)
+            subject: Ticket title (create_ticket)
+            limit: Most tickets to return (list_tickets, default 20)
+            description: Ticket text (create_ticket)
+            priority: low, normal, high or urgent (create_ticket, update_ticket)
+            status: New status, for example open, pending or solved (update_ticket)
+            query: Zendesk search query (search_tickets)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_tickets":
-            return self.list_tickets(**kwargs)
+            return self.list_tickets(**given(limit=limit), **kwargs)
         elif action == "get_ticket":
             return self.get_ticket(ticket_id=ticket_id)
         elif action == "create_ticket":
-            return self.create_ticket(subject=subject, **kwargs)
+            return self.create_ticket(
+                subject=subject,
+                **given(description=description, priority=priority),
+                **kwargs
+            )
         elif action == "update_ticket":
-            return self.update_ticket(ticket_id=ticket_id, **kwargs)
+            return self.update_ticket(
+                ticket_id=ticket_id,
+                **given(status=status, priority=priority),
+                **kwargs
+            )
         elif action == "search_tickets":
-            return self.search_tickets(query=kwargs.get("query"))
+            return self.search_tickets(query=query)
         else:
             return {"error": f"Unknown action: {action}"}
     

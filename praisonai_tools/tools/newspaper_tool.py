@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -26,10 +26,16 @@ class NewspaperTool(BaseTool):
     
     def run(
         self,
-        action: str = "extract",
+        action: Literal["extract", "build_source"] = "extract",
         url: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Newspaper action.
+
+        Args:
+            action: What to do. extract reads one article, build_source lists the articles of a site.
+            url: Article (extract) or news site (build_source)
+        """
         if action == "extract":
             return self.extract(url=url)
         elif action == "build_source":

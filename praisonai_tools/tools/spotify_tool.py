@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -64,13 +65,24 @@ class SpotifyTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "search_artists", "get_track", "get_artist", "get_artist_top_tracks"] = "search",
         query: Optional[str] = None,
         track_id: Optional[str] = None,
         artist_id: Optional[str] = None,
         limit: int = 10,
+        country: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Spotify action.
+
+        Args:
+            action: What to do. search looks for tracks.
+            query: Search text (search, search_artists)
+            track_id: Track ID (get_track)
+            artist_id: Artist ID (get_artist, get_artist_top_tracks)
+            limit: Most results (search, search_artists)
+            country: Two-letter country code (get_artist_top_tracks, default US)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
@@ -82,7 +94,7 @@ class SpotifyTool(BaseTool):
         elif action == "get_artist":
             return self.get_artist(artist_id=artist_id)
         elif action == "get_artist_top_tracks":
-            return self.get_artist_top_tracks(artist_id=artist_id)
+            return self.get_artist_top_tracks(artist_id=artist_id, **given(country=country))
         else:
             return {"error": f"Unknown action: {action}"}
     

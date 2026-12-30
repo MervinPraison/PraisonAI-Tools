@@ -19,7 +19,7 @@ Dependencies:
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -137,7 +137,7 @@ class WordPressTool(BaseTool):
     
     def run(
         self,
-        action: str = "check_duplicate",
+        action: Literal["check_duplicate", "check_duplicates_batch", "create_post"] = "check_duplicate",
         title: Optional[str] = None,
         content: Optional[str] = None,
         status: str = "draft",
@@ -146,7 +146,17 @@ class WordPressTool(BaseTool):
         items: Optional[List[str]] = None,
         **kwargs
     ) -> Dict[str, Any]:
-        """Run WordPress tool action."""
+        """Run WordPress tool action.
+
+        Args:
+            action: What to do.
+            title: Post title (check_duplicate, create_post)
+            content: Post text (check_duplicate, create_post)
+            status: draft or publish (create_post)
+            category: Category name (create_post)
+            author: Author user name (create_post)
+            items: Titles or texts to check (check_duplicates_batch)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "check_duplicate":

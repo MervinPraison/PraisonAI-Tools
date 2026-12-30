@@ -16,8 +16,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -50,22 +51,42 @@ class DynamoDBTool(BaseTool):
     
     def run(
         self,
-        action: str = "scan",
+        action: Literal["scan", "get_item", "put_item", "delete_item", "query", "list_tables"] = "scan",
         table: Optional[str] = None,
+        limit: Optional[int] = None,
+        key: Optional[Dict] = None,
+        item: Optional[Dict] = None,
+        key_condition: Optional[str] = None,
+        expression_values: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one DynamoDB action.
+
+        Args:
+            action: What to do.
+            table: Table name
+            limit: Most items to return (scan, default 100)
+            key: Primary key, for example {"id": "42"} (get_item, delete_item)
+            item: The whole item (put_item)
+            key_condition: Key condition, for example id = :id (query)
+            expression_values: Values for the condition, for example {":id": "42"} (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "scan":
-            return self.scan(table=table, **kwargs)
+            return self.scan(table=table, **given(limit=limit), **kwargs)
         elif action == "get_item":
-            return self.get_item(table=table, key=kwargs.get("key"))
+            return self.get_item(table=table, key=key)
         elif action == "put_item":
-            return self.put_item(table=table, item=kwargs.get("item"))
+            return self.put_item(table=table, item=item)
         elif action == "delete_item":
-            return self.delete_item(table=table, key=kwargs.get("key"))
+            return self.delete_item(table=table, key=key)
         elif action == "query":
-            return self.query(table=table, **kwargs)
+            return self.query(
+                table=table,
+                **given(key_condition=key_condition, expression_values=expression_values),
+                **kwargs
+            )
         elif action == "list_tables":
             return self.list_tables()
         else:

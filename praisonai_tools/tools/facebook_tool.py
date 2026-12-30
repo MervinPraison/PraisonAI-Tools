@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted, given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -49,19 +50,58 @@ class FacebookTool(BaseTool):
         self.page_id = page_id or os.getenv("FACEBOOK_PAGE_ID")
         super().__init__()
 
-    def run(self, action: str = "post_text", text: Optional[str] = None, **kwargs):
+    def run(
+        self,
+        action: Literal[
+            "post_text", "post_image", "post_link", "post_video", "get_page_info", "get_posts",
+            "delete_post",
+        ] = "post_text",
+        text: Optional[str] = None,
+        page_id: Optional[str] = None,
+        image_url: Optional[str] = None,
+        image_path: Optional[str] = None,
+        link: Optional[str] = None,
+        video_url: Optional[str] = None,
+        video_path: Optional[str] = None,
+        title: Optional[str] = None,
+        limit: Optional[int] = None,
+        post_id: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one Facebook action.
+
+        Args:
+            action: What to do.
+            text: Text of the post
+            page_id: Page ID, if not the default one
+            image_url: Public URL of the image, or use image_path (post_image)
+            image_path: Local path of the image, or use image_url (post_image)
+            link: URL to share (post_link)
+            video_url: Public URL of the video, or use video_path (post_video)
+            video_path: Local path of the video, or use video_url (post_video)
+            title: Video title (post_video)
+            limit: Most posts to return (get_posts, default 10)
+            post_id: ID of the post (delete_post)
+        """
         action = action.lower().replace("-", "_")
         if action == "post_text":
-            return self.post_text(text=text, **kwargs)
+            return self.post_text(text=text, **given(page_id=page_id), **kwargs)
         elif action == "post_image":
-            return self.post_image(text=text, **kwargs)
+            return self.post_image(
+                **given(text=text, image_url=image_url, image_path=image_path, page_id=page_id),
+                **kwargs
+            )
         elif action == "post_link":
-            return self.post_link(text=text, **kwargs)
+            return self.post_link(**given(text=text, link=link, page_id=page_id), **kwargs)
         elif action == "get_page_info":
-            return self.get_page_info()
+            return self.get_page_info(**given(page_id=page_id))
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                text=text, page_id=page_id, image_url=image_url, image_path=image_path, link=link,
+                video_url=video_url, video_path=video_path, title=title, limit=limit, post_id=post_id
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def post_text(self, text: str, page_id: str = "") -> Dict[str, Any]:

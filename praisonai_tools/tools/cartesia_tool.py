@@ -14,9 +14,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -35,12 +36,22 @@ class CartesiaTool(BaseTool):
     
     def run(
         self,
-        action: str = "speak",
+        action: Literal["speak", "list_voices"] = "speak",
         text: Optional[str] = None,
+        voice_id: Optional[str] = None,
+        output_path: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Cartesia action.
+
+        Args:
+            action: What to do.
+            text: Text to speak (speak)
+            voice_id: Voice ID, see list_voices (speak)
+            output_path: Path to save the audio file to (speak)
+        """
         if action == "speak":
-            return self.speak(text=text, **kwargs)
+            return self.speak(text=text, **given(voice_id=voice_id, output_path=output_path), **kwargs)
         elif action == "list_voices":
             return self.list_voices()
         return {"error": f"Unknown action: {action}"}

@@ -14,9 +14,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -35,14 +36,24 @@ class LumaLabsTool(BaseTool):
     
     def run(
         self,
-        action: str = "generate",
+        action: Literal["generate", "status"] = "generate",
         prompt: Optional[str] = None,
+        aspect_ratio: Optional[str] = None,
+        generation_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one LumaLabs action.
+
+        Args:
+            action: What to do.
+            prompt: Description of the video (generate)
+            aspect_ratio: Shape, for example 16:9 (generate, default 16:9)
+            generation_id: The id of a generate result (status)
+        """
         if action == "generate":
-            return self.generate(prompt=prompt, **kwargs)
+            return self.generate(prompt=prompt, **given(aspect_ratio=aspect_ratio), **kwargs)
         elif action == "status":
-            return self.get_status(generation_id=kwargs.get("generation_id"))
+            return self.get_status(generation_id=generation_id)
         return {"error": f"Unknown action: {action}"}
     
     def generate(self, prompt: str, aspect_ratio: str = "16:9") -> Dict[str, Any]:

@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ class ChromaTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "add", "delete", "get", "list_collections", "create_collection"] = "query",
         collection: Optional[str] = None,
         query_texts: Optional[List[str]] = None,
         query_embeddings: Optional[List[List[float]]] = None,
@@ -70,14 +71,32 @@ class ChromaTool(BaseTool):
         embeddings: Optional[List[List[float]]] = None,
         ids: Optional[List[str]] = None,
         n_results: int = 10,
+        metadatas: Optional[List[Dict]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Chroma action.
+
+        Args:
+            action: What to do.
+            collection: Collection name (all actions but list_collections)
+            query_texts: Texts to look for, or use query_embeddings (query)
+            query_embeddings: Embeddings to look for, or use query_texts (query)
+            documents: Texts to store (add)
+            embeddings: One embedding for each document (add)
+            ids: Document IDs (add, delete, get)
+            n_results: Most documents to return (query)
+            metadatas: One object of extra fields for each document (add)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":
             return self.query(collection=collection, query_texts=query_texts, query_embeddings=query_embeddings, n_results=n_results)
         elif action == "add":
-            return self.add(collection=collection, documents=documents, embeddings=embeddings, ids=ids, **kwargs)
+            return self.add(
+                collection=collection, documents=documents, embeddings=embeddings, ids=ids,
+                **given(metadatas=metadatas),
+                **kwargs
+            )
         elif action == "delete":
             return self.delete(collection=collection, ids=ids)
         elif action == "get":

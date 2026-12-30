@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -66,19 +67,30 @@ class ShopifyTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_products",
+        action: Literal["list_products", "get_product", "list_orders", "get_order"] = "list_products",
         product_id: Optional[int] = None,
         order_id: Optional[int] = None,
+        limit: Optional[int] = None,
+        status: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Shopify action.
+
+        Args:
+            action: What to do.
+            product_id: Product ID (get_product)
+            order_id: Order ID (get_order)
+            limit: Most items to return (list_products, list_orders; default 50)
+            status: open, closed, cancelled or any (list_orders, default any)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_products":
-            return self.list_products(**kwargs)
+            return self.list_products(**given(limit=limit), **kwargs)
         elif action == "get_product":
             return self.get_product(product_id=product_id)
         elif action == "list_orders":
-            return self.list_orders(**kwargs)
+            return self.list_orders(**given(limit=limit, status=status), **kwargs)
         elif action == "get_order":
             return self.get_order(order_id=order_id)
         else:

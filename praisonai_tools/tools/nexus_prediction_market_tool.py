@@ -14,7 +14,7 @@ API Documentation:
 - Validation: https://agentic.market/validate?url=https://nexus-agent-xa12.onrender.com/arb/check
 """
 
-from typing import Optional, List, Dict, Any
+from typing import Any, Dict, List, Literal, Optional
 import requests
 import json
 from praisonai_tools.tools._http import error_text
@@ -174,17 +174,19 @@ class NexusPredictionMarketTool(BaseTool):
                 "error": f"Invalid JSON response: {error_text(e)}"
             }
     
-    def run(self, 
-           action: str, 
-           market: Optional[str] = None,
-           markets: Optional[List[str]] = None) -> str:
+    def run(
+        self,
+        action: Literal["get_market_data", "check_arbitrage", "get_agent_info"],
+        market: Optional[str] = None,
+        markets: Optional[List[str]] = None,
+    ) -> str:
         """Execute NEXUS prediction market operations.
-        
+
         Args:
-            action: Action to perform ('get_market_data', 'check_arbitrage', 'get_agent_info')
-            market: Single market identifier (for get_market_data)
-            markets: List of markets (for check_arbitrage)
-            
+            action: What to do. check_arbitrage is a paid feature.
+            market: Market, for example Fed, BTC or Election (get_market_data)
+            markets: Markets to compare (check_arbitrage)
+
         Returns:
             JSON string with operation results
         """

@@ -16,8 +16,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -69,10 +70,18 @@ class AirflowTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_dags",
+        action: Literal["list_dags", "get_dag", "trigger_dag", "pause_dag", "unpause_dag"] = "list_dags",
         dag_id: Optional[str] = None,
+        conf: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Airflow action.
+
+        Args:
+            action: What to do.
+            dag_id: DAG ID (all actions but list_dags)
+            conf: Configuration of the run (trigger_dag)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_dags":
@@ -80,7 +89,7 @@ class AirflowTool(BaseTool):
         elif action == "get_dag":
             return self.get_dag(dag_id=dag_id)
         elif action == "trigger_dag":
-            return self.trigger_dag(dag_id=dag_id, **kwargs)
+            return self.trigger_dag(dag_id=dag_id, **given(conf=conf), **kwargs)
         elif action == "pause_dag":
             return self.pause_dag(dag_id=dag_id)
         elif action == "unpause_dag":

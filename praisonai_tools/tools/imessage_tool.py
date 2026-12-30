@@ -22,10 +22,11 @@ import os
 import logging
 import subprocess
 import platform
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from dataclasses import dataclass
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -138,26 +139,30 @@ class iMessageTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send", "check", "list_chats"] = "send",
         to: Optional[str] = None,
         message: Optional[str] = None,
+        service: Optional[str] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute iMessage action.
-        
+
         Args:
-            action: "send", "check", "list_chats"
-            to: Recipient phone number, email, or chat ID
-            message: Message text
+            action: What to do.
+            to: Phone number or email address (send)
+            message: Message text (send)
+            service: iMessage or SMS (send, default iMessage)
+            limit: Most chats to return (list_chats, default 20)
         """
         action = action.lower().replace("-", "_")
         
         if action == "send":
-            return self.send_message(to=to, message=message, **kwargs)
+            return self.send_message(to=to, message=message, **given(service=service), **kwargs)
         elif action == "check":
             return self.check_availability()
         elif action == "list_chats":
-            return self.list_chats(**kwargs)
+            return self.list_chats(**given(limit=limit), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
     

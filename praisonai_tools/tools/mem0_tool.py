@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -45,11 +45,18 @@ class Mem0Tool(BaseTool):
     
     def run(
         self,
-        action: str = "add",
+        action: Literal["add", "search", "get_all"] = "add",
         text: Optional[str] = None,
         user_id: str = "default",
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Mem0 action.
+
+        Args:
+            action: What to do.
+            text: Text to remember (add) or to look for (search)
+            user_id: User that the memories belong to
+        """
         action = action.lower().replace("-", "_")
         
         if action == "add":

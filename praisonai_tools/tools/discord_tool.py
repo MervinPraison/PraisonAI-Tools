@@ -21,8 +21,9 @@ Environment Variables:
 import os
 import re
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
 
@@ -84,30 +85,35 @@ class DiscordTool(BaseTool):
     
     def run(
         self,
-        action: str = "send_webhook",
+        action: Literal["send_webhook", "send_message", "get_channel", "list_guilds"] = "send_webhook",
         content: Optional[str] = None,
         channel_id: Optional[str] = None,
         webhook_url: Optional[str] = None,
         username: Optional[str] = None,
         embed: Optional[Dict] = None,
+        reply_to: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute Discord action.
-        
+
         Args:
-            action: "send_webhook", "send_message", "get_channel"
-            content: Message content
-            channel_id: Discord channel ID
-            webhook_url: Override webhook URL
-            username: Override webhook username
-            embed: Embed object for rich messages
+            action: What to do.
+            content: Message text (send_webhook, send_message)
+            channel_id: Channel ID (send_message, get_channel)
+            webhook_url: Webhook to use, if not the default one (send_webhook)
+            username: Name to show as the sender (send_webhook)
+            embed: Discord embed object (send_webhook, send_message)
+            reply_to: ID of the message to answer (send_message)
         """
         action = action.lower().replace("-", "_")
         
         if action == "send_webhook":
             return self.send_webhook(content=content, webhook_url=webhook_url, username=username, embed=embed)
         elif action == "send_message":
-            return self.send_message(channel_id=channel_id, content=content, embed=embed)
+            return self.send_message(
+                channel_id=channel_id, content=content, embed=embed,
+                **given(reply_to=reply_to)
+            )
         elif action == "get_channel":
             return self.get_channel(channel_id=channel_id)
         elif action == "list_guilds":

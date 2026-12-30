@@ -17,9 +17,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -67,19 +68,30 @@ class XTool(BaseTool):
     
     def run(
         self,
-        action: str = "post",
+        action: Literal["post", "search", "get_user"] = "post",
         text: Optional[str] = None,
         query: Optional[str] = None,
+        max_results: Optional[int] = None,
+        username: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one X action.
+
+        Args:
+            action: What to do.
+            text: Text of the post (post)
+            query: Search text (search)
+            max_results: Most posts to return (search, default 10)
+            username: User name without @ (get_user)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "post":
             return self.post(text=text)
         elif action == "search":
-            return self.search(query=query, **kwargs)
+            return self.search(query=query, **given(max_results=max_results), **kwargs)
         elif action == "get_user":
-            return self.get_user(username=kwargs.get("username"))
+            return self.get_user(username=username)
         else:
             return {"error": f"Unknown action: {action}"}
     

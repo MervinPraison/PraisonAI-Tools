@@ -19,9 +19,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -63,7 +64,10 @@ class GitHubTool(BaseTool):
     
     def run(
         self,
-        action: str = "search_repos",
+        action: Literal[
+            "search_repos", "list_repos", "get_repo", "list_issues", "get_issue",
+            "create_issue", "list_prs", "get_file", "list_branches",
+        ] = "search_repos",
         query: Optional[str] = None,
         repo: Optional[str] = None,
         title: Optional[str] = None,
@@ -71,8 +75,28 @@ class GitHubTool(BaseTool):
         path: Optional[str] = None,
         number: Optional[int] = None,
         limit: int = 10,
+        state: Optional[str] = None,
+        labels: Optional[List[str]] = None,
+        assignees: Optional[List[str]] = None,
+        ref: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one GitHub action.
+
+        Args:
+            action: What to do.
+            query: Search text (search_repos)
+            repo: Repository as owner/name (all actions but search_repos and list_repos)
+            title: Issue title (create_issue)
+            body: Issue text (create_issue)
+            path: File path in the repository (get_file)
+            number: Issue number (get_issue)
+            limit: Most items to return
+            state: open, closed or all (list_issues, list_prs; default open)
+            labels: Label names (create_issue)
+            assignees: User names to assign (create_issue)
+            ref: Branch, tag or commit (get_file)
+        """
         action = action.lower().replace("-", "_")
         if action == "search_repos":
             return self.search_repos(query=query, limit=limit)
@@ -81,15 +105,19 @@ class GitHubTool(BaseTool):
         elif action == "get_repo":
             return self.get_repo(repo=repo)
         elif action == "list_issues":
-            return self.list_issues(repo=repo, limit=limit)
+            return self.list_issues(repo=repo, limit=limit, **given(state=state))
         elif action == "get_issue":
             return self.get_issue(repo=repo, number=number)
         elif action == "create_issue":
-            return self.create_issue(repo=repo, title=title, body=body, **kwargs)
+            return self.create_issue(
+                repo=repo, title=title, body=body,
+                **given(labels=labels, assignees=assignees),
+                **kwargs
+            )
         elif action == "list_prs":
-            return self.list_pull_requests(repo=repo, limit=limit)
+            return self.list_pull_requests(repo=repo, limit=limit, **given(state=state))
         elif action == "get_file":
-            return self.get_file(repo=repo, path=path, **kwargs)
+            return self.get_file(repo=repo, path=path, **given(ref=ref), **kwargs)
         elif action == "list_branches":
             return self.list_branches(repo=repo)
         else:

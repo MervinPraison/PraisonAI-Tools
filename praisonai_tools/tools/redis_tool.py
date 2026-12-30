@@ -18,8 +18,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -74,18 +75,39 @@ class RedisTool(BaseTool):
     
     def run(
         self,
-        action: str = "get",
+        action: Literal[
+            "get", "set", "delete", "keys", "exists", "expire", "ttl", "hget", "hset",
+            "hgetall", "lpush", "lrange", "info",
+        ] = "get",
         key: Optional[str] = None,
         value: Optional[str] = None,
         pattern: str = "*",
+        ex: Optional[int] = None,
+        seconds: Optional[int] = None,
+        field: Optional[str] = None,
+        start: Optional[int] = None,
+        end: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[str]]:
+        """Run one Redis action.
+
+        Args:
+            action: What to do.
+            key: Key (all actions but keys and info)
+            value: Value (set, hset, lpush)
+            pattern: Pattern of the keys (keys)
+            ex: Seconds until the key expires (set)
+            seconds: Seconds until the key expires (expire, default 60)
+            field: Field of the hash (hget, hset)
+            start: First index (lrange, default 0)
+            end: Last index, -1 for the end of the list (lrange, default -1)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "get":
             return self.get(key=key)
         elif action == "set":
-            return self.set(key=key, value=value, **kwargs)
+            return self.set(key=key, value=value, **given(ex=ex), **kwargs)
         elif action == "delete":
             return self.delete(key=key)
         elif action == "keys":
@@ -93,19 +115,19 @@ class RedisTool(BaseTool):
         elif action == "exists":
             return self.exists(key=key)
         elif action == "expire":
-            return self.expire(key=key, seconds=kwargs.get("seconds", 60))
+            return self.expire(key=key, seconds=60 if seconds is None else seconds)
         elif action == "ttl":
             return self.ttl(key=key)
         elif action == "hget":
-            return self.hget(key=key, field=kwargs.get("field"))
+            return self.hget(key=key, field=field)
         elif action == "hset":
-            return self.hset(key=key, field=kwargs.get("field"), value=value)
+            return self.hset(key=key, field=field, value=value)
         elif action == "hgetall":
             return self.hgetall(key=key)
         elif action == "lpush":
             return self.lpush(key=key, value=value)
         elif action == "lrange":
-            return self.lrange(key=key, start=kwargs.get("start", 0), end=kwargs.get("end", -1))
+            return self.lrange(key=key, **given(start=start, end=end))
         elif action == "info":
             return self.info()
         else:

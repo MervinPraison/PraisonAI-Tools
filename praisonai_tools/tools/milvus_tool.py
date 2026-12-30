@@ -15,7 +15,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -59,13 +59,22 @@ class MilvusTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "insert", "list_collections", "get_collection_info"] = "search",
         collection: Optional[str] = None,
         vector: Optional[List[float]] = None,
         data: Optional[List[Dict]] = None,
         limit: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Milvus action.
+
+        Args:
+            action: What to do.
+            collection: Collection name (all actions but list_collections)
+            vector: Embedding to look for (search)
+            data: Rows to add (insert)
+            limit: Most rows to return (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":

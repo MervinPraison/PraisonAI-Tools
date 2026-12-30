@@ -24,9 +24,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -128,51 +129,97 @@ class JiraTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal[
+            "search", "get_issue", "create_issue", "update_issue", "add_comment",
+            "list_projects", "list_boards", "get_board", "get_board_configuration",
+            "get_board_issues", "get_backlog", "get_transitions", "transition_issue",
+            "move_issue", "list_sprints", "get_active_sprint",
+        ] = "search",
         jql: Optional[str] = None,
         issue_key: Optional[str] = None,
         project: Optional[str] = None,
         summary: Optional[str] = None,
         board_id: Optional[int] = None,
         state: str = "active",
+        description: Optional[str] = None,
+        issue_type: Optional[str] = None,
+        priority: Optional[str] = None,
+        assignee: Optional[str] = None,
+        status: Optional[str] = None,
+        comment: Optional[str] = None,
+        board_type: Optional[str] = None,
+        transition_id: Optional[str] = None,
+        transition_name: Optional[str] = None,
+        max_results: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Jira action.
+
+        Args:
+            action: What to do.
+            jql: JQL filter (search, get_board_issues)
+            issue_key: Issue key, for example KAN-1
+            project: Project key (create_issue, list_boards)
+            summary: Issue title (create_issue, update_issue)
+            board_id: Board ID (board, backlog and sprint actions)
+            state: active, future or closed (list_sprints)
+            description: Issue text (create_issue, update_issue; an empty text clears it)
+            issue_type: Issue type (create_issue, default Task)
+            priority: Priority name (create_issue)
+            assignee: Account to assign (create_issue)
+            status: Target status, for example Done (update_issue, move_issue)
+            comment: Comment text (add_comment, transition_issue)
+            board_type: kanban or scrum (list_boards)
+            transition_id: Transition ID, or use transition_name (transition_issue)
+            transition_name: Transition name, or use transition_id (transition_issue)
+            max_results: Most items to return (search, list_boards, get_board_issues, get_backlog; default 50)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(jql=jql)
+            return self.search(jql=jql, **given(max_results=max_results))
         elif action == "get_issue":
             return self.get_issue(issue_key=issue_key)
         elif action == "create_issue":
-            return self.create_issue(project=project, summary=summary, **kwargs)
+            return self.create_issue(
+                project=project, summary=summary,
+                **given(
+                    description=description, issue_type=issue_type, priority=priority, assignee=assignee
+                ),
+                **kwargs
+            )
         elif action == "update_issue":
-            return self.update_issue(issue_key=issue_key, **kwargs)
+            return self.update_issue(
+                issue_key=issue_key,
+                **given(summary=summary, description=description, status=status),
+                **kwargs
+            )
         elif action == "add_comment":
-            return self.add_comment(issue_key=issue_key, comment=kwargs.get("comment"))
+            return self.add_comment(issue_key=issue_key, comment=comment)
         elif action == "list_projects":
             return self.list_projects()
         # Kanban/Board actions
         elif action == "list_boards":
-            return self.list_boards(board_type=kwargs.get("board_type"))
+            return self.list_boards(board_type=board_type, project_key=project, **given(max_results=max_results))
         elif action == "get_board":
             return self.get_board(board_id=board_id)
         elif action == "get_board_configuration":
             return self.get_board_configuration(board_id=board_id)
         elif action == "get_board_issues":
-            return self.get_board_issues(board_id=board_id, jql=jql)
+            return self.get_board_issues(board_id=board_id, jql=jql, **given(max_results=max_results))
         elif action == "get_backlog":
-            return self.get_backlog(board_id=board_id)
+            return self.get_backlog(board_id=board_id, **given(max_results=max_results))
         elif action == "get_transitions":
             return self.get_transitions(issue_key=issue_key)
         elif action == "transition_issue":
             return self.transition_issue(
                 issue_key=issue_key,
-                transition_id=kwargs.get("transition_id"),
-                transition_name=kwargs.get("transition_name"),
-                comment=kwargs.get("comment")
+                transition_id=transition_id,
+                transition_name=transition_name,
+                comment=comment
             )
         elif action == "move_issue":
-            return self.move_issue(issue_key=issue_key, status=kwargs.get("status"))
+            return self.move_issue(issue_key=issue_key, status=status)
         # Sprint actions
         elif action == "list_sprints":
             return self.list_sprints(board_id=board_id, state=state)

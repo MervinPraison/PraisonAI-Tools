@@ -13,7 +13,7 @@ Usage:
 import math
 import logging
 from decimal import Decimal
-from typing import Any, Dict, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools import _expression
 from praisonai_tools.tools.base import BaseTool
@@ -38,13 +38,25 @@ class CalculatorTool(BaseTool):
     
     def run(
         self,
-        action: str = "evaluate",
-        expression: str = None,
-        a: float = None,
-        b: float = None,
-        n: int = None,
+        action: Literal[
+            "evaluate", "add", "subtract", "multiply", "divide", "power", "sqrt", "factorial",
+            "is_prime",
+        ] = "evaluate",
+        expression: Optional[str] = None,
+        a: Optional[float] = None,
+        b: Optional[float] = None,
+        n: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Calculator action.
+
+        Args:
+            action: What to do.
+            expression: Expression, for example 2 * (3 + 4) (evaluate)
+            a: First number (add, subtract, multiply, divide, power), or the number (sqrt)
+            b: Second number (add, subtract, multiply, divide, power)
+            n: Whole number (factorial, is_prime)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "evaluate":
@@ -60,7 +72,7 @@ class CalculatorTool(BaseTool):
         elif action == "power":
             return self.power(a=a, b=b)
         elif action == "sqrt":
-            return self.sqrt(n=a or n)
+            return self.sqrt(n=n if a is None else a)
         elif action == "factorial":
             answer = self.factorial(n=n)
             if _expression.is_long(answer.get("result", 0)):  # an agent gets the digits as text: str(int) refuses them

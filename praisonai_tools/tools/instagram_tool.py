@@ -16,9 +16,10 @@ Environment Variables:
 import os
 import time
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -49,11 +50,40 @@ class InstagramTool(BaseTool):
         self.account_id = account_id or os.getenv("INSTAGRAM_BUSINESS_ACCOUNT_ID")
         super().__init__()
 
-    def run(self, action: str = "post_image", **kwargs):
+    def run(
+        self,
+        action: Literal["post_image", "post_carousel", "post_reel", "get_media", "get_account_info"] = "post_image",
+        image_url: Optional[str] = None,
+        caption: Optional[str] = None,
+        location_id: Optional[str] = None,
+        user_tags: Optional[List[Dict]] = None,
+        image_urls: Optional[List[str]] = None,
+        video_url: Optional[str] = None,
+        share_to_feed: Optional[bool] = None,
+        limit: Optional[int] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one Instagram action.
+
+        Args:
+            action: What to do.
+            image_url: Public URL of the image (post_image)
+            caption: Caption (post_image, post_carousel, post_reel)
+            location_id: Location ID (post_image)
+            user_tags: People to tag: username, x and y each (post_image)
+            image_urls: Public URLs of 2 to 10 images (post_carousel)
+            video_url: Public URL of the video (post_reel)
+            share_to_feed: False to keep the reel out of the feed (post_reel)
+            limit: Most items to return, at most 100 (get_media, default 10)
+        """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                image_url=image_url, caption=caption, location_id=location_id, user_tags=user_tags,
+                image_urls=image_urls, video_url=video_url, share_to_feed=share_to_feed, limit=limit
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def post_image(

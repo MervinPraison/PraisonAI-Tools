@@ -19,7 +19,7 @@ Environment Variables:
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service
 from praisonai_tools.tools.base import BaseTool
@@ -84,12 +84,19 @@ class GoogleDocsTool(BaseTool):
 
     def run(
         self,
-        action: str = "read_document",
+        action: Literal["read_document", "create_document", "append_text"] = "read_document",
         document_id: Optional[str] = None,
         title: Optional[str] = None,
         text: str = "",
     ) -> Union[str, Dict[str, Any]]:
-        """Run "read_document", "create_document" or "append_text"."""
+        """Read, create or add to a Google document.
+
+        Args:
+            action: What to do.
+            document_id: ID or link of the document (read_document, append_text)
+            title: Title of the new document (create_document)
+            text: Text of the new document (create_document), or the text to add at the end (append_text)
+        """
         action = action.lower().replace("-", "_")
         if action == "read_document":
             return self.read_document(document_id)

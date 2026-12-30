@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -87,31 +88,64 @@ class LinearTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_issues",
+        action: Literal[
+            "list_issues", "get_issue", "create_issue", "update_issue", "add_comment",
+            "list_teams", "list_cycles", "list_issue_states",
+        ] = "list_issues",
         issue_id: Optional[str] = None,
         title: Optional[str] = None,
+        limit: Optional[int] = None,
+        team_id: Optional[str] = None,
+        description: Optional[str] = None,
+        state_id: Optional[str] = None,
+        priority: Optional[int] = None,
+        assignee_id: Optional[str] = None,
+        body: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Linear action.
+
+        Args:
+            action: What to do. list_issue_states gives the IDs for state_id.
+            issue_id: Issue ID (get_issue, update_issue, add_comment)
+            title: Issue title (create_issue, update_issue)
+            limit: Most items to return (list_issues default 20, list_cycles default 10)
+            team_id: Team ID (create_issue, list_cycles, list_issue_states)
+            description: Issue text (create_issue, update_issue)
+            state_id: Workflow state ID (update_issue)
+            priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low (update_issue)
+            assignee_id: User ID to assign (update_issue)
+            body: Comment text (add_comment)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_issues":
-            return self.list_issues(**kwargs)
+            return self.list_issues(**given(limit=limit), **kwargs)
         elif action == "get_issue":
             return self.get_issue(issue_id=issue_id)
         elif action == "create_issue":
-            return self.create_issue(title=title, **kwargs)
+            return self.create_issue(
+                title=title,
+                **given(team_id=team_id, description=description),
+                **kwargs
+            )
         elif action == "update_issue":
-            if title is not None:
-                kwargs.setdefault("title", title)
-            return self.update_issue(issue_id=issue_id, **kwargs)
+            return self.update_issue(
+                issue_id=issue_id,
+                **given(
+                    title=title, description=description, state_id=state_id, priority=priority,
+                    assignee_id=assignee_id
+                ),
+                **kwargs
+            )
         elif action == "add_comment":
-            return self.add_comment(issue_id=issue_id, **kwargs)
+            return self.add_comment(issue_id=issue_id, **given(body=body), **kwargs)
         elif action == "list_teams":
             return self.list_teams()
         elif action == "list_cycles":
-            return self.list_cycles(**kwargs)
+            return self.list_cycles(**given(team_id=team_id, limit=limit), **kwargs)
         elif action == "list_issue_states":
-            return self.list_issue_states(**kwargs)
+            return self.list_issue_states(**given(team_id=team_id), **kwargs)
         else:
             return {"error": f"Unknown action: {action}"}
     

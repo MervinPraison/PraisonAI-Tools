@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -29,11 +29,18 @@ class YFinanceTool(BaseTool):
     
     def run(
         self,
-        action: str = "get_stock",
+        action: Literal["get_stock", "get_history", "get_info", "get_news"] = "get_stock",
         symbol: Optional[str] = None,
         period: str = "1mo",
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one YFinance action.
+
+        Args:
+            action: What to do.
+            symbol: Ticker, for example AAPL
+            period: Time span, for example 5d, 1mo or 1y (get_history)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "get_stock":

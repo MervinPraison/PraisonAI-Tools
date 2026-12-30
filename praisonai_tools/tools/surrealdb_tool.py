@@ -18,7 +18,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
@@ -51,18 +51,28 @@ class SurrealDBTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "create", "select"] = "query",
         sql: Optional[str] = None,
+        table: Optional[str] = None,
+        data: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one SurrealDB action.
+
+        Args:
+            action: What to do.
+            sql: SurrealQL statement (query)
+            table: Table name (create, select)
+            data: Fields of the record (create)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":
             return self.query(sql=sql)
         elif action == "create":
-            return self.create(table=kwargs.get("table"), data=kwargs.get("data"))
+            return self.create(table=table, data=data)
         elif action == "select":
-            return self.select(table=kwargs.get("table"))
+            return self.select(table=table)
         else:
             return {"error": f"Unknown action: {action}"}
     

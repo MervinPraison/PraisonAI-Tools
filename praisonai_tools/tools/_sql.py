@@ -7,7 +7,7 @@ import re
 import threading
 import weakref
 from contextlib import contextmanager, suppress
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -120,14 +120,19 @@ def identifier(name: str, quote: str = '"') -> str:
     return name
 
 
-# No docstring: BaseTool would read it into the tool schema.
 # Each tool binds this itself, because BaseTool.validate_class() looks for run() on the class.
 def run(
     self,
-    action: str = "query",
+    action: Literal["query", "execute", "list_tables"] = "query",
     sql: Optional[str] = None,
     **kwargs
 ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+    """Run one action of the database tool.
+
+    Args:
+        action: What to do. query only reads; execute runs a statement that changes data.
+        sql: One SQL statement (query, execute)
+    """
     action = action.lower().replace("-", "_")
     
     if action == "query":

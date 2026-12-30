@@ -21,9 +21,10 @@ Setup:
 import os
 import logging
 import uuid
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from dataclasses import dataclass
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -168,32 +169,63 @@ class SignalTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send", "send_typing", "send_receipt", "check", "list_groups", "send_reaction"] = "send",
         to: Optional[str] = None,
         message: Optional[str] = None,
+        media_url: Optional[str] = None,
+        text_mode: Optional[str] = None,
+        stop: Optional[bool] = None,
+        target_timestamp: Optional[int] = None,
+        receipt_type: Optional[str] = None,
+        emoji: Optional[str] = None,
+        target_author: Optional[str] = None,
+        remove: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute Signal action.
-        
+
         Args:
-            action: "send", "send_typing", "send_receipt", "check", "list_groups"
-            to: Recipient phone number or group ID
-            message: Message text
+            action: What to do.
+            to: Phone number or group ID
+            message: Message text (send)
+            media_url: URL of an attachment (send)
+            text_mode: markdown or plain (send, default markdown)
+            stop: True to end the typing sign (send_typing)
+            target_timestamp: Timestamp of the message meant (send_receipt, send_reaction)
+            receipt_type: read or viewed (send_receipt, default read)
+            emoji: Emoji to react with (send_reaction)
+            target_author: Phone number of the author of that message (send_reaction)
+            remove: True to take the reaction back (send_reaction)
         """
         action = action.lower().replace("-", "_")
         
         if action == "send":
-            return self.send_message(to=to, message=message, **kwargs)
+            return self.send_message(
+                to=to, message=message,
+                **given(media_url=media_url, text_mode=text_mode),
+                **kwargs
+            )
         elif action == "send_typing":
-            return self.send_typing(to=to, **kwargs)
+            return self.send_typing(to=to, **given(stop=stop), **kwargs)
         elif action == "send_receipt":
-            return self.send_read_receipt(to=to, **kwargs)
+            return self.send_read_receipt(
+                to=to,
+                **given(target_timestamp=target_timestamp, receipt_type=receipt_type),
+                **kwargs
+            )
         elif action == "check":
             return self.check_connection()
         elif action == "list_groups":
             return self.list_groups()
         elif action == "send_reaction":
-            return self.send_reaction(to=to, **kwargs)
+            return self.send_reaction(
+                to=to,
+                **given(
+                    emoji=emoji, target_author=target_author, target_timestamp=target_timestamp,
+                    remove=remove
+                ),
+                **kwargs
+            )
         else:
             return {"error": f"Unknown action: {action}"}
     

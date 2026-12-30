@@ -16,7 +16,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service
 from praisonai_tools.tools.base import BaseTool
@@ -56,12 +56,20 @@ class GoogleSheetsTool(BaseTool):
     
     def run(
         self,
-        action: str = "read",
+        action: Literal["read", "write", "append"] = "read",
         spreadsheet_id: Optional[str] = None,
         range_name: Optional[str] = None,
         values: Optional[List[List]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[List]]:
+        """Run one Google Sheets action.
+
+        Args:
+            action: What to do. write replaces the cells of the range, append adds rows after it.
+            spreadsheet_id: Spreadsheet ID from its URL
+            range_name: Range in A1 notation, for example Sheet1!A1:C10
+            values: Rows of cell values (write, append)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "read":

@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide, http_error
 
@@ -73,13 +74,26 @@ class TrelloTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_boards",
+        action: Literal[
+            "list_boards", "get_board", "list_lists", "list_cards", "create_card", "get_card",
+        ] = "list_boards",
         board_id: Optional[str] = None,
         list_id: Optional[str] = None,
         card_id: Optional[str] = None,
         name: Optional[str] = None,
+        desc: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Trello action.
+
+        Args:
+            action: What to do.
+            board_id: Board ID (get_board, list_lists)
+            list_id: List ID (list_cards, create_card)
+            card_id: Card ID (get_card)
+            name: Card title (create_card)
+            desc: Card text (create_card)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_boards":
@@ -91,7 +105,7 @@ class TrelloTool(BaseTool):
         elif action == "list_cards":
             return self.list_cards(list_id=list_id)
         elif action == "create_card":
-            return self.create_card(list_id=list_id, name=name, **kwargs)
+            return self.create_card(list_id=list_id, name=name, **given(desc=desc), **kwargs)
         elif action == "get_card":
             return self.get_card(card_id=card_id)
         else:

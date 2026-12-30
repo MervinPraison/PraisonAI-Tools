@@ -18,9 +18,10 @@ Environment Variables:
 import os
 import re
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -114,26 +115,48 @@ class GmailTool(BaseTool):
     
     def run(
         self,
-        action: str = "list",
+        action: Literal[
+            "list", "get", "send", "search", "archive", "label", "mark_read", "draft", "reply", "trash",
+        ] = "list",
+        message_id: Optional[str] = None,
+        label: Optional[str] = None,
+        max_results: Optional[int] = None,
+        to: Optional[str] = None,
+        subject: Optional[str] = None,
+        body: Optional[str] = None,
+        query: Optional[str] = None,
+        draft: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Gmail action.
+
+        Args:
+            action: What to do. label adds a label, trash moves to the bin, draft saves without sending,
+                reply answers inside the thread.
+            message_id: ID of the email (get, archive, label, mark_read, reply, trash)
+            label: Label name to add (label), or label ID to list (list, default INBOX)
+            max_results: Most emails to return (list, search; default 10)
+            to: Recipient address (send, draft)
+            subject: Subject line (send, draft)
+            body: Plain text of the email (send, draft, reply)
+            query: Gmail search, for example from:anna is:unread (search)
+            draft: False sends the answer at once instead of saving it as a draft (reply, default True)
+        """
         action = action.lower().replace("-", "_")
         
         actions = {
-            "list": lambda: self.list_emails(**kwargs),
-            "get": lambda: self.get_email(message_id=kwargs.get("message_id")),
-            "send": lambda: self.send_email(**kwargs),
-            "search": lambda: self.search_emails(**kwargs),
-            "archive": lambda: self.archive_email(message_id=kwargs.get("message_id")),
+            "list": lambda: self.list_emails(**given(max_results=max_results, label=label), **kwargs),
+            "get": lambda: self.get_email(message_id=message_id),
+            "send": lambda: self.send_email(**given(to=to, subject=subject, body=body), **kwargs),
+            "search": lambda: self.search_emails(query=query, **given(max_results=max_results), **kwargs),
+            "archive": lambda: self.archive_email(message_id=message_id),
             "label": lambda: self.label_email(
-                message_id=kwargs.get("message_id"), label=kwargs.get("label")
+                message_id=message_id, label=label
             ),
-            "mark_read": lambda: self.mark_read(message_id=kwargs.get("message_id")),
-            "draft": lambda: self.draft_email(**kwargs),
-            "reply": lambda: self.reply_email(
-                message_id=kwargs.get("message_id"), body=kwargs.get("body"), draft=kwargs.get("draft", True)
-            ),
-            "trash": lambda: self.trash_email(message_id=kwargs.get("message_id")),
+            "mark_read": lambda: self.mark_read(message_id=message_id),
+            "draft": lambda: self.draft_email(**given(to=to, subject=subject, body=body), **kwargs),
+            "reply": lambda: self.reply_email(message_id=message_id, body=body, **given(draft=draft)),
+            "trash": lambda: self.trash_email(message_id=message_id),
         }
         
         handler = actions.get(action)

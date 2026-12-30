@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -68,17 +69,28 @@ class DaytonaTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_workspaces",
+        action: Literal["list_workspaces", "create_workspace", "delete_workspace"] = "list_workspaces",
+        name: Optional[str] = None,
+        repository: Optional[str] = None,
+        workspace_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Daytona action.
+
+        Args:
+            action: What to do.
+            name: Name of the new workspace (create_workspace)
+            repository: Git repository URL (create_workspace)
+            workspace_id: Workspace ID (delete_workspace)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_workspaces":
             return self.list_workspaces()
         elif action == "create_workspace":
-            return self.create_workspace(**kwargs)
+            return self.create_workspace(**given(name=name, repository=repository), **kwargs)
         elif action == "delete_workspace":
-            return self.delete_workspace(workspace_id=kwargs.get("workspace_id"))
+            return self.delete_workspace(workspace_id=workspace_id)
         else:
             return {"error": f"Unknown action: {action}"}
     

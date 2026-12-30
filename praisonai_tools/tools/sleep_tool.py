@@ -11,7 +11,7 @@ Usage:
 
 import logging
 import time
-from typing import Any, Dict, Union
+from typing import Any, Dict, Literal, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -27,10 +27,16 @@ class SleepTool(BaseTool):
     
     def run(
         self,
-        action: str = "wait",
+        action: Literal["wait"] = "wait",
         seconds: float = 1.0,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Sleep action.
+
+        Args:
+            action: What to do.
+            seconds: Seconds to wait
+        """
         if action == "wait":
             return self.wait(seconds=seconds)
         return {"error": f"Unknown action: {action}"}
