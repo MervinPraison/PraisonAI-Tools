@@ -16,6 +16,9 @@ Usage:
     # Create a page
     notion.create_page(parent_id="...", title="New Page", content="Hello!")
 
+    # Create a database
+    notion.create_database(parent_id="...", title="Tasks", columns={"Due": "date", "Stage": ["To do", "Done"]})
+
 Environment Variables:
     NOTION_API_KEY: Notion Integration Token (Internal Integration)
 """
@@ -56,13 +59,23 @@ def _property_value(prop: Dict[str, Any]) -> Any:
     return value
 
 
+def _column(kind: Any) -> Dict[str, Any]:
+    """Return the Notion definition of a column from its type, its choices or its definition."""
+    if isinstance(kind, str):
+        return {kind: {}}
+    if isinstance(kind, (list, tuple)):
+        return {"select": {"options": [{"name": str(choice)} for choice in kind]}}
+    return kind
+
+
 class NotionTool(BaseTool):
     """Tool for interacting with Notion."""
     
     name = "notion"
-    description = "Interact with Notion - search, read page content, create pages, add and change blocks, query databases."
+    description = "Interact with Notion - search, read page content, create pages, add, change and delete blocks, create and query databases."
     approval_actions = {
         "create_page": "medium", "append_blocks": "medium", "update_block": "high",
+        "delete_block": "high", "create_database": "medium",
         "search": None, "get_page": None, "get_page_content": None, "get_block_children": None,
         "query_database": None, "get_database": None,
     }
@@ -105,6 +118,8 @@ class NotionTool(BaseTool):
                 response = requests.post(url, headers=headers, json=data or {}, timeout=10)
             elif method == "PATCH":
                 response = requests.patch(url, headers=headers, json=data or {}, timeout=10)
+            elif method == "DELETE":
+                response = requests.delete(url, headers=headers, timeout=10)
             else:
                 return {"error": f"Unsupported method: {method}"}
             
@@ -122,7 +137,7 @@ class NotionTool(BaseTool):
         self,
         action: Literal[
             "search", "get_page", "get_page_content", "get_block_children", "create_page", "append_blocks",
-            "update_block", "query_database", "get_database",
+            "update_block", "delete_block", "query_database", "get_database", "create_database",
         ] = "search",
         query: Optional[str] = None,
         page_id: Optional[str] = None,
@@ -139,6 +154,8 @@ class NotionTool(BaseTool):
         filter_obj: Optional[Dict[str, Any]] = None,
         sorts: Optional[List[Dict[str, Any]]] = None,
         limit: Optional[int] = None,
+        columns: Optional[Dict[str, Any]] = None,
+        properties: Optional[Dict[str, Any]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute Notion action.
@@ -148,11 +165,13 @@ class NotionTool(BaseTool):
             query: Words to search for (search)
             page_id: Page ID (get_page, get_page_content)
             database_id: Database ID (query_database, get_database)
-            parent_id: Page or database that gets the new page (create_page)
-            title: Title of the new page (create_page)
+            parent_id: Page or database that gets the new page (create_page), or page that gets the new
+                database (create_database)
+            title: Title of the new page or database (create_page, create_database)
             content: Text of the new page (create_page), the text to append (append_blocks), or the new
                 text of the block (update_block)
-            block_id: Block to read, append to or update. A page ID works too, except for update_block
+            block_id: Block to read, append to, update or delete. A page ID works too for reading and
+                appending
             checked: Tick or untick a to-do (update_block)
             block_type: Type of the block, such as heading_2. It is looked up when left out (update_block)
             include_nested: False reads only the top level of a page (get_page_content)
@@ -161,6 +180,9 @@ class NotionTool(BaseTool):
             filter_obj: Notion filter object (query_database)
             sorts: Notion sort objects (query_database)
             limit: Most results (search default 10, query_database and get_block_children default 100)
+            columns: Columns by name, each a type such as "date", a list of choices, or a Notion property
+                definition (create_database)
+            properties: Notion property values of the new row, for a page in a database (create_page)
         """
         action = action.lower().replace("-", "_")
         
@@ -172,7 +194,8 @@ class NotionTool(BaseTool):
             return self.get_page_content(page_id=page_id, **given(include_nested=include_nested))
         elif action == "create_page":
             return self.create_page(
-                parent_id=parent_id, title=title, content=content, **given(parent_type=parent_type)
+                parent_id=parent_id, title=title, content=content,
+                **given(parent_type=parent_type, properties=properties)
             )
         elif action == "query_database":
             return self.query_database(
@@ -190,6 +213,10 @@ class NotionTool(BaseTool):
             return self.update_block(
                 block_id=block_id, text=kwargs.get("text", content), checked=checked, block_type=block_type,
             )
+        elif action == "delete_block":
+            return self.delete_block(block_id=block_id)
+        elif action == "create_database":
+            return self.create_database(parent_id=parent_id, title=title, columns=columns)
         else:
             return {"error": f"Unknown action: {action}"}
 
@@ -408,12 +435,26 @@ class NotionTool(BaseTool):
             return result
         return {"success": True, "id": result.get("id"), "type": result.get("type")}
 
+    def delete_block(self, block_id: str) -> Dict[str, Any]:
+        """Move a block, and all blocks in it, to the trash of Notion.
+
+        Notion also takes the ID of a page or a database here and moves all of
+        it to the trash. It can be restored in Notion.
+        """
+        if not block_id:
+            return {"error": "block_id is required"}
+        result = self._request("DELETE", f"blocks/{block_id}")
+        if "error" in result:
+            return result
+        return {"success": True, "id": result.get("id"), "type": result.get("type")}
+
     def create_page(
         self,
         parent_id: str,
         title: str,
         content: Optional[str] = None,
         parent_type: str = "page",
+        properties: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Create a new page.
         
@@ -422,6 +463,8 @@ class NotionTool(BaseTool):
             title: Page title
             content: Page content (plain text)
             parent_type: "page" or "database"
+            properties: More Notion property values, for a page in a database, for
+                example {"Due": {"date": {"start": "2027-01-05"}}}
             
         Returns:
             Created page info
@@ -434,18 +477,18 @@ class NotionTool(BaseTool):
         # Build parent reference
         if parent_type == "database":
             parent = {"database_id": parent_id}
-            properties = {
+            values = {
                 "Name": {"title": [{"text": {"content": title}}]}
             }
         else:
             parent = {"page_id": parent_id}
-            properties = {
+            values = {
                 "title": {"title": [{"text": {"content": title}}]}
             }
         
         data = {
             "parent": parent,
-            "properties": properties,
+            "properties": {**values, **(properties or {})},
         }
         
         # Add content as children blocks
@@ -463,6 +506,42 @@ class NotionTool(BaseTool):
             "url": result.get("url"),
         }
     
+    def create_database(
+        self,
+        parent_id: str,
+        title: str,
+        columns: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Create a database in a page.
+
+        Args:
+            parent_id: Page that gets the database
+            title: Title of the database
+            columns: Columns by name. Each is a type ("rich_text", "number", "date",
+                "checkbox", "url", "people", ...), a list of choices, or a property
+                definition as Notion writes it. Notion needs one title column, so
+                "Name" is added when there is none.
+
+        Returns:
+            Dict with id and url, or an error dict
+        """
+        if not parent_id:
+            return {"error": "parent_id is required"}
+        if not title:
+            return {"error": "title is required"}
+
+        properties = {name: _column(kind) for name, kind in (columns or {}).items()}
+        if not any("title" in definition for definition in properties.values()):
+            properties = {**properties, "Name": {"title": {}}}
+        result = self._request("POST", "databases", {
+            "parent": {"type": "page_id", "page_id": parent_id},
+            "title": notion_blocks.text_runs(title),
+            "properties": properties,
+        })
+        if "error" in result:
+            return result
+        return {"success": True, "id": result.get("id"), "url": result.get("url")}
+
     def query_database(
         self,
         database_id: str,
@@ -583,3 +662,21 @@ def update_notion_block(
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:
     """Create a Notion page."""
     return NotionTool().create_page(parent_id=parent_id, title=title, content=content)
+
+
+def delete_notion_block(block_id: str) -> Dict[str, Any]:
+    """Move a Notion block, and all blocks in it, to the trash of Notion."""
+    return NotionTool().delete_block(block_id=block_id)
+
+
+def create_notion_database(
+    parent_id: str, title: str, columns: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    """Create a Notion database in a page.
+
+    Args:
+        parent_id: Page that gets the database
+        title: Title of the database
+        columns: Columns by name, each a type such as "date" or a list of choices
+    """
+    return NotionTool().create_database(parent_id=parent_id, title=title, columns=columns)

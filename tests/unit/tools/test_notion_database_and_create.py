@@ -40,6 +40,43 @@ def test_query_reads_past_the_first_100_rows(notion):
     ]
 
 
+def test_create_database_takes_types_choices_and_definitions(notion):
+    notion.replies = [{"id": "db1", "url": "u"}]
+    relation = {"relation": {"database_id": "other", "single_property": {}}}
+    out = notion.run(action="create_database", parent_id="p1", title="Tasks",
+                     columns={"Due": "date", "Stage": ["To do", "Done"], "Project": relation})
+    assert out == {"success": True, "id": "db1", "url": "u"}
+    sent = notion.sent[0]
+    assert sent["parent"] == {"type": "page_id", "page_id": "p1"}
+    assert sent["title"][0]["text"]["content"] == "Tasks"
+    assert sent["properties"] == {
+        "Due": {"date": {}},
+        "Stage": {"select": {"options": [{"name": "To do"}, {"name": "Done"}]}},
+        "Project": relation,
+        "Name": {"title": {}},
+    }
+
+
+def test_create_database_keeps_the_given_title_column(notion):
+    notion.replies = [{"id": "db1"}]
+    notion.create_database("p1", "Tasks", {"Task": "title"})
+    assert notion.sent[0]["properties"] == {"Task": {"title": {}}}
+
+
+def test_create_database_needs_a_page_and_a_title(notion):
+    assert "parent_id" in notion.create_database("", "Tasks")["error"]
+    assert "title" in notion.create_database("p1", "")["error"]
+    assert notion.sent == []
+
+
+def test_a_new_row_takes_property_values(notion):
+    notion.replies = [{"id": "r1"}]
+    due = {"date": {"start": "2027-01-05"}}
+    notion.run(action="create_page", parent_id="db1", parent_type="database", title="Ship", properties={"Due": due})
+    properties = notion.sent[0]["properties"]
+    assert properties["Due"] == due and properties["Name"]["title"][0]["text"]["content"] == "Ship"
+
+
 @pytest.mark.parametrize("cursor", [None, "same"])
 def test_query_stops_when_the_cursor_does_not_move(notion, cursor):
     notion.replies = [_rows(0, 1, has_more=True, next_cursor=cursor) for _ in range(3)]

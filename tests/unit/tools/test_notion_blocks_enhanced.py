@@ -223,3 +223,22 @@ def test_update_refuses_what_notion_cannot_do(notion):
     assert "to_do" in notion.update_block("b1", checked=True, block_type="paragraph")["error"]
     assert "error" in notion.update_block("b1")
     assert notion.sent == []
+
+
+def test_delete_block():
+    tool = NotionTool(api_key="x")
+    with patch("requests.delete", return_value=_resp({"id": "b1", "type": "paragraph", "archived": True})) as delete:
+        assert tool.run(action="delete_block", block_id="b1") == {"success": True, "id": "b1", "type": "paragraph"}
+        assert "block_id" in tool.delete_block("")["error"]
+    assert delete.call_count == 1 and delete.call_args.args[0].endswith("/v1/blocks/b1")
+
+
+def test_delete_block_reports_a_refusal():
+    with patch("requests.delete", return_value=_resp({"message": "Can't edit block that is archived."}, 400)):
+        assert NotionTool(api_key="x").delete_block("b1") == {"error": "Can't edit block that is archived."}
+
+
+def test_a_page_id_is_not_deleted_in_place_of_a_block():
+    with patch("requests.delete") as delete:
+        assert "block_id" in NotionTool(api_key="x").run(action="delete_block", page_id="p1")["error"]
+    delete.assert_not_called()
