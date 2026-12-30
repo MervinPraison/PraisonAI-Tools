@@ -4,12 +4,15 @@ On a server, set GOOGLE_SERVICE_ACCOUNT_FILE to a service account key and no
 browser is needed. GOOGLE_SERVICE_ACCOUNT_SUBJECT optionally names the user to
 act for (needs domain-wide delegation; Gmail always needs it). Otherwise the
 tools use the browser sign-in with credentials.json and save a token file.
+Without any of these files they use the application default credentials, which
+Google Cloud gives to the programs it runs.
 A tool that has its own sign-in files set keeps using them.
 """
 
 import json
 import os
-from typing import Any, List
+import re
+from typing import Any, List, Optional
 
 from praisonai_tools.tools._token_file import save_token_file
 
@@ -69,6 +72,9 @@ def build_google_service(
             creds.refresh(Request())
         else:
             if not os.path.exists(credentials_file):
+                creds = _default_credentials(scopes) if use_service_account else None
+                if creds:
+                    return build(api, version, credentials=creds)
                 raise ValueError(
                     f"Credentials file not found: {credentials_file}. On a server, set "
                     "GOOGLE_SERVICE_ACCOUNT_FILE to a service account key instead."
@@ -81,3 +87,36 @@ def build_google_service(
         save_token_file(token_file, creds.to_json())
 
     return build(api, version, credentials=creds)
+
+
+def _default_credentials(scopes: List[str]) -> Optional[Any]:
+    """Return the application default credentials, or None where there are none."""
+    if os.getenv("GOOGLE_SERVICE_ACCOUNT_SUBJECT"):
+        # They cannot act for a user, and must not quietly act as themselves.
+        return None
+    import google.auth
+    from google.auth.exceptions import DefaultCredentialsError
+
+    try:
+        return google.auth.default(scopes=scopes)[0]
+    except DefaultCredentialsError:
+        return None
+
+
+def google_error(error: Exception, scope: str) -> str:
+    """Return the text of a Google API error, and what to do about the common ones."""
+    text = str(error)
+    if "insufficient authentication scopes" in text or "ACCESS_TOKEN_SCOPE_INSUFFICIENT" in text:
+        text += f". The sign-in does not include the scope {scope}. Allow it, then sign in again"
+    elif "do not have storage quota" in text:
+        text += (
+            ". A service account cannot own Drive files. Pass folder_id with a folder in a shared drive, "
+            "or set GOOGLE_SERVICE_ACCOUNT_SUBJECT to the user it acts for"
+        )
+    return text
+
+
+def drive_folder_id(folder: str) -> str:
+    """Return the ID of a Drive folder from its ID or its link."""
+    match = re.search(r"/folders/([\w-]+)", folder)
+    return match.group(1) if match else folder

@@ -34,7 +34,7 @@ class FakeCreds:
 @pytest.fixture
 def google(monkeypatch, tmp_path):
     """Install fake Google libraries; ``google.consents`` lists browser sign-ins."""
-    state = SimpleNamespace(consents=[], prompts=[])
+    state = SimpleNamespace(consents=[], prompts=[], cloud=False)
 
     class Flow:
         @classmethod
@@ -52,9 +52,18 @@ def google(monkeypatch, tmp_path):
     class ServiceAccount:
         from_service_account_file = staticmethod(lambda path, scopes: FakeCreds("service", scopes))
 
+    class NoDefault(Exception):
+        pass
+
+    def default(scopes):
+        if not state.cloud:
+            raise NoDefault
+        return FakeCreds("default", scopes), "project"
+
     fakes = {
         "google": {},
-        "google.auth": {},
+        "google.auth": {"default": default},
+        "google.auth.exceptions": {"DefaultCredentialsError": NoDefault},
         "google.auth.transport": {},
         "google.auth.transport.requests": {"Request": object},
         "google.oauth2": {"service_account": SimpleNamespace(Credentials=ServiceAccount)},
@@ -68,6 +77,7 @@ def google(monkeypatch, tmp_path):
         module = ModuleType(name)
         vars(module).update(attrs)
         monkeypatch.setitem(sys.modules, name, module)
+    sys.modules["google"].auth = sys.modules["google.auth"]
     for var in ("GOOGLE_SERVICE_ACCOUNT_FILE", "GOOGLE_SERVICE_ACCOUNT_SUBJECT",
                 "GMAIL_CREDENTIALS_FILE", "GMAIL_TOKEN_FILE", "GOOGLE_CALENDAR_CREDENTIALS",
                 "GOOGLE_CALENDAR_TOKEN", "GOOGLE_DOCS_CREDENTIALS", "GOOGLE_DOCS_TOKEN",
@@ -146,3 +156,36 @@ def test_missing_libraries_name_the_extra(monkeypatch):
 def test_catalogue_lists_the_extra():
     extras = {e.name: e.extras for e in list_tools()}
     assert all(extras[tool.__name__] == ("google-workspace",) for tool in TOOLS)
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_on_google_cloud_no_file_is_needed(google, tmp_path, tool):
+    (tmp_path / "credentials.json").unlink()
+    google.cloud = True
+    assert tool().service.kind == "default"
+    assert google.consents == []
+
+
+def test_default_credentials_come_last(google, monkeypatch, tmp_path):
+    google.cloud = True
+    assert GmailTool().service.kind == "browser"
+    (tmp_path / "credentials.json").unlink()
+    (tmp_path / "token.json").unlink()
+    with pytest.raises(ValueError, match="missing.json"):  # a file named for the tool is not replaced
+        GmailTool(credentials_file="missing.json").service
+    monkeypatch.setenv("GOOGLE_SERVICE_ACCOUNT_SUBJECT", "ann@example.com")
+    with pytest.raises(ValueError, match="GOOGLE_SERVICE_ACCOUNT_FILE"):  # they cannot act for a user
+        GmailTool().service
+
+
+def test_without_any_credentials_the_error_says_what_to_set(google, tmp_path):
+    (tmp_path / "credentials.json").unlink()
+    with pytest.raises(ValueError, match="GOOGLE_SERVICE_ACCOUNT_FILE"):
+        GmailTool().service
+
+
+def test_a_folder_for_new_documents_adds_drive_to_the_same_sign_in(google):
+    docs = GoogleDocsTool()
+    docs.service
+    assert set(docs.drive.scopes) == {AUTH + "documents", AUTH + "drive"}
+    assert GoogleDocsTool().service.kind == "saved"
