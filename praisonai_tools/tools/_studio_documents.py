@@ -124,7 +124,24 @@ def whiteboard_update(board_id: str, item_id: str, *, scope: str, **fields: Any)
         item = next((i for i in board["items"] if i.get("id") == item_id), None)
         if item is None:
             raise KeyError(f"item not found: {item_id}")
-        for key in ("text", "x", "y", "w", "h", "color", "shape"):
+        if item.get("type") == "arrow":
+            if "text" in fields:
+                label = str(fields["text"] if fields["text"] is not None else "").strip()
+                if label:
+                    item["label"] = label[:500]
+                else:
+                    item.pop("label", None)
+            if "label" in fields:
+                label = str(fields["label"] if fields["label"] is not None else "").strip()
+                if label:
+                    item["label"] = label[:500]
+                else:
+                    item.pop("label", None)
+        else:
+            for key in ("text", "x", "y", "w", "h", "color", "shape"):
+                if key in fields and fields[key] is not None:
+                    item[key] = fields[key]
+        for key in ("x", "y", "w", "h", "color", "shape"):
             if key in fields and fields[key] is not None:
                 item[key] = fields[key]
         doc = json.loads(json.dumps(board))
@@ -589,6 +606,11 @@ def _range_values(token: str, cell) -> List[Any]:
     return out
 
 
+_SHEET_ERROR_TOKENS = frozenset(
+    {"#ERR", "#CYCLE", "#DIV/0", "#VALUE", "#NAME", "#REF"}
+)
+
+
 def _call(name: str, args: List[Any]) -> Any:
     flat: List[Any] = []
     for arg in args:
@@ -597,7 +619,7 @@ def _call(name: str, args: List[Any]) -> Any:
         else:
             flat.append(arg)
     for value in flat:
-        if isinstance(value, str) and value.startswith("#"):
+        if isinstance(value, str) and value in _SHEET_ERROR_TOKENS:
             return value
     nums = [n for n in (_as_num(v) for v in flat) if n is not None]
     if name == "SUM":
