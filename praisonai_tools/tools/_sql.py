@@ -55,45 +55,6 @@ def check_reads(sql: str, more: str = "") -> None:
         raise ValueError(ONLY_READS)
 
 
-def _mask_quoted_literals(sql: str, *, mysql_backticks: bool = False) -> str:
-    return re.sub(
-        r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if mysql_backticks else ""),
-        "''",
-        sql,
-    )
-
-
-def extra_statement_after_line_comments(sql: str, *, mysql_backticks: bool = False) -> bool:
-    """True when ``--`` removal would hide a second statement (e.g. newline ``DELETE``)."""
-    stripped = re.sub(r"--[^\r\n]*", "", _mask_quoted_literals(sql, mysql_backticks=mysql_backticks))
-    lines = [ln.strip() for ln in stripped.splitlines() if ln.strip()]
-    if len(lines) < 2:
-        return False
-    write_start = re.compile(
-        r"(?i)^(?:;|\s)*(?:delete|update|insert|create|drop|alter|truncate|merge|attach|detach|copy|call)\b",
-    )
-    return any(write_start.match(ln) for ln in lines[1:])
-
-
-def assert_single_user_statement(
-    sql: str,
-    *,
-    mysql_backticks: bool = False,
-    strip_line_comments: bool = False,
-) -> None:
-    """Raise ``ONE_STATEMENT`` when ``sql`` looks like more than one user statement."""
-    code = _mask_quoted_literals(sql, mysql_backticks=mysql_backticks)
-    if "\\" in sql:
-        code = sql
-    elif strip_line_comments and "--" in code:
-        code = re.sub(r"--[^\r\n]*", "", code)
-    elif _UNCLEAR.search(code):
-        code = sql
-    _, _, rest = code.rstrip("; \t\r\n").partition(";")
-    if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
-        raise ValueError(ONE_STATEMENT)
-
-
 def _status(conn: Any) -> Any:
     """The transaction of a psycopg2 connection: 2 is open, 3 has failed."""
     return getattr(getattr(conn, "info", None), "transaction_status", None)
@@ -119,10 +80,13 @@ def read_only(conn: Any, sql: str = "", begin: Optional[Callable[[], Any]] = Non
     """
     if sql:
         check_reads(sql)
-    assert_single_user_statement(sql, mysql_backticks=bool(begin))
     code = re.sub(r"'[^']*'|\"[^\"]*\"" + ("|`[^`]*`" if begin else ""), "''", sql)
     if "\\" in sql or _UNCLEAR.search(code):
         code = sql
+    # After the only semicolon, comments are fine: also when it is part of a text, there is no second statement
+    _, _, rest = code.rstrip("; \t\r\n").partition(";")
+    if ";" in rest or not re.fullmatch(rf"{_SKIP}(?:--[^\r\n]*)?", rest, re.DOTALL):
+        raise ValueError(ONE_STATEMENT)
     if begin and re.search(r"(?:(?<![^\W\d])|\\N)into\b", code, re.IGNORECASE):  # also 1INTO and \NINTO, not pinto
         raise ValueError("query() only reads. Use execute() for SELECT ... INTO, and leave out comments with that word")
     with lock(conn):

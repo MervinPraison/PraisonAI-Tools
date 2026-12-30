@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from praisonai_tools.tools.clickhouse_tool import ClickHouseTool, clickhouse_query
+from praisonai_tools.tools import duckdb_tool
 from praisonai_tools.tools.duckdb_tool import DuckDBTool, duckdb_query
 from praisonai_tools.tools import _sql
 from praisonai_tools.tools.mysql_tool import MySQLTool
@@ -452,8 +453,18 @@ def test_duckdb_multivalue_pivot_column():
     pytest.importorskip("pandas")
     tool = DuckDBTool()
     tool.execute("CREATE TABLE pv AS SELECT 1 AS id, 'a' AS c1, 'b' AS c2")
-    result = tool.query("PIVOT pv ON c1, c2")
-    if len(result) == 1 and "error" in result[0]:
-        assert _sql.ONE_STATEMENT not in result[0]["error"]
-    else:
-        assert result
+    assert "error" not in tool.query("PIVOT pv ON c1, c2")[0]
+
+
+@pytest.mark.parametrize("sql", [
+    "PIVOT t ON note; DELETE FROM t", "DELETE FROM t; PIVOT t ON note", "PIVOT t ON note; PIVOT t ON id",
+    "PIVOT t ON note; COMMIT", "SELECT 1; CREATE TABLE u AS PIVOT t ON note", "CREATE TYPE m AS ENUM ('a'); PIVOT t ON note",
+])
+def test_duckdb_pivot_with_a_second_statement_does_not_run(sql):
+    duckdb = pytest.importorskip("duckdb")
+    pytest.importorskip("pandas")
+    tool = DuckDBTool()
+    tool.execute("CREATE TABLE t AS SELECT 1 AS id, 'a' AS note")
+    assert not duckdb_tool._is_one_statement(tool.conn.extract_statements(sql))
+    assert "error" in tool.query(sql)[0]
+    assert tool.query("FROM t") == [{"id": 1, "note": "a"}]

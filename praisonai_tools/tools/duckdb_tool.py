@@ -10,7 +10,6 @@ Usage:
 """
 
 import logging
-import re
 from typing import Any, Dict, List
 
 from praisonai_tools.tools import _sql
@@ -22,40 +21,18 @@ _READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|met
           r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
 
 
-def _duckdb_pivot_keyword_outside_comments(sql: str) -> bool:
-    """``PIVOT`` as SQL syntax, not only the word inside a ``--`` comment."""
-    without_comments = re.sub(r"--[^\r\n]*", "", _sql._mask_quoted_literals(sql))
-    return bool(re.search(r"(?is)\bpivot\b", without_comments))
+def _is_one_statement(statements) -> bool:
+    """Before 2.0, DuckDB splits one PIVOT into CREATE TYPE statements and a SELECT, which carry no text of their own."""
+    def made_by_duckdb(statement) -> bool:
+        try:
+            return not statement.query
+        except IndexError:  # its position lies outside the empty text
+            return True
 
-
-def _duckdb_pivot_preparer_false_positive(sql: str, count: int) -> bool:
-    """True when ``extract_statements`` over-counts one user ``PIVOT`` statement."""
-    if count < 2 or not _duckdb_pivot_keyword_outside_comments(sql):
-        return False
-    if _sql.extra_statement_after_line_comments(sql):
-        return False
-    try:
-        _sql.assert_single_user_statement(sql)
+    if len(statements) < 2:
         return True
-    except ValueError:
-        pass
-    if "--" not in sql:
-        return False
-    try:
-        _sql.assert_single_user_statement(sql, strip_line_comments=True)
-    except ValueError:
-        return False
-    return True
-
-
-def _duckdb_preparser_statement_count(conn, sql: str) -> int:
-    """``extract_statements`` count, with a PIVOT-specific false-positive adjustment."""
-    count = len(conn.extract_statements(sql))
-    if count <= 1:
-        return count
-    if _duckdb_pivot_preparer_false_positive(sql, count):
-        return 1
-    return count
+    kinds = sorted(str(statement.type).rpartition(".")[2] for statement in statements)
+    return kinds == ["CREATE"] * (len(kinds) - 1) + ["SELECT"] and all(map(made_by_duckdb, statements))
 
 
 class DuckDBTool(BaseTool):
@@ -90,7 +67,7 @@ class DuckDBTool(BaseTool):
         try:
             _sql.check_reads(sql, _READS)
             with _sql.lock(self.conn):
-                if _duckdb_preparser_statement_count(self.conn, sql) > 1:
+                if not _is_one_statement(self.conn.extract_statements(sql)):
                     raise ValueError(_sql.ONE_STATEMENT)
                 self.conn.execute("BEGIN TRANSACTION READ ONLY")
                 try:
