@@ -23,6 +23,11 @@ def test_requires_page_id():
     assert NotionTool(api_key="x").get_page_content("") == {"error": "page_id is required"}
 
 
+def _markdown(blocks):
+    with patch("requests.get", return_value=_resp({"results": blocks, "has_more": False})):
+        return NotionTool(api_key="x").get_page_content("p", include_nested=False)
+
+
 def test_converts_blocks_to_markdown():
     payload = {
         "results": [
@@ -105,7 +110,7 @@ def test_nested_blocks_are_marked_not_read():
 
 
 def test_later_lines_stay_in_their_block():
-    md = notion_tool._blocks_to_markdown([
+    md = _markdown([
         _block("quote", "one\n\ntwo"),
         _block("bulleted_list_item", "one\ntwo"),
         _block("numbered_list_item", "one\ntwo"),
@@ -118,19 +123,19 @@ def test_later_lines_stay_in_their_block():
 
 
 def test_code_fence_is_longer_than_fences_inside():
-    md = notion_tool._blocks_to_markdown([_block("code", "```\nx\n```", language="markdown")])
+    md = _markdown([_block("code", "```\nx\n```", language="markdown")])
     assert md == "````markdown\n```\nx\n```\n````"
 
 
 def test_equation_text_is_kept():
-    md = notion_tool._blocks_to_markdown([
+    md = _markdown([
         {"type": "equation", "equation": {"expression": "E = mc^2"}},
     ])
     assert md == "$$\nE = mc^2\n$$"
 
 
 def test_nested_notice_stays_in_its_list_item():
-    md = notion_tool._blocks_to_markdown([
+    md = _markdown([
         {**_block("numbered_list_item", "one"), "has_children": True},
         _block("numbered_list_item", "two"),
         {**_block("to_do", "three"), "has_children": True},
@@ -142,7 +147,7 @@ def test_nested_notice_stays_in_its_list_item():
 
 
 def test_child_pages_are_named():
-    md = notion_tool._blocks_to_markdown([
+    md = _markdown([
         {"type": "child_page", "child_page": {"title": "Plans"}, "has_children": True},
         {"type": "child_database", "child_database": {"title": "Tasks"}},
     ])
