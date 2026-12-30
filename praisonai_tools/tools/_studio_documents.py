@@ -1,20 +1,22 @@
-"""Studio documents: whiteboard, sheet, excalidraw — scoped per session/workspace.
+"""Whiteboards and sheets of one session or workspace, kept in memory.
 
-Ports logic from PraisonAI #6771; fences match PraisonAIUI ```sheet / ```whiteboard.
+Ports logic from PraisonAI #6771; the text matches the ```sheet and ```whiteboard blocks of PraisonAIUI.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
 import uuid
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 _lock = threading.Lock()
-# scope -> {"boards": {}, "books": {}, "scenes": {}}
-_stores: Dict[str, Dict[str, Dict[str, Any]]] = {}
+# scope -> {"boards": {}, "books": {}}, the scope used last at the end
+_stores: "OrderedDict[str, Dict[str, Dict[str, Any]]]" = OrderedDict()
 
 _CELL = re.compile(r"^([A-Z]+)(\d+)$")
 
@@ -23,19 +25,17 @@ MAX_GRID_COLS = 50
 MAX_FORMULA_CHARS = 256
 MAX_ITEMS_PER_BOARD = 100
 MAX_TABS = 20
-MAX_ELEMENTS = 100
+MAX_SCOPES = 500
+MAX_DOCUMENTS = 50  # of each kind in one scope; the oldest goes first
 MAX_CELLS_PER_SET = 500
 
 
 def resolve_scope(*, session_id: Optional[str] = None, workspace_id: Optional[str] = None) -> str:
-    key = (
-        (session_id or "").strip()
-        or (workspace_id or "").strip()
-        or (os.getenv("PRAISONAI_STUDIO_SCOPE") or "").strip()
-        or (os.getenv("PRAISONAI_SESSION_ID") or "").strip()
-        or "default"
-    )
-    return key[:128] or "default"
+    """The scope of one tool. Without an ID the tool gets a scope of its own, which no other tool can read."""
+    for value in (session_id, workspace_id, os.getenv("PRAISONAI_STUDIO_SCOPE"), os.getenv("PRAISONAI_SESSION_ID")):
+        if value and value.strip():
+            return value.strip()
+    return _id("own_")
 
 
 def clear_studio(scope: Optional[str] = None) -> None:
@@ -48,8 +48,17 @@ def clear_studio(scope: Optional[str] = None) -> None:
 
 def _bucket(scope: str) -> Dict[str, Dict[str, Any]]:
     with _lock:
-        store = _stores.setdefault(scope, {"boards": {}, "books": {}, "scenes": {}})
+        store = _stores.setdefault(scope, {"boards": {}, "books": {}})
+        _stores.move_to_end(scope)
+        while len(_stores) > MAX_SCOPES:
+            _stores.popitem(last=False)
         return store
+
+
+def _keep(documents: Dict[str, Any], doc: Dict[str, Any]) -> None:
+    while len(documents) >= MAX_DOCUMENTS:
+        documents.pop(next(iter(documents)))
+    documents[doc["id"]] = doc
 
 
 def _id(prefix: str) -> str:
@@ -58,7 +67,7 @@ def _id(prefix: str) -> str:
 
 def studio_fence(lang: str, doc: Dict[str, Any]) -> str:
     """Markdown fence for PraisonAIUI fenceRegistry (JSON body only)."""
-    body = json.dumps(doc, ensure_ascii=False, indent=2)
+    body = json.dumps(doc, ensure_ascii=False)
     return f"```{lang}\n{body}\n```"
 
 
@@ -87,6 +96,7 @@ def whiteboard_create(
     if len(raw_items) > MAX_ITEMS_PER_BOARD:
         raise ValueError(f"whiteboard item limit ({MAX_ITEMS_PER_BOARD}) exceeded")
     normalized = [_normalize_item(raw) for raw in raw_items if isinstance(raw, dict)]
+    _check_ids(normalized)
     store = _bucket(scope)
     board = {
         "id": _id("wb_"),
@@ -94,7 +104,7 @@ def whiteboard_create(
         "items": normalized,
     }
     with _lock:
-        store["boards"][board["id"]] = board
+        _keep(store["boards"], board)
         doc = json.loads(json.dumps(board))
     return _public("whiteboard", doc, f"{len(doc['items'])} items on '{doc['title']}'")
 
@@ -107,10 +117,12 @@ def whiteboard_add(board_id: str, items: List[Dict[str, Any]], *, scope: str) ->
             raise KeyError(f"whiteboard not found: {board_id}")
         if len(board["items"]) + len(items or []) > MAX_ITEMS_PER_BOARD:
             raise ValueError(f"whiteboard item limit ({MAX_ITEMS_PER_BOARD}) exceeded")
+        new = []
         for raw in items or []:
-            if not isinstance(raw, dict):
-                continue
-            board["items"].append(_normalize_item(raw))
+            if isinstance(raw, dict):
+                new.append(_normalize_item(raw))
+        _check_ids(board["items"] + new)
+        board["items"] += new
         doc = json.loads(json.dumps(board))
     return _public("whiteboard", doc, f"{len(doc['items'])} items on '{doc['title']}'")
 
@@ -124,26 +136,12 @@ def whiteboard_update(board_id: str, item_id: str, *, scope: str, **fields: Any)
         item = next((i for i in board["items"] if i.get("id") == item_id), None)
         if item is None:
             raise KeyError(f"item not found: {item_id}")
-        if item.get("type") == "arrow":
-            if "text" in fields:
-                label = str(fields["text"] if fields["text"] is not None else "").strip()
-                if label:
-                    item["label"] = label[:500]
-                else:
-                    item.pop("label", None)
-            if "label" in fields:
-                label = str(fields["label"] if fields["label"] is not None else "").strip()
-                if label:
-                    item["label"] = label[:500]
-                else:
-                    item.pop("label", None)
-        else:
-            for key in ("text", "x", "y", "w", "h", "color", "shape"):
-                if key in fields and fields[key] is not None:
-                    item[key] = fields[key]
-        for key in ("x", "y", "w", "h", "color", "shape"):
-            if key in fields and fields[key] is not None:
-                item[key] = fields[key]
+        changed = {name: value for name, value in fields.items() if value is not None}
+        if item["type"] == "arrow" and "text" in changed:
+            changed["label"] = changed.pop("text")
+            item.pop("label", None)
+        item_index = board["items"].index(item)
+        board["items"][item_index] = _normalize_item({**item, **changed})
         doc = json.loads(json.dumps(board))
     return _public("whiteboard", doc, f"updated {item_id}")
 
@@ -167,6 +165,13 @@ def whiteboard_get(board_id: str, *, scope: str) -> Dict[str, Any]:
             raise KeyError(f"whiteboard not found: {board_id}")
         doc = json.loads(json.dumps(board))
     return _public("whiteboard", doc, f"{len(doc['items'])} items")
+
+
+def _check_ids(items: List[Dict[str, Any]]) -> None:
+    ids = [item["id"] for item in items]
+    for one in ids:
+        if ids.count(one) > 1:
+            raise ValueError(f"two items have the id {one}")
 
 
 def _normalize_item(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -200,77 +205,10 @@ def _normalize_item(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 def _num(value: Any, default: float) -> float:
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return default
-
-
-# ── excalidraw ───────────────────────────────────────────────────────
-
-
-_EXCALIDRAW_TYPES = {"rectangle", "ellipse", "diamond", "text", "arrow", "line"}
-
-
-def excalidraw_create(
-    title: str,
-    elements: Optional[List[Dict[str, Any]]] = None,
-    *,
-    scope: str,
-) -> Dict[str, Any]:
-    if len(elements or []) > MAX_ELEMENTS:
-        raise ValueError(f"element limit ({MAX_ELEMENTS}) exceeded")
-    scene = {
-        "id": _id("ex_"),
-        "type": "excalidraw",
-        "version": 2,
-        "title": (title or "Diagram").strip() or "Diagram",
-        "source": "praisonai",
-        "elements": [_excalidraw_element(raw) for raw in (elements or []) if isinstance(raw, dict)],
-    }
-    store = _bucket(scope)
-    with _lock:
-        store["scenes"][scene["id"]] = scene
-        doc = json.loads(json.dumps(scene))
-    return _public("excalidraw", doc, f"{len(doc['elements'])} shapes on '{doc['title']}'")
-
-
-def excalidraw_get(scene_id: str, *, scope: str) -> Dict[str, Any]:
-    store = _bucket(scope)
-    with _lock:
-        scene = store["scenes"].get(scene_id)
-        if scene is None:
-            raise KeyError(f"excalidraw scene not found: {scene_id}")
-        doc = json.loads(json.dumps(scene))
-    return _public("excalidraw", doc, f"{len(doc['elements'])} shapes")
-
-
-def _excalidraw_element(raw: Dict[str, Any]) -> Dict[str, Any]:
-    kind = str(raw.get("type") or "rectangle").lower()
-    if kind not in _EXCALIDRAW_TYPES:
-        kind = "rectangle"
-    element: Dict[str, Any] = {
-        "type": kind,
-        "x": _num(raw.get("x"), 80),
-        "y": _num(raw.get("y"), 80),
-    }
-    text = str(raw.get("text") or raw.get("label") or "")[:500]
-    if kind == "text":
-        element["text"] = text or "Text"
-        element["fontSize"] = int(_num(raw.get("fontSize"), 20))
-    elif kind in {"arrow", "line"}:
-        width = _num(raw.get("width"), 160)
-        height = _num(raw.get("height"), 0)
-        element["points"] = raw.get("points") or [[0, 0], [width, height]]
-    else:
-        element["width"] = _num(raw.get("width") or raw.get("w"), 180)
-        element["height"] = _num(raw.get("height") or raw.get("h"), 100)
-        if text:
-            element["label"] = {"text": text}
-    if raw.get("strokeColor"):
-        element["strokeColor"] = str(raw["strokeColor"])[:32]
-    if raw.get("backgroundColor"):
-        element["backgroundColor"] = str(raw["backgroundColor"])[:32]
-    return element
+    return number if math.isfinite(number) else default
 
 
 # ── sheets ────────────────────────────────────────────────────────────
@@ -293,7 +231,7 @@ def sheet_create(title: str, tabs: Optional[List[Dict[str, Any]]] = None, *, sco
         for label, grid in prepared:
             book["tabs"] = [t for t in book["tabs"] if t["name"] != label]
             book["tabs"].append({"name": label, "grid": grid})
-        store["books"][book["id"]] = book
+        _keep(store["books"], book)
         doc = _display_book(book)
     return _public("sheet", doc, f"{len(doc['tabs'])} tabs")
 
@@ -433,9 +371,6 @@ def _evaluate(grid: List[List[str]]) -> List[List[Any]]:
 
     def cell(col: int, row: int) -> Any:
         nonlocal steps
-        steps += 1
-        if steps > max_steps:
-            return "#ERR"
         key = (col, row)
         if key in cache:
             return cache[key]
@@ -445,12 +380,15 @@ def _evaluate(grid: List[List[str]]) -> List[List[Any]]:
         if not isinstance(raw, str) or not raw.startswith("="):
             cache[key] = _literal(raw)
             return cache[key]
-        if len(raw) > MAX_FORMULA_CHARS:
+        steps += 1
+        if len(raw) > MAX_FORMULA_CHARS or steps > max_steps:
             cache[key] = "#ERR"
             return cache[key]
         stack.add(key)
         try:
             value = _parse(raw[1:].strip(), cell)
+            if isinstance(value, float) and not math.isfinite(value):
+                value = "#ERR"
         except Exception:
             value = "#ERR"
         stack.discard(key)
@@ -469,10 +407,9 @@ def _literal(raw: Any) -> Any:
     if text == "":
         return ""
     try:
-        if "." in text:
-            return float(text)
-        return int(text)
-    except ValueError:
+        number = float(text) if "." in text else int(text)
+        return number if math.isfinite(number) else text
+    except (ValueError, OverflowError):
         return text
 
 
@@ -644,9 +581,10 @@ def _as_num(value: Any) -> Optional[float]:
         if value.startswith("#"):
             return None
         try:
-            return float(value)
+            number = float(value)
         except ValueError:
             return None
+        return number if math.isfinite(number) else None
     return None
 
 

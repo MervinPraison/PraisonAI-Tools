@@ -1,6 +1,6 @@
 """Session-scoped whiteboard tool for PraisonAIUI ```whiteboard fences."""
 
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools import _studio_documents as studio
 from praisonai_tools.tools.base import BaseTool
@@ -23,15 +23,13 @@ class StudioWhiteboardTool(BaseTool):
     }
 
     def __init__(self, session_id: Optional[str] = None, workspace_id: Optional[str] = None):
-        self.session_id = session_id
-        self.workspace_id = workspace_id
+        self._scope = studio.resolve_scope(session_id=session_id, workspace_id=workspace_id)
         super().__init__()
 
-    def _scope(self, **kwargs: Any) -> str:
-        return studio.resolve_scope(
-            session_id=kwargs.get("session_id") or self.session_id,
-            workspace_id=kwargs.get("workspace_id") or self.workspace_id,
-        )
+    @staticmethod
+    def _answer(result: Dict[str, Any]) -> Dict[str, Any]:
+        """The markdown holds the document, so it is not sent twice."""
+        return {name: value for name, value in result.items() if name != "document"}
 
     def run(
         self,
@@ -41,28 +39,38 @@ class StudioWhiteboardTool(BaseTool):
         items: Optional[List[Dict[str, Any]]] = None,
         item_id: Optional[str] = None,
         text: Optional[str] = None,
+        x: Optional[float] = None,
+        y: Optional[float] = None,
+        color: Optional[str] = None,
         **kwargs: Any,
-    ) -> Union[Dict[str, Any], str]:
+    ) -> Dict[str, Any]:
+        """Create or change a whiteboard.
+
+        Args:
+            action: create, add, update, remove or get
+            board_id: ID of the board, for every action but create
+            title: Title of the new board
+            items: Items to create or add. Each has a type (sticky, shape, text, group or arrow), and text, x, y,
+                w, h, color and an id. An arrow has from and to with the ids of two items, and may have a label
+            item_id: Item to update or remove
+            text: New text of the item, or new label of the arrow
+            x: New position of the item
+            y: New position of the item
+            color: New color of the item
+        """
         action = action.lower().replace("-", "_")
-        scope = self._scope(**kwargs)
+        scope = self._scope
         try:
             if action == "create":
-                return studio.whiteboard_create(title or "Whiteboard", items, scope=scope)
+                return self._answer(studio.whiteboard_create(title or "Whiteboard", items, scope=scope))
             if action == "add":
-                return studio.whiteboard_add(board_id or "", items or [], scope=scope)
+                return self._answer(studio.whiteboard_add(board_id or "", items or [], scope=scope))
             if action == "update":
-                fields: Dict[str, Any] = {}
-                if text is not None:
-                    fields["text"] = text
-                if kwargs.get("x") is not None:
-                    fields["x"] = kwargs["x"]
-                if kwargs.get("y") is not None:
-                    fields["y"] = kwargs["y"]
-                return studio.whiteboard_update(board_id or "", item_id or "", scope=scope, **fields)
+                return self._answer(studio.whiteboard_update(board_id or "", item_id or "", scope=scope, text=text, x=x, y=y, color=color))
             if action == "remove":
-                return studio.whiteboard_remove(board_id or "", item_id or "", scope=scope)
+                return self._answer(studio.whiteboard_remove(board_id or "", item_id or "", scope=scope))
             if action == "get":
-                return studio.whiteboard_get(board_id or "", scope=scope)
+                return self._answer(studio.whiteboard_get(board_id or "", scope=scope))
             return {"error": f"Unknown action: {action}"}
         except Exception as exc:
             return {"error": str(exc)}
