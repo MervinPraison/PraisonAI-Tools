@@ -26,12 +26,14 @@ def _duckdb_pivot_preparer_false_positive(sql: str, count: int) -> bool:
     """True when ``extract_statements`` over-counts one user ``PIVOT`` statement."""
     if count < 2 or not re.search(r"(?is)\bpivot\b", sql):
         return False
+    if _sql.extra_statement_after_line_comments(sql):
+        return False
     try:
         _sql.assert_single_user_statement(sql)
         return True
     except ValueError:
         pass
-    if _sql.extra_statement_after_line_comments(sql):
+    if "--" not in sql:
         return False
     try:
         _sql.assert_single_user_statement(sql, strip_line_comments=True)
