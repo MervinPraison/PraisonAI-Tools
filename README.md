@@ -763,7 +763,7 @@ In a script that runs without a person, use `Agent(approval=True, ...)` or `PRAI
 | FirefliesTool | `FIREFLIES_API_KEY` (optional `FIREFLIES_API_URL`) |
 | SerperTool | `SERPER_API_KEY` (optional `SERPER_BASE_URL` for a Serper-compatible endpoint; base URL without `/search`, defaults to `https://google.serper.dev`) |
 | LinkUpTool | `LINKUP_API_KEY` |
-| GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool | `GOOGLE_SERVICE_ACCOUNT_FILE` on a server, or a `credentials.json` for browser sign-in (files set for one tool win). On Google Cloud the default credentials work without a file. `GOOGLE_CALENDAR_ID` picks a shared calendar, `GOOGLE_DOCS_FOLDER_ID` the Drive folder for new documents. Install with `pip install "praisonai-tools[google-workspace]"` |
+| GmailTool, GoogleCalendarTool, GoogleDocsTool, GoogleDriveTool, GoogleSheetsTool | `GOOGLE_SERVICE_ACCOUNT_FILE` on a server, or a `credentials.json` for browser sign-in (files set for one tool win). On Google Cloud the default credentials work without a file, unless `GOOGLE_SERVICE_ACCOUNT_SUBJECT` is set. A service account reaches Gmail only with a key file and `GOOGLE_SERVICE_ACCOUNT_SUBJECT`, the user it acts for. `GOOGLE_CALENDAR_ID` picks a shared calendar, `GOOGLE_DOCS_FOLDER_ID` the Drive folder for new documents. Install with `pip install "praisonai-tools[google-workspace]"` |
 | SwarmScoreTool | None (uses public API) |
 
 ### Using with PraisonAI Agents

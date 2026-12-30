@@ -79,12 +79,19 @@ def test_search_takes_quotes_and_backslashes(drive):
     assert files.list.call_args.kwargs["q"] == r"name contains 'Ann\'s \\ notes'"
 
 
-def test_files_of_shared_drives_are_found(drive):
+def test_files_of_shared_drives_are_found(drive, caplog):
     tool, files = drive
-    tool.list_files()
-    tool.search("x")
+    files.list.return_value.execute.return_value = {"files": [{"id": "f1"}]}
+    assert tool.list_files() == tool.search("x") == [{"id": "f1"}]
+    assert files.list.call_count == 2
     for call in files.list.call_args_list:
         assert call.kwargs["supportsAllDrives"] and call.kwargs["includeItemsFromAllDrives"]
+        assert call.kwargs["corpora"] == "allDrives"  # the default leaves out files not opened yet
+        assert "incompleteSearch" in call.kwargs["fields"]
+    assert "may be missing" not in caplog.text
+    files.list.return_value.execute.return_value = {"files": [], "incompleteSearch": True}
+    assert tool.search("x") == []
+    assert "may be missing" in caplog.text
     tool.get_file("f1")
     files.get.assert_called_once_with(fileId="f1", supportsAllDrives=True)
 

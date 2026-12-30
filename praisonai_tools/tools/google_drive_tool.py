@@ -95,14 +95,21 @@ class GoogleDriveTool(BaseTool):
         else:
             return {"error": f"Unknown action: {action}"}
     
+    def _find(self, fields: str, **params: Any) -> List[Dict[str, Any]]:
+        """Return files of My Drive and of every shared drive the account is a member of."""
+        # Without corpora, Drive leaves out shared drive files the account has not opened yet.
+        results = self.service.files().list(
+            corpora="allDrives", supportsAllDrives=True, includeItemsFromAllDrives=True,
+            fields=f"incompleteSearch, files({fields})", **params,
+        ).execute()
+        if results.get("incompleteSearch"):
+            logger.warning("Google Drive did not search every shared drive, so files may be missing")
+        return results.get("files", [])
+    
     def list_files(self, page_size: int = 20) -> List[Dict[str, Any]]:
         """List files."""
         try:
-            results = self.service.files().list(
-                pageSize=page_size, supportsAllDrives=True, includeItemsFromAllDrives=True,
-                fields="files(id, name, mimeType, modifiedTime)"
-            ).execute()
-            return results.get("files", [])
+            return self._find("id, name, mimeType, modifiedTime", pageSize=page_size)
         except Exception as e:
             logger.error(f"Google Drive list error: {e}")
             return [{"error": google_error(e, _SCOPE)}]
@@ -124,11 +131,7 @@ class GoogleDriveTool(BaseTool):
         # Drive ends the text at the first ' that has no backslash before it.
         quoted = query.replace("\\", "\\\\").replace("'", "\\'")
         try:
-            results = self.service.files().list(
-                q=f"name contains '{quoted}'", supportsAllDrives=True, includeItemsFromAllDrives=True,
-                fields="files(id, name, mimeType)"
-            ).execute()
-            return results.get("files", [])
+            return self._find("id, name, mimeType", q=f"name contains '{quoted}'")
         except Exception as e:
             logger.error(f"Google Drive search error: {e}")
             return [{"error": google_error(e, _SCOPE)}]
