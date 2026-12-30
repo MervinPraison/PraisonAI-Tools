@@ -41,25 +41,10 @@ def main():
         return 0
 
     elif tool == "docs-generate":
-        # Handle docs-generate with its own parser for better help
-        parser = argparse.ArgumentParser(prog="praisonai-tools docs-generate")
-        parser.add_argument("--package", choices=["praisonaiagents", "praisonai", "typescript", "all"], 
-                            default="all", help="Package to generate docs for")
-        parser.add_argument("--dry-run", action="store_true", help="Don't write files")
-        parser.add_argument("--docs-root", default=".",
-                            help="Root directory of the documentation repository (default: current directory)")
-        parser.add_argument("--source-root",
-                            help="Root of the PraisonAI source checkout (default: current directory)")
-        
-        args = parser.parse_args(tool_args)
-        from .docs_generator.generator import ReferenceDocsGenerator
-        generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root)
-        
-        if args.package == "all":
-            generator.generate_all(dry_run=args.dry_run)
-        else:
-            generator.generate_package(args.package, dry_run=args.dry_run)
-        return 0
+        from .docs_generator import __main__ as dg_main
+
+        sys.argv = [f"{sys.argv[0]} docs-generate", *tool_args]
+        return dg_main.main()
         
     elif tool == "video":
         try:
