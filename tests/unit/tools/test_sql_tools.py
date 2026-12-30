@@ -427,6 +427,8 @@ def test_duckdb_query_reads():
         "PRAGMA table_info('t')",
         "PRAGMA version",
         "PIVOT t ON note",
+        "PIVOT t ON note;",
+        "PIVOT t ON note ; \n",
         "PIVOT t ON note -- pivot; not a second statement",
         "SELECT * FROM (PIVOT t ON note) AS p",
         "WITH p AS (PIVOT t ON note) SELECT * FROM p",
@@ -458,7 +460,8 @@ def test_duckdb_multivalue_pivot_column():
 
 @pytest.mark.parametrize("sql", [
     "PIVOT t ON note; DELETE FROM t", "DELETE FROM t; PIVOT t ON note", "PIVOT t ON note; PIVOT t ON id",
-    "PIVOT t ON note; COMMIT", "SELECT 1; CREATE TABLE u AS PIVOT t ON note", "CREATE TYPE m AS ENUM ('a'); PIVOT t ON note",
+    "PIVOT t ON note; DELETE FROM t;", "PIVOT t ON note; PIVOT t ON id;", "PIVOT t ON note; COMMIT",
+    "SELECT 1; CREATE TABLE u AS PIVOT t ON note", "CREATE TYPE m AS ENUM ('a'); PIVOT t ON note",
 ])
 def test_duckdb_pivot_with_a_second_statement_does_not_run(sql):
     pytest.importorskip("duckdb")

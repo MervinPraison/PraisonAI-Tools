@@ -105,6 +105,23 @@ def test_tools_cli_docs_generate_accepts_rust(tmp_path, monkeypatch, capsys):
   assert "Would generate: hello.mdx" in capsys.readouterr().out
 
 
+def test_rust_path_is_used_for_all_packages(tmp_path, monkeypatch):
+    import sys
+
+    from praisonai_tools.docs_generator import __main__ as dg_main
+
+    seen = {}
+
+    def generate_all(self, dry_run=False):
+        seen.update(self.paths["rust"])
+        return True
+
+    monkeypatch.setattr(generator_mod.ReferenceDocsGenerator, "generate_all", generate_all)
+    monkeypatch.setattr(sys, "argv", ["docs_generator", "--rust-path", str(tmp_path / "rust"), "--docs-root", str(tmp_path)])
+    assert dg_main.main() == 0
+    assert seen["source"] == tmp_path / "rust"
+
+
 def test_module_cli_passes_source_root(tmp_path, monkeypatch, capsys):
     import sys
 

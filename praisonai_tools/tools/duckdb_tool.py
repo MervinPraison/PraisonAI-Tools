@@ -67,7 +67,8 @@ class DuckDBTool(BaseTool):
         try:
             _sql.check_reads(sql, _READS)
             with _sql.lock(self.conn):
-                if not _is_one_statement(self.conn.extract_statements(sql)):
+                # DuckDB 1.5.4 to 1.5.6 give the SELECT of a PIVOT a text when a semicolon ends it
+                if not _is_one_statement(self.conn.extract_statements(sql.rstrip("; \t\r\n"))):
                     raise ValueError(_sql.ONE_STATEMENT)
                 self.conn.execute("BEGIN TRANSACTION READ ONLY")
                 try:
