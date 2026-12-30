@@ -11,7 +11,7 @@ Usage:
 
 import json
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -27,11 +27,20 @@ class JSONTool(BaseTool):
     
     def run(
         self,
-        action: str = "read",
+        action: Literal["read", "write", "query"] = "read",
         file_path: Optional[str] = None,
         data: Optional[Any] = None,
+        path: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one JSON action.
+
+        Args:
+            action: What to do.
+            file_path: Path of the JSON file
+            data: Value to store (write)
+            path: Path in the data, for example users.0.name (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "read":
@@ -39,7 +48,7 @@ class JSONTool(BaseTool):
         elif action == "write":
             return self.write(file_path=file_path, data=data)
         elif action == "query":
-            return self.query(file_path=file_path, path=kwargs.get("path"))
+            return self.query(file_path=file_path, path=path)
         else:
             return {"error": f"Unknown action: {action}"}
     

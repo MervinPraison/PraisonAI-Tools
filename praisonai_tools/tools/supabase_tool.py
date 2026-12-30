@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -56,16 +57,30 @@ class SupabaseTool(BaseTool):
     
     def run(
         self,
-        action: str = "select",
+        action: Literal["select", "insert", "update", "delete", "rpc"] = "select",
         table: Optional[str] = None,
         data: Optional[Dict] = None,
         query: Optional[Dict] = None,
+        limit: Optional[int] = None,
+        function: Optional[str] = None,
+        params: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Supabase action.
+
+        Args:
+            action: What to do.
+            table: Table name (select, insert, update, delete)
+            data: Column values (insert, update)
+            query: Column values that the rows must have (select, update, delete)
+            limit: Most rows to return (select, default 100)
+            function: Name of the database function (rpc)
+            params: Arguments of the function (rpc)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "select":
-            return self.select(table=table, query=query, **kwargs)
+            return self.select(table=table, query=query, **given(limit=limit), **kwargs)
         elif action == "insert":
             return self.insert(table=table, data=data)
         elif action == "update":
@@ -73,7 +88,7 @@ class SupabaseTool(BaseTool):
         elif action == "delete":
             return self.delete(table=table, query=query)
         elif action == "rpc":
-            return self.rpc(function=kwargs.get("function"), params=kwargs.get("params"))
+            return self.rpc(function=function, params=params)
         else:
             return {"error": f"Unknown action: {action}"}
     

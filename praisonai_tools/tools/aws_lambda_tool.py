@@ -16,7 +16,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -47,14 +47,22 @@ class AWSLambdaTool(BaseTool):
     
     def run(
         self,
-        action: str = "invoke",
+        action: Literal["invoke", "list_functions"] = "invoke",
         function_name: Optional[str] = None,
+        payload: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one AWS Lambda action.
+
+        Args:
+            action: What to do.
+            function_name: Function name (invoke)
+            payload: Input of the function (invoke)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "invoke":
-            return self.invoke(function_name=function_name, payload=kwargs.get("payload"))
+            return self.invoke(function_name=function_name, payload=payload)
         elif action == "list_functions":
             return self.list_functions()
         else:

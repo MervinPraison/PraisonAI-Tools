@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -48,22 +49,40 @@ class GCSTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_objects",
+        action: Literal["list_buckets", "list_objects", "upload", "download", "delete"] = "list_objects",
         bucket: Optional[str] = None,
+        prefix: Optional[str] = None,
+        max_results: Optional[int] = None,
+        blob_name: Optional[str] = None,
+        content: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one GCS action.
+
+        Args:
+            action: What to do.
+            bucket: Bucket name (all actions but list_buckets)
+            prefix: Only objects whose name starts with this (list_objects)
+            max_results: Most objects to return (list_objects, default 100)
+            blob_name: Object name (upload, download, delete)
+            content: Text to store (upload)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_buckets":
             return self.list_buckets()
         elif action == "list_objects":
-            return self.list_objects(bucket=bucket, **kwargs)
+            return self.list_objects(
+                bucket=bucket,
+                **given(prefix=prefix, max_results=max_results),
+                **kwargs
+            )
         elif action == "upload":
-            return self.upload(bucket=bucket, **kwargs)
+            return self.upload(bucket=bucket, **given(blob_name=blob_name, content=content), **kwargs)
         elif action == "download":
-            return self.download(bucket=bucket, **kwargs)
+            return self.download(bucket=bucket, **given(blob_name=blob_name), **kwargs)
         elif action == "delete":
-            return self.delete(bucket=bucket, blob_name=kwargs.get("blob_name"))
+            return self.delete(bucket=bucket, blob_name=blob_name)
         else:
             return {"error": f"Unknown action: {action}"}
     

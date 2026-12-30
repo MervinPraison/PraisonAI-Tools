@@ -11,7 +11,7 @@ Usage:
 
 import asyncio
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -32,10 +32,16 @@ class CapsuleTool(BaseTool):
 
     def run(
         self,
-        action: str = "run_code",
+        action: Literal["run_code", "preload"] = "run_code",
         code: Optional[str] = None,
         **kwargs
     ) -> Dict[str, Any]:
+        """Run one Capsule action.
+
+        Args:
+            action: What to do.
+            code: Python code to run (run_code)
+        """
         if action == "run_code":
             return self.run_code(code=code)
         elif action == "preload":

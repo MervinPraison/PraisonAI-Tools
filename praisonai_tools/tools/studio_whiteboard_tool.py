@@ -1,6 +1,6 @@
 """Session-scoped whiteboard tool for PraisonAIUI ```whiteboard fences."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _studio_documents as studio
 from praisonai_tools.tools.base import BaseTool
@@ -33,7 +33,7 @@ class StudioWhiteboardTool(BaseTool):
 
     def run(
         self,
-        action: str = "create",
+        action: Literal["create", "add", "update", "remove", "get"] = "create",
         board_id: Optional[str] = None,
         title: Optional[str] = None,
         items: Optional[List[Dict[str, Any]]] = None,
@@ -47,7 +47,7 @@ class StudioWhiteboardTool(BaseTool):
         """Create or change a whiteboard.
 
         Args:
-            action: create, add, update, remove or get
+            action: What to do.
             board_id: ID of the board, for every action but create
             title: Title of the new board
             items: Items to create or add. Each has a type (sticky, shape, text, group or arrow), and text, x, y,

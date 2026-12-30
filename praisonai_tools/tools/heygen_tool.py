@@ -39,9 +39,10 @@ Environment Variables:
 import os
 import time
 import logging
-from typing import Any, Dict, Optional, Union, List
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -109,23 +110,91 @@ class HeyGenTool(BaseTool):
 
     def run(
         self,
-        action: str = "generate_video",
-        **kwargs,
+        action: Literal[
+            "list_avatars", "list_avatar_groups", "list_group_avatars", "get_avatar_details",
+            "list_voices", "list_voice_locales", "generate_video", "generate_video_with_audio",
+            "generate_video_multi_scene", "video_status", "wait_for_video", "list_videos",
+            "delete_video", "upload_asset", "list_assets", "delete_asset",
+            "get_remaining_quota", "get_user_info", "list_templates", "get_template",
+            "generate_from_template", "translate_video", "list_supported_languages",
+        ] = "generate_video",
+        group_id: Optional[str] = None,
+        avatar_id: Optional[str] = None,
+        script: Optional[str] = None,
+        voice_id: Optional[str] = None,
+        title: Optional[str] = None,
+        width: Optional[int] = None,
+        height: Optional[int] = None,
+        avatar_style: Optional[str] = None,
+        speed: Optional[float] = None,
+        pitch: Optional[float] = None,
+        background_type: Optional[str] = None,
+        background_value: Optional[str] = None,
+        background_url: Optional[str] = None,
+        callback_url: Optional[str] = None,
+        caption: Optional[bool] = None,
+        audio_asset_id: Optional[str] = None,
+        audio_url: Optional[str] = None,
+        scenes: Optional[List[Dict[str, Any]]] = None,
+        video_id: Optional[str] = None,
+        poll_interval: Optional[int] = None,
+        max_wait: Optional[int] = None,
+        file_path: Optional[str] = None,
+        content_type: Optional[str] = None,
+        asset_id: Optional[str] = None,
+        template_id: Optional[str] = None,
+        variables: Optional[Dict[str, Any]] = None,
+        video_url: Optional[str] = None,
+        target_language: Optional[str] = None,
+        **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Run a HeyGen action.
 
-        Actions:
-            list_avatars, list_avatar_groups, list_group_avatars,
-            get_avatar_details, list_voices, list_voice_locales,
-            generate_video, generate_video_with_audio,
-            video_status, list_videos, delete_video,
-            upload_asset, list_assets, delete_asset,
-            get_remaining_quota, get_user_info
+        Args:
+            action: What to do.
+            group_id: Avatar group ID (list_group_avatars)
+            avatar_id: Avatar ID (get_avatar_details, generate_video, generate_video_with_audio)
+            script: Text to speak, at most 5000 characters (generate_video)
+            voice_id: Voice ID, see list_voices (generate_video)
+            title: Video title
+            width: Width in pixels (default 1920)
+            height: Height in pixels (default 1080)
+            avatar_style: normal (default), circle or closeUp
+            speed: Speech speed, 0.5 to 1.5 (generate_video)
+            pitch: Voice pitch (generate_video)
+            background_type: color, image or video
+            background_value: Background colour, for example #ffffff
+            background_url: URL of the background image or video
+            callback_url: URL to call when the video is ready
+            caption: True to add captions
+            audio_asset_id: Asset ID from upload_asset, or use audio_url (generate_video_with_audio)
+            audio_url: Public URL of the audio, or use audio_asset_id (generate_video_with_audio)
+            scenes: One object for each scene: avatar_id, voice_id, script and so on (generate_video_multi_scene)
+            video_id: Video ID (video_status, wait_for_video, delete_video)
+            poll_interval: Seconds between two checks (wait_for_video, default 10)
+            max_wait: Most seconds to wait (wait_for_video, default 300)
+            file_path: Local path of the file (upload_asset)
+            content_type: MIME type of the file (upload_asset, default audio/mpeg)
+            asset_id: Asset ID (delete_asset)
+            template_id: Template ID (get_template, generate_from_template)
+            variables: Values for the template (generate_from_template)
+            video_url: URL of the video to translate (translate_video)
+            target_language: Language to translate to (translate_video)
         """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                group_id=group_id, avatar_id=avatar_id, script=script, voice_id=voice_id, title=title,
+                width=width, height=height, avatar_style=avatar_style, speed=speed, pitch=pitch,
+                background_type=background_type, background_value=background_value,
+                background_url=background_url, callback_url=callback_url, caption=caption,
+                audio_asset_id=audio_asset_id, audio_url=audio_url, scenes=scenes, video_id=video_id,
+                poll_interval=poll_interval, max_wait=max_wait, file_path=file_path,
+                content_type=content_type, asset_id=asset_id, template_id=template_id,
+                variables=variables, video_url=video_url, target_language=target_language
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     # ─── Avatar Management ────────────────────────────────────────────────

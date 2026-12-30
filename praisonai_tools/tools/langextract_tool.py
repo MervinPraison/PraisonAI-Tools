@@ -27,7 +27,7 @@ Installation:
 
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.decorator import tool
@@ -91,7 +91,7 @@ class LangExtractTool(BaseTool):
     
     def run(
         self,
-        action: str = "extract",
+        action: Literal["extract", "render_file"] = "extract",
         text: Optional[str] = None,
         file_path: Optional[str] = None,
         extractions: Optional[List[str]] = None,
@@ -100,7 +100,17 @@ class LangExtractTool(BaseTool):
         auto_open: bool = False,
         **kwargs
     ) -> Dict[str, Any]:
-        """Run langextract action."""
+        """Run langextract action.
+
+        Args:
+            action: What to do. extract takes text, render_file reads a file.
+            text: Text to work on (extract)
+            file_path: Path of the text file (render_file)
+            extractions: Words or phrases to mark
+            document_id: Name of the document (extract)
+            output_path: Path of the HTML file
+            auto_open: True to open the result in the browser
+        """
         if action == "extract":
             return self.extract(
                 text=text,

@@ -31,7 +31,7 @@ import os
 import json
 import logging
 import subprocess
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -120,25 +120,28 @@ class InkogTool(BaseTool):
     
     def run(
         self,
-        action: str = "scan",
+        action: Literal["scan", "skill_scan", "mcp_scan"] = "scan",
         path: str = ".",
         output_format: str = "json",
         policy: str = "balanced",
-        severity: str = "low", 
+        severity: str = "low",
         deep: bool = False,
+        repo: Optional[str] = None,
+        server_name: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
         """Execute inkog security analysis.
-        
+
         Args:
-            action: Action to perform ("scan", "skill-scan", "mcp-scan")
-            path: Path to scan (directory or file)
-            output_format: Output format ("json", "text", "html", "sarif")
-            policy: Security policy ("low-noise", "balanced", "comprehensive")
-            severity: Minimum severity ("critical", "high", "medium", "low")
-            deep: Enable deep scan with AI orchestrator analysis
-            **kwargs: Additional arguments
-            
+            action: What to do.
+            path: File or directory to scan (scan, skill_scan)
+            output_format: json, text, html or sarif
+            policy: low-noise, balanced or comprehensive (scan)
+            severity: Lowest severity to report: critical, high, medium or low (scan)
+            deep: True for a deep scan
+            repo: Repository URL (skill_scan, mcp_scan)
+            server_name: Name of the MCP server (mcp_scan)
+
         Returns:
             Scan results as dict (JSON) or formatted string (text/html)
         """
@@ -157,14 +160,14 @@ class InkogTool(BaseTool):
                 path=path,
                 output_format=output_format,
                 deep=deep,
-                repo=kwargs.get("repo")
+                repo=repo
             )
         elif action == "mcp_scan":
             return self.mcp_scan(
-                server_name=kwargs.get("server_name", path),
+                server_name=path if server_name is None else server_name,
                 output_format=output_format,
                 deep=deep,
-                repo=kwargs.get("repo")
+                repo=repo
             )
         else:
             return {"error": f"Unknown action: {action}"}

@@ -35,7 +35,7 @@ Security notes:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -172,7 +172,9 @@ class StripeTool(BaseTool):
 
     def run(
         self,
-        action: str = "get_customer",
+        action: Literal[
+            "get_customer", "get_payment_intent", "list_payment_links", "create_payment_link",
+        ] = "get_customer",
         customer_id: Optional[str] = None,
         payment_intent_id: Optional[str] = None,
         price_id: Optional[str] = None,
@@ -180,15 +182,19 @@ class StripeTool(BaseTool):
         correlation_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         limit: int = 10,
-        **kwargs,
+        **kwargs
     ) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
         """Dispatch to the appropriate Stripe action.
 
-        Actions:
-            get_customer         — Retrieve a customer by id (read).
-            get_payment_intent   — Retrieve a payment intent by id (read).
-            list_payment_links   — List payment links (read).
-            create_payment_link  — Create a payment link (write, guarded).
+        Args:
+            action: What to do.
+            customer_id: Customer ID, cus_... (get_customer)
+            payment_intent_id: Payment intent ID, pi_... (get_payment_intent)
+            price_id: Price ID, price_... (create_payment_link)
+            quantity: Quantity of the item (create_payment_link)
+            correlation_id: Your own reference, required (create_payment_link)
+            idempotency_key: Key that stops a repeated call from acting twice (create_payment_link)
+            limit: Most links to return, 1 to 100 (list_payment_links)
         """
         action = action.lower().replace("-", "_")
 

@@ -13,7 +13,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -44,7 +44,7 @@ class LanceDBTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "add", "list_tables"] = "search",
         table: Optional[str] = None,
         query: Optional[str] = None,
         vector: Optional[List[float]] = None,
@@ -52,6 +52,16 @@ class LanceDBTool(BaseTool):
         limit: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one LanceDB action.
+
+        Args:
+            action: What to do.
+            table: Table name (search, add)
+            query: Text to look for, or use vector (search)
+            vector: Embedding to look for, or use query (search)
+            data: Rows to add (add)
+            limit: Most rows to return (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":

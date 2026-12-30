@@ -30,9 +30,10 @@ Environment Variables:
 import os
 import logging
 from contextlib import closing
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _sql
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -100,28 +101,30 @@ class PostgresTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "list_tables", "describe_table", "execute"] = "query",
         sql: Optional[str] = None,
         table: Optional[str] = None,
         limit: int = 100,
+        schema: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute database action.
-        
+
         Args:
-            action: "query", "list_tables", "describe_table", "insert"
-            sql: SQL query to execute
-            table: Table name for describe/insert
-            limit: Max rows to return
+            action: What to do. query reads rows, execute runs any other statement.
+            sql: SQL statement (query, execute)
+            table: Table name (describe_table)
+            limit: Most rows to return (query)
+            schema: Database schema (list_tables, describe_table; default public)
         """
         action = action.lower().replace("-", "_")
         
         if action == "query":
             return self.query(sql=sql, limit=limit)
         elif action == "list_tables":
-            return self.list_tables()
+            return self.list_tables(**given(schema=schema))
         elif action == "describe_table":
-            return self.describe_table(table=table)
+            return self.describe_table(table=table, **given(schema=schema))
         elif action == "execute":
             return self.execute(sql=sql)
         else:

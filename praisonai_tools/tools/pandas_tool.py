@@ -10,9 +10,10 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _expression
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -29,22 +30,38 @@ class PandasTool(BaseTool):
     
     def run(
         self,
-        action: str = "read_csv",
+        action: Literal["read_csv", "read_excel", "read_json", "describe", "query"] = "read_csv",
         file_path: Optional[str] = None,
+        nrows: Optional[int] = None,
+        sheet_name: Optional[str] = None,
+        expr: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Pandas action.
+
+        Args:
+            action: What to do.
+            file_path: Path of the file
+            nrows: Most rows to read (read_csv, read_excel; default 100)
+            sheet_name: Sheet name (read_excel)
+            expr: pandas query expression, for example age > 30 (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "read_csv":
-            return self.read_csv(file_path=file_path, **kwargs)
+            return self.read_csv(file_path=file_path, **given(nrows=nrows), **kwargs)
         elif action == "read_excel":
-            return self.read_excel(file_path=file_path, **kwargs)
+            return self.read_excel(
+                file_path=file_path,
+                **given(sheet_name=sheet_name, nrows=nrows),
+                **kwargs
+            )
         elif action == "read_json":
             return self.read_json(file_path=file_path)
         elif action == "describe":
             return self.describe(file_path=file_path)
         elif action == "query":
-            return self.query(file_path=file_path, expr=kwargs.get("expr"))
+            return self.query(file_path=file_path, expr=expr)
         else:
             return {"error": f"Unknown action: {action}"}
     

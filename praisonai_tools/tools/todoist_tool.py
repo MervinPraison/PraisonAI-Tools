@@ -14,9 +14,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -51,17 +52,33 @@ class TodoistTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_tasks",
+        action: Literal["list_tasks", "create_task", "complete_task", "list_projects"] = "list_tasks",
+        project_id: Optional[str] = None,
+        content: Optional[str] = None,
+        due_string: Optional[str] = None,
+        task_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Todoist action.
+
+        Args:
+            action: What to do.
+            project_id: Project ID (list_tasks, create_task)
+            content: Task text (create_task)
+            due_string: Due date in words, for example tomorrow at 9 (create_task)
+            task_id: Task ID (complete_task)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_tasks":
-            return self.list_tasks(**kwargs)
+            return self.list_tasks(**given(project_id=project_id), **kwargs)
         elif action == "create_task":
-            return self.create_task(**kwargs)
+            return self.create_task(
+                **given(content=content, project_id=project_id, due_string=due_string),
+                **kwargs
+            )
         elif action == "complete_task":
-            return self.complete_task(task_id=kwargs.get("task_id"))
+            return self.complete_task(task_id=task_id)
         elif action == "list_projects":
             return self.list_projects()
         else:

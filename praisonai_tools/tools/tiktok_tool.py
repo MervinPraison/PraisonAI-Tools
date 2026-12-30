@@ -14,10 +14,11 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -47,11 +48,48 @@ class TikTokTool(BaseTool):
             "Content-Type": "application/json; charset=UTF-8",
         }
 
-    def run(self, action: str = "post_video", **kwargs):
+    def run(
+        self,
+        action: Literal["get_creator_info", "post_video", "get_post_status", "post_photo"] = "post_video",
+        video_url: Optional[str] = None,
+        video_path: Optional[str] = None,
+        title: Optional[str] = None,
+        privacy_level: Optional[str] = None,
+        disable_duet: Optional[bool] = None,
+        disable_comment: Optional[bool] = None,
+        disable_stitch: Optional[bool] = None,
+        brand_content_toggle: Optional[bool] = None,
+        brand_organic_toggle: Optional[bool] = None,
+        publish_id: Optional[str] = None,
+        photo_urls: Optional[List[str]] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one TikTok action.
+
+        Args:
+            action: What to do.
+            video_url: Public URL of the video, or use video_path (post_video)
+            video_path: Local path of the video, or use video_url (post_video)
+            title: Caption, at most 150 characters (post_video, post_photo)
+            privacy_level: SELF_ONLY (default), MUTUAL_FOLLOW_FRIENDS, FOLLOWER_OF_CREATOR or PUBLIC_TO_EVERYONE
+            disable_duet: True to forbid duets (post_video)
+            disable_comment: True to forbid comments (post_video, post_photo)
+            disable_stitch: True to forbid stitches (post_video)
+            brand_content_toggle: True for paid partnership content (post_video)
+            brand_organic_toggle: True for content about your own brand (post_video)
+            publish_id: The publish_id of a post_video or post_photo result (get_post_status)
+            photo_urls: Public URLs of 1 to 35 images (post_photo)
+        """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                video_url=video_url, video_path=video_path, title=title, privacy_level=privacy_level,
+                disable_duet=disable_duet, disable_comment=disable_comment,
+                disable_stitch=disable_stitch, brand_content_toggle=brand_content_toggle,
+                brand_organic_toggle=brand_organic_toggle, publish_id=publish_id, photo_urls=photo_urls
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def get_creator_info(self) -> Dict[str, Any]:

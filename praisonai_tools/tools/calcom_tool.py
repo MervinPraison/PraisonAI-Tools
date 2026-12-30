@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide, http_error
 
@@ -58,9 +59,20 @@ class CalComTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_bookings",
+        action: Literal["list_bookings", "list_event_types", "get_availability"] = "list_bookings",
+        username: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one CalCom action.
+
+        Args:
+            action: What to do.
+            username: Cal.com user name (get_availability)
+            date_from: First day, for example 2026-01-31 (get_availability)
+            date_to: Last day, for example 2026-02-07 (get_availability)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_bookings":
@@ -68,7 +80,10 @@ class CalComTool(BaseTool):
         elif action == "list_event_types":
             return self.list_event_types()
         elif action == "get_availability":
-            return self.get_availability(**kwargs)
+            return self.get_availability(
+                **given(username=username, date_from=date_from, date_to=date_to),
+                **kwargs
+            )
         else:
             return {"error": f"Unknown action: {action}"}
     

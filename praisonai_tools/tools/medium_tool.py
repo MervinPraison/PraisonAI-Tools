@@ -14,10 +14,11 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -49,11 +50,41 @@ class MediumTool(BaseTool):
             "Accept": "application/json",
         }
 
-    def run(self, action: str = "publish_post", **kwargs):
+    def run(
+        self,
+        action: Literal["get_user", "publish_post", "publish_to_publication", "list_publications"] = "publish_post",
+        title: Optional[str] = None,
+        content: Optional[str] = None,
+        content_format: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        publish_status: Optional[str] = None,
+        canonical_url: Optional[str] = None,
+        notify_followers: Optional[bool] = None,
+        publication_id: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one Medium action.
+
+        Args:
+            action: What to do.
+            title: Post title
+            content: Post text
+            content_format: markdown (default) or html
+            tags: At most 5 tags
+            publish_status: draft (default), public or unlisted
+            canonical_url: URL of the original article
+            notify_followers: True to tell the followers
+            publication_id: Publication ID, see list_publications (publish_to_publication)
+        """
         action = action.lower().replace("-", "_")
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                title=title, content=content, content_format=content_format, tags=tags,
+                publish_status=publish_status, canonical_url=canonical_url,
+                notify_followers=notify_followers, publication_id=publication_id
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def get_user(self) -> Dict[str, Any]:

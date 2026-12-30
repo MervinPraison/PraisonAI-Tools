@@ -32,8 +32,9 @@ User-Agent referencing your app id, e.g. ``script:my-app:v1.0 (by /u/you)``.
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -133,24 +134,52 @@ class RedditTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal[
+            "search", "hot", "top", "new", "get_post", "get_comments", "subreddit_info",
+            "post_comment", "submit_post",
+        ] = "search",
         query: Optional[str] = None,
         subreddit: Optional[str] = None,
         post_id: Optional[str] = None,
         limit: int = 10,
+        sort: Optional[str] = None,
+        time_filter: Optional[str] = None,
+        body: Optional[str] = None,
+        title: Optional[str] = None,
+        url: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
-        """Execute Reddit action."""
+        """Execute Reddit action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            subreddit: Subreddit name; hot, top and new take all of Reddit without it
+            post_id: Post ID (get_post, get_comments, post_comment)
+            limit: Most items to return
+            sort: relevance, hot, top, new or comments (search, default relevance)
+            time_filter: hour, day, week, month, year or all (search default all, top default day)
+            body: Text of the comment or post (post_comment, submit_post)
+            title: Post title (submit_post)
+            url: Link to post in place of body (submit_post)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(query=query, subreddit=subreddit, limit=limit)
+            return self.search(
+                query=query, subreddit=subreddit, limit=limit,
+                **given(sort=sort, time_filter=time_filter)
+            )
         elif action == "hot":
-            return self.get_hot(subreddit=subreddit, limit=limit)
+            return self.get_hot(limit=limit, **given(subreddit=subreddit))
         elif action == "top":
-            return self.get_top(subreddit=subreddit, limit=limit, **kwargs)
+            return self.get_top(
+                limit=limit,
+                **given(subreddit=subreddit, time_filter=time_filter),
+                **kwargs
+            )
         elif action == "new":
-            return self.get_new(subreddit=subreddit, limit=limit)
+            return self.get_new(limit=limit, **given(subreddit=subreddit))
         elif action == "get_post":
             return self.get_post(post_id=post_id)
         elif action == "get_comments":
@@ -158,13 +187,13 @@ class RedditTool(BaseTool):
         elif action == "subreddit_info":
             return self.get_subreddit_info(subreddit=subreddit)
         elif action == "post_comment":
-            return self.post_comment(post_id=post_id, body=kwargs.get("body"))
+            return self.post_comment(post_id=post_id, body=body)
         elif action == "submit_post":
             return self.submit_post(
                 subreddit=subreddit,
-                title=kwargs.get("title"),
-                body=kwargs.get("body"),
-                url=kwargs.get("url"),
+                title=title,
+                body=body,
+                url=url,
             )
         else:
             return {"error": f"Unknown action: {action}"}

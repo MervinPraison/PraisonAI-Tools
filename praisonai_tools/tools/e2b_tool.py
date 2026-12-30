@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -35,11 +35,18 @@ class E2BTool(BaseTool):
     
     def run(
         self,
-        action: str = "run_code",
+        action: Literal["run_code"] = "run_code",
         code: Optional[str] = None,
         language: str = "python",
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one E2B action.
+
+        Args:
+            action: What to do.
+            code: Code to run
+            language: Has no effect yet, the code runs as Python
+        """
         if action == "run_code":
             return self.run_code(code=code, language=language)
         return {"error": f"Unknown action: {action}"}

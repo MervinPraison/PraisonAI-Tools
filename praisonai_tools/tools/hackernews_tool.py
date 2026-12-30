@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
@@ -34,11 +34,18 @@ class HackerNewsTool(BaseTool):
     
     def run(
         self,
-        action: str = "top_stories",
+        action: Literal["top_stories", "new_stories", "best_stories", "get_story", "get_comments"] = "top_stories",
         story_id: Optional[int] = None,
         limit: int = 10,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one HackerNews action.
+
+        Args:
+            action: What to do.
+            story_id: Story ID (get_story, get_comments)
+            limit: Most items to return (all actions but get_story)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "top_stories":

@@ -15,7 +15,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -63,13 +63,29 @@ class MongoDBTool(BaseTool):
     
     def run(
         self,
-        action: str = "find",
+        action: Literal[
+            "find", "find_one", "insert_one", "insert_many", "update_one", "delete_one",
+            "count", "list_collections",
+        ] = "find",
         collection: Optional[str] = None,
         query: Optional[Dict] = None,
         document: Optional[Dict] = None,
         limit: int = 100,
+        documents: Optional[List[Dict]] = None,
+        update: Optional[Dict] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one MongoDB action.
+
+        Args:
+            action: What to do.
+            collection: Collection name (all actions but list_collections)
+            query: MongoDB filter (find, find_one, update_one, delete_one, count)
+            document: The document (insert_one)
+            limit: Most documents to return (find)
+            documents: The documents (insert_many)
+            update: MongoDB update, for example {"$set": {"age": 5}} (update_one)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "find":
@@ -79,9 +95,9 @@ class MongoDBTool(BaseTool):
         elif action == "insert_one":
             return self.insert_one(collection=collection, document=document)
         elif action == "insert_many":
-            return self.insert_many(collection=collection, documents=kwargs.get("documents", []))
+            return self.insert_many(collection=collection, documents=documents or [])
         elif action == "update_one":
-            return self.update_one(collection=collection, query=query, update=kwargs.get("update", {}))
+            return self.update_one(collection=collection, query=query, update=update or {})
         elif action == "delete_one":
             return self.delete_one(collection=collection, query=query)
         elif action == "count":

@@ -15,10 +15,11 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
+from praisonai_tools.tools._actions import accepted, given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -63,19 +64,59 @@ class LinkedInTool(BaseTool):
             return f"urn:li:organization:{self.organization_urn}"
         return f"urn:li:person:{self.person_urn}"
 
-    def run(self, action: str = "post_text", text: Optional[str] = None, **kwargs):
+    def run(
+        self,
+        action: Literal["post_text", "post_image", "post_article", "get_profile", "delete_post"] = "post_text",
+        text: Optional[str] = None,
+        visibility: Optional[str] = None,
+        as_org: Optional[bool] = None,
+        image_url: Optional[str] = None,
+        image_path: Optional[str] = None,
+        title: Optional[str] = None,
+        article_url: Optional[str] = None,
+        description: Optional[str] = None,
+        post_urn: Optional[str] = None,
+        **kwargs
+    ) -> Dict[str, Any]:
+        """Run one LinkedIn action.
+
+        Args:
+            action: What to do.
+            text: Text of the post, at most 3000 characters
+            visibility: PUBLIC or CONNECTIONS (post_text, default PUBLIC)
+            as_org: True to post as the organization
+            image_url: Public URL of the image, or use image_path (post_image)
+            image_path: Local path of the image, or use image_url (post_image)
+            title: Title of the image or article (post_image, post_article)
+            article_url: URL of the article (post_article)
+            description: Summary of the article (post_article)
+            post_urn: Post to delete, for example urn:li:share:12345 (delete_post)
+        """
         action = action.lower().replace("-", "_")
         if action == "post_text":
-            return self.post_text(text=text, **kwargs)
+            return self.post_text(text=text, **given(visibility=visibility, as_org=as_org), **kwargs)
         elif action == "post_image":
-            return self.post_image(text=text, **kwargs)
+            return self.post_image(
+                text=text,
+                **given(image_url=image_url, image_path=image_path, title=title, as_org=as_org),
+                **kwargs
+            )
         elif action == "post_article":
-            return self.post_article(text=text, **kwargs)
+            return self.post_article(
+                text=text,
+                **given(article_url=article_url, title=title, description=description, as_org=as_org),
+                **kwargs
+            )
         elif action == "get_profile":
             return self.get_profile()
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                text=text, visibility=visibility, as_org=as_org, image_url=image_url,
+                image_path=image_path, title=title, article_url=article_url, description=description,
+                post_urn=post_urn
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def post_text(

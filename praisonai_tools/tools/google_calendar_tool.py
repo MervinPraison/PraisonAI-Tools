@@ -20,10 +20,11 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 from datetime import datetime, timedelta
 
 from praisonai_tools.tools._google_auth import build_google_service
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -66,19 +67,42 @@ class GoogleCalendarTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_events",
+        action: Literal["list_events", "create_event", "get_event", "delete_event"] = "list_events",
         event_id: Optional[str] = None,
         summary: Optional[str] = None,
         start: Optional[str] = None,
         end: Optional[str] = None,
+        max_results: Optional[int] = None,
+        days_ahead: Optional[int] = None,
+        description: Optional[str] = None,
+        location: Optional[str] = None,
+        attendees: Optional[List[str]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Google Calendar action.
+
+        Args:
+            action: What to do.
+            event_id: ID of the event (get_event, delete_event)
+            summary: Title of the event (create_event)
+            start: Start in UTC, for example 2026-01-31T09:00:00 (create_event)
+            end: End in UTC, for example 2026-01-31T10:00:00 (create_event)
+            max_results: Most events to return (list_events, default 10)
+            days_ahead: How many days to look ahead (list_events, default 7)
+            description: Notes of the event (create_event)
+            location: Place of the event (create_event)
+            attendees: Email addresses to invite (create_event)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_events":
-            return self.list_events(**kwargs)
+            return self.list_events(**given(max_results=max_results, days_ahead=days_ahead), **kwargs)
         elif action == "create_event":
-            return self.create_event(summary=summary, start=start, end=end, **kwargs)
+            return self.create_event(
+                summary=summary, start=start, end=end,
+                **given(description=description, location=location, attendees=attendees),
+                **kwargs
+            )
         elif action == "get_event":
             return self.get_event(event_id=event_id)
         elif action == "delete_event":

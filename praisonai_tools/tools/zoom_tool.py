@@ -17,8 +17,9 @@ Environment Variables:
 import os
 import time
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -104,19 +105,35 @@ class ZoomTool(BaseTool):
     
     def run(
         self,
-        action: str = "list",
+        action: Literal["list", "create", "get", "delete"] = "list",
+        topic: Optional[str] = None,
+        duration: Optional[int] = None,
+        start_time: Optional[str] = None,
+        meeting_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Zoom action.
+
+        Args:
+            action: What to do.
+            topic: Meeting title (create)
+            duration: Length in minutes (create, default 60)
+            start_time: Start time, ISO 8601 (create)
+            meeting_id: Meeting ID (get, delete)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list":
             return self.list_meetings()
         elif action == "create":
-            return self.create_meeting(**kwargs)
+            return self.create_meeting(
+                **given(topic=topic, duration=duration, start_time=start_time),
+                **kwargs
+            )
         elif action == "get":
-            return self.get_meeting(meeting_id=kwargs.get("meeting_id"))
+            return self.get_meeting(meeting_id=meeting_id)
         elif action == "delete":
-            return self.delete_meeting(meeting_id=kwargs.get("meeting_id"))
+            return self.delete_meeting(meeting_id=meeting_id)
         else:
             return {"error": f"Unknown action: {action}"}
     

@@ -15,9 +15,10 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -41,17 +42,28 @@ class WhatsAppTool(BaseTool):
     
     def run(
         self,
-        action: str = "send",
+        action: Literal["send", "send_template"] = "send",
         to: Optional[str] = None,
         message: Optional[str] = None,
+        template: Optional[str] = None,
+        language: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one WhatsApp action.
+
+        Args:
+            action: What to do.
+            to: Phone number with country code
+            message: Message text (send)
+            template: Name of the approved template (send_template)
+            language: Language code of the template (send_template, default en_US)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "send":
             return self.send_message(to=to, message=message)
         elif action == "send_template":
-            return self.send_template(to=to, template=kwargs.get("template"))
+            return self.send_template(to=to, template=template, **given(language=language))
         else:
             return {"error": f"Unknown action: {action}"}
     

@@ -35,8 +35,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import accepted, given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -78,21 +79,59 @@ class ElevenLabsTool(BaseTool):
 
     def run(
         self,
-        action: str = "speak",
+        action: Literal[
+            "speak", "speak_to_file", "list_voices", "get_voice", "list_models", "get_history",
+            "get_user_info",
+        ] = "speak",
         text: Optional[str] = None,
-        **kwargs,
+        voice_id: Optional[str] = None,
+        model_id: Optional[str] = None,
+        output_format: Optional[str] = None,
+        stability: Optional[float] = None,
+        similarity_boost: Optional[float] = None,
+        style: Optional[float] = None,
+        use_speaker_boost: Optional[bool] = None,
+        speed: Optional[float] = None,
+        output_path: Optional[str] = None,
+        page_size: Optional[int] = None,
+        **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Run an ElevenLabs action.
 
-        Actions:
-            speak, list_voices, get_voice, list_models, get_history
+        Args:
+            action: What to do.
+            text: Text to speak (speak, speak_to_file)
+            voice_id: Voice ID, see list_voices (speak, speak_to_file, get_voice)
+            model_id: Model, for example eleven_multilingual_v2 (default) or eleven_flash_v2_5
+            output_format: Audio format, for example mp3_44100_128 (default) or pcm_16000
+            stability: 0 to 1, lower is more expressive (default 0.5)
+            similarity_boost: 0 to 1, higher is closer to the voice (default 0.75)
+            style: 0 to 1, higher is more stylised (default 0)
+            use_speaker_boost: Closer to the speaker, but slower (default True)
+            speed: Speech speed (default 1.0)
+            output_path: Path to save the audio file to (speak, speak_to_file)
+            page_size: Most items to return (get_history, default 20)
         """
         action = action.lower().replace("-", "_")
         if action == "speak":
-            return self.speak(text=text, **kwargs)
+            return self.speak(
+                text=text,
+                **given(
+                    voice_id=voice_id, model_id=model_id, output_format=output_format,
+                    stability=stability, similarity_boost=similarity_boost, style=style,
+                    use_speaker_boost=use_speaker_boost, speed=speed, output_path=output_path
+                ),
+                **kwargs
+            )
         handler = getattr(self, action, None)
         if handler and callable(handler) and not action.startswith("_"):
-            return handler(**kwargs)
+            return handler(**accepted(
+                handler,
+                text=text, voice_id=voice_id, model_id=model_id, output_format=output_format,
+                stability=stability, similarity_boost=similarity_boost, style=style,
+                use_speaker_boost=use_speaker_boost, speed=speed, output_path=output_path,
+                page_size=page_size
+            ), **kwargs)
         return {"error": f"Unknown action: {action}"}
 
     def speak(
@@ -139,8 +178,8 @@ class ElevenLabsTool(BaseTool):
         voice_id = voice_id or "21m00Tcm4TlvDq8ikWAM"
         model_id = model_id or "eleven_multilingual_v2"
         output_format = output_format or "mp3_44100_128"
-        stability = stability if stability else 0.5
-        similarity_boost = similarity_boost if similarity_boost else 0.75
+        stability = 0.5 if stability in (None, "") else stability  # 0 is a setting
+        similarity_boost = 0.75 if similarity_boost in (None, "") else similarity_boost
         speed = speed if speed else 1.0
         if not self.api_key:
             return {"error": "ELEVENLABS_API_KEY required"}

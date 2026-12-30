@@ -15,7 +15,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
@@ -64,18 +64,26 @@ class BitbucketTool(BaseTool):
     
     def run(
         self,
-        action: str = "list_repos",
+        action: Literal["list_repos", "get_repo", "list_prs"] = "list_repos",
         workspace: Optional[str] = None,
+        repo_slug: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Bitbucket action.
+
+        Args:
+            action: What to do.
+            workspace: Workspace ID
+            repo_slug: Repository name in its URL (get_repo, list_prs)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "list_repos":
             return self.list_repos(workspace=workspace)
         elif action == "get_repo":
-            return self.get_repo(workspace=workspace, repo_slug=kwargs.get("repo_slug"))
+            return self.get_repo(workspace=workspace, repo_slug=repo_slug)
         elif action == "list_prs":
-            return self.list_prs(workspace=workspace, repo_slug=kwargs.get("repo_slug"))
+            return self.list_prs(workspace=workspace, repo_slug=repo_slug)
         else:
             return {"error": f"Unknown action: {action}"}
     

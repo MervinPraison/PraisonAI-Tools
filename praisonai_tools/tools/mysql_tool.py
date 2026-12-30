@@ -19,7 +19,7 @@ Environment Variables:
 import os
 import logging
 from contextlib import closing
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
@@ -74,12 +74,20 @@ class MySQLTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query", "list_tables", "describe_table", "execute"] = "query",
         sql: Optional[str] = None,
         table: Optional[str] = None,
         limit: int = 100,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one MySQL action.
+
+        Args:
+            action: What to do. query reads rows, execute runs any other statement.
+            sql: SQL statement (query, execute)
+            table: Table name (describe_table)
+            limit: Most rows to return (query)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "query":
