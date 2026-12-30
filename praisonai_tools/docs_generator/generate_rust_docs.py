@@ -30,12 +30,13 @@ def main():
     if not (rust_path / "Cargo.toml").exists():
         print(f"Error: Rust workspace not found: {rust_path}")
         print("Hint: pass --rust-path pointing at the praisonai-rust workspace.")
-        return
-    
+        return 1
+
     generator = ReferenceDocsGenerator(docs_root=args.docs_root)
     generator.paths["rust"]["source"] = rust_path
-    generator.generate_package("rust", dry_run=args.dry_run, delete_orphans=False)
+    ok = generator.generate_package("rust", dry_run=args.dry_run, delete_orphans=False)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)

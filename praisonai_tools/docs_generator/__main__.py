@@ -8,6 +8,7 @@ This can be run in two ways:
 
 import argparse
 import sys
+from pathlib import Path
 
 def main():
     parser = argparse.ArgumentParser(description="PraisonAI SDK Documentation Generator")
@@ -28,7 +29,6 @@ def main():
     # For Rust-only generation, use the standalone script to avoid praisonaiagents dependency
     if args.package == "rust":
         # Use the standalone Rust generator
-        from pathlib import Path
         script_dir = Path(__file__).parent
         sys.path.insert(0, str(script_dir))
         
@@ -41,8 +41,7 @@ def main():
         ]
         if args.dry_run:
             sys.argv.append('--dry-run')
-        rust_main()
-        return 0
+        return rust_main() or 0
     
     # For other packages, use the full generator (requires praisonaiagents)
     try:
@@ -56,13 +55,15 @@ def main():
     
     layout = LayoutType.LEGACY if args.layout == "legacy" else LayoutType.GRANULAR
     generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
+    if args.rust_path:
+        generator.paths["rust"]["source"] = Path(args.rust_path)
     
     if args.package == "all":
-        generator.generate_all(dry_run=args.dry_run)
+        ok = generator.generate_all(dry_run=args.dry_run)
     else:
-        generator.generate_package(args.package, dry_run=args.dry_run)
+        ok = generator.generate_package(args.package, dry_run=args.dry_run)
     
-    return 0
+    return 0 if ok else 1
 
 if __name__ == "__main__":
     sys.exit(main())

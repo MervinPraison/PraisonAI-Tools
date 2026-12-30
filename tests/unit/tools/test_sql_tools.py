@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from praisonai_tools.tools.clickhouse_tool import ClickHouseTool, clickhouse_query
+from praisonai_tools.tools import duckdb_tool
 from praisonai_tools.tools.duckdb_tool import DuckDBTool, duckdb_query
 from praisonai_tools.tools import _sql
 from praisonai_tools.tools.mysql_tool import MySQLTool
@@ -419,9 +420,54 @@ def test_duckdb_query_reads():
     assert "Use execute()" in tool.query("DELETE FROM t")[0]["error"]
     for sql in ("SELECT id FROM t WHERE note = 'a;b' -- x;", "FROM t SELECT id;", "WITH q AS (FROM t) SELECT id FROM q"):
         assert tool.query(sql) == [{"id": 1}]
-    for sql in ("SHOW TABLES", "DESCRIBE t", "SUMMARIZE t", "PRAGMA table_info('t')", "PRAGMA version", "PIVOT t ON note",
-                "UNPIVOT t ON id", "EXPLAIN ANALYZE FROM t"):
+    for sql in (
+        "SHOW TABLES",
+        "DESCRIBE t",
+        "SUMMARIZE t",
+        "PRAGMA table_info('t')",
+        "PRAGMA version",
+        "PIVOT t ON note",
+        "PIVOT t ON note;",
+        "PIVOT t ON note ; \n",
+        "PIVOT t ON note -- pivot; not a second statement",
+        "SELECT * FROM (PIVOT t ON note) AS p",
+        "WITH p AS (PIVOT t ON note) SELECT * FROM p",
+        "UNPIVOT t ON id",
+        "EXPLAIN ANALYZE FROM t",
+    ):
         assert "error" not in tool.query(sql)[0]
     assert tool.query("SHOW TABLES")[0]["name"] == "t"
+    assert "error" in tool.query("PIVOT t ON note -- ';\nDELETE FROM t")[0]
+    assert "error" in tool.query("SELECT 1 -- pivot '\n; DELETE FROM t")[0]
+    assert len(tool.query("SELECT * FROM t")) == 1
     assert tool.query("SELECT nope FROM t")[0]["error"] and tool.execute("INSERT INTO t VALUES (2, 'c')") == {"success": True}
     assert len(tool.query("SELECT * FROM t")) == 2
+
+
+def test_duckdb_parser_error_is_not_one_statement():
+    pytest.importorskip("duckdb")
+    err = DuckDBTool().query("SELECT 1 +")[0]["error"]
+    assert _sql.ONE_STATEMENT not in err
+
+
+def test_duckdb_multivalue_pivot_column():
+    pytest.importorskip("duckdb")
+    pytest.importorskip("pandas")
+    tool = DuckDBTool()
+    tool.execute("CREATE TABLE pv AS SELECT 1 AS id, 'a' AS c1, 'b' AS c2")
+    assert "error" not in tool.query("PIVOT pv ON c1, c2")[0]
+
+
+@pytest.mark.parametrize("sql", [
+    "PIVOT t ON note; DELETE FROM t", "DELETE FROM t; PIVOT t ON note", "PIVOT t ON note; PIVOT t ON id",
+    "PIVOT t ON note; DELETE FROM t;", "PIVOT t ON note; PIVOT t ON id;", "PIVOT t ON note; COMMIT",
+    "SELECT 1; CREATE TABLE u AS PIVOT t ON note", "CREATE TYPE m AS ENUM ('a'); PIVOT t ON note",
+])
+def test_duckdb_pivot_with_a_second_statement_does_not_run(sql):
+    pytest.importorskip("duckdb")
+    pytest.importorskip("pandas")
+    tool = DuckDBTool()
+    tool.execute("CREATE TABLE t AS SELECT 1 AS id, 'a' AS note")
+    assert not duckdb_tool._is_one_statement(tool.conn.extract_statements(sql))
+    assert "error" in tool.query(sql)[0]
+    assert tool.query("FROM t") == [{"id": 1, "note": "a"}]

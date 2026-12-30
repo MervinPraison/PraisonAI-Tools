@@ -21,6 +21,20 @@ _READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|met
           r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
 
 
+def _is_one_statement(statements) -> bool:
+    """Before 2.0, DuckDB splits one PIVOT into CREATE TYPE statements and a SELECT, which carry no text of their own."""
+    def made_by_duckdb(statement) -> bool:
+        try:
+            return not statement.query
+        except IndexError:  # its position lies outside the empty text
+            return True
+
+    if len(statements) < 2:
+        return True
+    kinds = sorted(str(statement.type).rpartition(".")[2] for statement in statements)
+    return kinds == ["CREATE"] * (len(kinds) - 1) + ["SELECT"] and all(map(made_by_duckdb, statements))
+
+
 class DuckDBTool(BaseTool):
     """Tool for DuckDB analytics."""
     
@@ -53,7 +67,8 @@ class DuckDBTool(BaseTool):
         try:
             _sql.check_reads(sql, _READS)
             with _sql.lock(self.conn):
-                if len(self.conn.extract_statements(sql)) > 1:
+                # DuckDB 1.5.4 to 1.5.6 give the SELECT of a PIVOT a text when a semicolon ends it
+                if not _is_one_statement(self.conn.extract_statements(sql.rstrip("; \t\r\n"))):
                     raise ValueError(_sql.ONE_STATEMENT)
                 self.conn.execute("BEGIN TRANSACTION READ ONLY")
                 try:
