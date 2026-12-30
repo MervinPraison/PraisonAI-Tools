@@ -22,9 +22,15 @@ _READS = (r"from|pivot|unpivot|summarize|pragma\s+(?:table_info|storage_info|met
           r"show_tables|show_tables_expanded|version|platform|user_agent|functions|collations)")
 
 
+def _duckdb_pivot_keyword_outside_comments(sql: str) -> bool:
+    """``PIVOT`` as SQL syntax, not only the word inside a ``--`` comment."""
+    without_comments = re.sub(r"--[^\r\n]*", "", _sql._mask_quoted_literals(sql))
+    return bool(re.search(r"(?is)\bpivot\b", without_comments))
+
+
 def _duckdb_pivot_preparer_false_positive(sql: str, count: int) -> bool:
     """True when ``extract_statements`` over-counts one user ``PIVOT`` statement."""
-    if count < 2 or not re.search(r"(?is)\bpivot\b", sql):
+    if count < 2 or not _duckdb_pivot_keyword_outside_comments(sql):
         return False
     if _sql.extra_statement_after_line_comments(sql):
         return False
