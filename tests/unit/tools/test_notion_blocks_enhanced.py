@@ -104,7 +104,40 @@ def test_nested_paragraph_under_list_item_in_page_read():
     with patch("requests.get", side_effect=[_resp(top), _resp(nested)]):
         md = NotionTool(api_key="x").get_page_content("page1")
     assert "nested body" in md
+    assert "  nested body" in md
     assert "\n    nested body" not in md
+
+
+def test_inline_code_with_backtick():
+    from praisonai_tools.tools.notion_blocks import _rich_text_to_markdown
+
+    md = _rich_text_to_markdown(
+        [{"plain_text": "a`b", "annotations": {"code": True}}],
+    )
+    assert md == "``a`b``"
+
+
+def test_table_cell_escapes_pipe():
+    from praisonai_tools.tools.notion_blocks import table_rows_to_markdown
+
+    rows = [
+        {
+            "type": "table_row",
+            "table_row": {"cells": [[{"plain_text": "a|b"}]]},
+        },
+    ]
+    assert "\\|" in table_rows_to_markdown(rows)
+
+
+def test_heading_in_column_not_code_block():
+    from praisonai_tools.tools.notion_blocks import blocks_to_markdown
+
+    heading = {
+        "type": "heading_2",
+        "heading_2": {"rich_text": [{"plain_text": "Col title"}]},
+    }
+    md = blocks_to_markdown([heading], nested=True, depth=2)
+    assert md.startswith("## ")
 
 
 def test_fetched_sibling_blocks_still_render_when_budget_exhausted():

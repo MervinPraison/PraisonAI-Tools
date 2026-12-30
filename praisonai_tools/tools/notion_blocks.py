@@ -38,6 +38,22 @@ def _plain_text(rich_text: Optional[Any]) -> str:
     return "".join(_rich_text_piece_text(part) for part in rich_text)
 
 
+def _inline_code_markdown(text: str) -> str:
+    tick = 1
+    while f"{'`' * tick}" in text:
+        tick += 1
+    fence = "`" * tick
+    return f"{fence}{text}{fence}"
+
+
+def _markdown_link(label: str, url: str) -> str:
+    """CommonMark-safe link; ``)`` in URL must not close the destination early."""
+    if any(c in url for c in ("(", ")")):
+        safe = url.replace(")", "%29").replace("(", "%28")
+        return f"[{label}]({safe})"
+    return f"[{label}]({url})"
+
+
 def _rich_text_to_markdown(rich_text: Optional[Any]) -> str:
     """Rich text → markdown (inline code/bold/links preserved)."""
     if rich_text is None:
@@ -53,18 +69,22 @@ def _rich_text_to_markdown(rich_text: Optional[Any]) -> str:
             continue
         ann = part.get("annotations") or {}
         if ann.get("code"):
-            text = f"`{text}`"
-        if ann.get("bold"):
-            text = f"**{text}**"
-        if ann.get("italic"):
+            text = _inline_code_markdown(text)
+        elif ann.get("bold"):
+            text = f"**{text.rstrip()}**"
+        if not ann.get("code") and ann.get("italic"):
             text = f"*{text}*"
         if ann.get("strikethrough"):
             text = f"~~{text}~~"
         url = (part.get("text") or {}).get("link", {}) or {}
-        if isinstance(url, dict) and url.get("url"):
-            text = f"[{text}]({url['url']})"
+        if isinstance(url, dict) and url.get("url") and not ann.get("code"):
+            text = _markdown_link(text, str(url["url"]))
         out.append(text)
     return "".join(out)
+
+
+def _escape_table_cell(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ").strip()
 
 
 def _with_marker(marker: str, text: str) -> str:
@@ -115,7 +135,19 @@ def _nested_indent(depth: int, parent_list: bool) -> int:
     """Markdown list nesting: ordered lists need a 3-space continuation indent."""
     if depth <= 0:
         return 0
-    return 3 * depth if parent_list else 2 * depth
+    indent = 3 * depth if parent_list else 2 * depth
+    return min(indent, 3)
+
+
+def _block_content_indent(btype: str, *, depth: int, under_list: bool) -> int:
+    """Avoid 4-space indents that render as fenced code blocks in CommonMark."""
+    if btype.startswith("heading"):
+        return 0
+    if btype == "paragraph":
+        return 2 if under_list and depth > 0 else 0
+    if depth <= 0:
+        return 0
+    return _nested_indent(depth, parent_list=under_list or btype == "numbered_list_item")
 
 
 def _render_block_lines(
@@ -193,10 +225,9 @@ def blocks_to_markdown(
         btype = block.get("type", "")
         block_lines = _render_block_lines(block, list_depth=list_depth, nested=nested)
         is_list = btype in ("bulleted_list_item", "to_do", "numbered_list_item", "toggle")
-        if btype == "paragraph":
-            indent = 0
-        else:
-            indent = _nested_indent(depth, parent_list=under_list or btype == "numbered_list_item")
+        indent = _block_content_indent(
+            btype, depth=depth, under_list=under_list or btype == "numbered_list_item"
+        )
         for ln in block_lines:
             lines.append(_indent_line(ln, indent) if indent else ln)
         if block.get("has_children") and not nested and btype not in ("child_page", "child_database"):
@@ -214,7 +245,7 @@ def table_rows_to_markdown(rows: Sequence[Dict[str, Any]]) -> str:
             continue
         cells = row.get("table_row", {}).get("cells") or []
         width = max(width, len(cells))
-        text = " | ".join(_rich_text_to_markdown(cell) for cell in cells)
+        text = " | ".join(_escape_table_cell(_rich_text_to_markdown(cell)) for cell in cells)
         md_rows.append(f"| {text} |")
     if not md_rows:
         return ""
@@ -319,10 +350,13 @@ def collect_blocks_markdown(
                     continue
                 is_list = btype in ("bulleted_list_item", "numbered_list_item", "to_do")
                 next_list_depth = list_depth + 1 if is_list else list_depth
+                next_depth = depth
+                if btype not in ("column_list", "column", "synced_block"):
+                    next_depth = depth + 1
                 parts.extend(
                     walk(
                         block["id"],
-                        depth + 1,
+                        next_depth,
                         next_list_depth,
                         under_list or is_list or btype == "numbered_list_item",
                     )
