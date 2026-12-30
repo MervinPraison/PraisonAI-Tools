@@ -73,6 +73,15 @@ def test_the_requests_are_as_before(server, monkeypatch):
 def test_an_older_core_says_what_to_do(monkeypatch):
     monkeypatch.setitem(sys.modules, "praisonaiagents.tools.url_safety", None)
     assert "praisonaiagents 1.8 or newer" in WebToolsTool().fetch("https://a.example")["error"]
+    with pytest.raises(ImportError, match="praisonaiagents 1.8 or newer"):
+        WebTool().can_fetch("https://a.example/page")
+
+
+@pytest.mark.parametrize("status, allowed", [(200, False), (401, False), (403, False), (404, True), (503, False)])
+def test_the_status_of_robots_txt_decides(status, allowed):
+    answer = MagicMock(status_code=status, text="User-agent: *\nDisallow: /")
+    with patch("praisonai_tools.recipe_tools.web_tool.fetch_public", return_value=answer):
+        assert WebTool().can_fetch("https://a.example/page") is allowed
 
 
 @pytest.mark.parametrize("path, verify", [(None, True), ("/certs/bd.crt", "/certs/bd.crt")])

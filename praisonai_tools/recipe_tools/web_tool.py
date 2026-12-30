@@ -127,11 +127,11 @@ class WebTool(RecipeToolBase):
                 response = fetch_public(robots_url, headers={"User-Agent": self.user_agent}, timeout=10)
                 if response.status_code in (401, 403):
                     rp.disallow_all = True
-                elif response.status_code >= 400:
+                elif 400 <= response.status_code < 500:
                     rp.allow_all = True
-                else:
+                elif response.status_code < 400:
                     rp.parse(response.text.splitlines())
-            except ValueError:  # not a public address: the page is not fetched either
+            except (ImportError, ValueError):  # older core, or not a public address: the page is not fetched either
                 raise
             except Exception:
                 pass  # Ignore robots.txt errors
