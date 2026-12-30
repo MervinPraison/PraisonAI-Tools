@@ -25,7 +25,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools import notion_blocks
-from praisonai_tools.tools._actions import accepted, given
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.notion_blocks import plain_text as _plain_text
@@ -131,6 +131,11 @@ class NotionTool(BaseTool):
         checked: Optional[bool] = None,
         block_type: Optional[str] = None,
         include_nested: Optional[bool] = None,
+        limit: Optional[int] = None,
+        filter_type: Optional[str] = None,
+        page: Optional[bool] = None,
+        start_cursor: Optional[str] = None,
+        blocks: Optional[List[Dict[str, Any]]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
         """Execute Notion action.
@@ -148,11 +153,18 @@ class NotionTool(BaseTool):
             checked: Tick or untick a to-do with update_block
             block_type: Type of the block to update, such as heading_2. It is looked up when left out
             include_nested: False reads only the top level of a page
+            limit: Most results, blocks or rows (search default 10, get_block_children and query_database 100)
+            filter_type: Only "page" or only "database" (search)
+            page: True returns one page of results with its next_cursor (search)
+            start_cursor: The next_cursor of the page before, together with page=True (search)
+            blocks: Notion block objects to append instead of content, at most 100 (append_blocks)
         """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(**accepted(self.search, query=query, **kwargs))
+            return self.search(**given(
+                query=query, limit=limit, filter_type=filter_type, page=page, start_cursor=start_cursor,
+            ))
         elif action == "get_page":
             return self.get_page(page_id=page_id)
         elif action == "get_page_content":
@@ -160,13 +172,13 @@ class NotionTool(BaseTool):
         elif action == "create_page":
             return self.create_page(parent_id=parent_id, title=title, content=content)
         elif action == "query_database":
-            return self.query_database(database_id=database_id, **kwargs)
+            return self.query_database(database_id=database_id, **given(limit=limit), **kwargs)
         elif action == "get_database":
             return self.get_database(database_id=database_id)
         elif action == "get_block_children":
-            return self.get_block_children(block_id or page_id, **accepted(self.get_block_children, **kwargs))
+            return self.get_block_children(block_id or page_id, **given(limit=limit))
         elif action == "append_blocks":
-            return self.append_blocks(block_id or page_id, content=content, blocks=kwargs.get("blocks"))
+            return self.append_blocks(block_id or page_id, content=content, blocks=blocks)
         elif action == "update_block":
             return self.update_block(
                 block_id=block_id, text=kwargs.get("text", content), checked=checked, block_type=block_type,
@@ -559,6 +571,11 @@ def update_notion_block(
 ) -> Dict[str, Any]:
     """Update a Notion block's text or to-do checked state."""
     return NotionTool().update_block(block_id=block_id, text=text, checked=checked)
+
+
+# An agent asks before it calls these, as it does for the same actions of NotionTool. A function has no action: None.
+append_notion_blocks.approval_actions = {None: NotionTool.approval_actions["append_blocks"]}
+update_notion_block.approval_actions = {None: NotionTool.approval_actions["update_block"]}
 
 
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:

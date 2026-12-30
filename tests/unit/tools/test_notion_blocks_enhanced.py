@@ -4,6 +4,8 @@ import copy
 from unittest.mock import MagicMock, patch
 
 import pytest
+from praisonaiagents import Agent
+from praisonaiagents.approval import ApprovalDecision
 
 from praisonai_tools.tools import notion_tool
 from praisonai_tools.tools.notion_tool import NotionTool
@@ -223,3 +225,60 @@ def test_update_refuses_what_notion_cannot_do(notion):
     assert "to_do" in notion.update_block("b1", checked=True, block_type="paragraph")["error"]
     assert "error" in notion.update_block("b1")
     assert notion.sent == []
+
+
+def test_update_changes_the_text_of_code(notion):
+    notion.replies = [{"id": "b1", "type": "code"}]
+    with patch("requests.get", return_value=_resp({"id": "b1", "type": "code"})):
+        assert notion.update_block("b1", text="x = 1")["success"]
+    # Without a language in the request, Notion keeps the one of the block.
+    assert notion.sent == [{"code": {"rich_text": [{"type": "text", "text": {"content": "x = 1"}}]}}]
+
+
+@pytest.mark.parametrize("name, arguments, level", [
+    ("append_notion_blocks", {"block_id": "b", "content": "x"}, "medium"),
+    ("update_notion_block", {"block_id": "b", "text": "x"}, "high"),
+])
+def test_write_helpers_ask_like_the_tool(monkeypatch, name, arguments, level):
+    monkeypatch.delenv("PRAISONAI_AUTO_APPROVE", raising=False)
+    asked = []
+
+    class Person:
+        def request_approval_sync(self, request):
+            asked.append(request.risk_level)
+            return ApprovalDecision(approved=False, reason="test")
+
+        async def request_approval(self, request):
+            return self.request_approval_sync(request)
+
+    agent = Agent(name="a", instructions="x", tools=[getattr(notion_tool, name)], approval=Person())
+    with patch.object(NotionTool, "_request") as request:
+        assert "denied" in str(agent.execute_tool(name, arguments))
+    assert asked == [level]
+    request.assert_not_called()
+
+
+def test_the_model_sees_the_search_and_append_options():
+    agent = Agent(name="a", instructions="x", tools=[NotionTool(api_key="x")])
+    (tool,) = agent._format_tools_for_completion()
+    options = {"limit", "filter_type", "page", "start_cursor", "blocks"}
+    assert options <= set(tool["function"]["parameters"]["properties"])
+
+
+def test_run_hands_the_options_on(notion):
+    empty = _resp({"results": [], "has_more": False})
+    with patch("requests.post", return_value=empty) as post:
+        page = notion.run(action="search", query="q", limit=5, filter_type="page", page=True, start_cursor="c")
+        notion.run(action="query_database", database_id="d", limit=7, sorts=[{"property": "Name"}])
+    assert page == {"results": [], "next_cursor": None, "has_more": False}
+    assert [call.kwargs["json"] for call in post.call_args_list] == [
+        {"page_size": 5, "query": "q", "start_cursor": "c", "filter": {"value": "page", "property": "object"}},
+        {"page_size": 7, "sorts": [{"property": "Name"}]},
+    ]
+    found = _resp({"results": [_block("paragraph", str(i)) for i in range(3)], "has_more": False})
+    with patch("requests.get", return_value=found):
+        assert len(notion.run(action="get_block_children", block_id="b", limit=2)) == 2
+    notion.replies = [{"results": []}]
+    divider = {"type": "divider", "divider": {}}
+    assert notion.run(action="append_blocks", block_id="b", blocks=[divider])["success"]
+    assert notion.sent == [{"children": [divider]}]

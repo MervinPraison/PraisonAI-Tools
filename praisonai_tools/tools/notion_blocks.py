@@ -23,7 +23,7 @@ _MD_PREFIX = {
 }
 _MEDIA = ("image", "video", "file", "pdf", "audio", "bookmark", "embed")
 # Blocks whose text Notion lets a request replace.
-TEXT_BLOCKS = ("paragraph", "toggle", *_MD_PREFIX)
+TEXT_BLOCKS = ("paragraph", "toggle", "code", *_MD_PREFIX)
 
 
 def plain_text(rich_text: Optional[Sequence[Dict[str, Any]]]) -> str:
