@@ -11,6 +11,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import ast
+import bisect
 import re
 import json
 import uuid
@@ -1974,7 +1975,7 @@ def get_icon_for_module(module_name: str) -> str:
         return ICON_MAP[module_name]
     
     if "agent" in module_name: return ICON_MAP["agent"]
-    if "tool" in module_name: return ICON_MAP["tool"]
+    if "tool" in module_name: return ICON_MAP["tools"]
     if "task" in module_name: return ICON_MAP["task"]
     if "llm" in module_name: return ICON_MAP["llm"]
     if "config" in module_name: return ICON_MAP["config"]
@@ -1995,6 +1996,7 @@ class PythonDocParser:
         self.package_path = package_path
         self.package_name = package_name
         self._lazy_imports: Dict[str, Tuple[str, str]] = {}
+        self.failed: List[str] = []  # modules that could not be parsed
         self._load_lazy_imports()
     
     def _load_lazy_imports(self):
@@ -2115,7 +2117,9 @@ class PythonDocParser:
                             info.constants.append((target.id, self._get_value(node.value)))
             
             return info
-        except Exception:
+        except Exception as e:
+            print(f"  Could not parse {module_path}: {e}")
+            self.failed.append(module_path)
             return None
     
     def _parse_class(self, node: ast.ClassDef) -> Optional[ClassInfo]:
@@ -2348,6 +2352,7 @@ class TypeScriptDocParser:
     
     def __init__(self, source_path: Path):
         self.source_path = source_path
+        self.failed: List[str] = []  # modules that could not be parsed
     
     def get_modules(self) -> List[str]:
         """Get list of modules from directory structure."""
@@ -2384,7 +2389,9 @@ class TypeScriptDocParser:
             info.classes = self._parse_classes(content, source_file)
             info.functions = self._parse_functions(content, source_file)
             return info
-        except Exception:
+        except Exception as e:
+            print(f"  Could not parse {module_name}: {e}")
+            self.failed.append(f"praisonai.{module_name}")
             return None
     
     def _extract_module_doc(self, content: str) -> str:
@@ -3179,6 +3186,7 @@ class ReferenceDocsGenerator:
         else:
             self.docs_json_path = docs_json_in_docs
         self.layout = layout
+        self.nav_updated = False  # whether the last run changed docs.json
         
         # Base source root (PraisonAI monorepo checkout) - defaults to current directory
         base_src = Path(source_root) if source_root else Path.cwd()
@@ -3234,11 +3242,14 @@ class ReferenceDocsGenerator:
             ok = self.generate_package(name, dry_run=dry_run) and ok
         return ok
 
-    def generate_package(self, package_name: str, dry_run: bool = False, delete_orphans: bool = True) -> bool:
+    def generate_package(self, package_name: str, dry_run: bool = False, delete_orphans: bool = True,
+                         module: Optional[str] = None, update_nav: bool = True) -> bool:
         """Generate documentation for a specific package.
 
         ``delete_orphans=False`` keeps Rust pages that this run did not write.
-        Returns False when the package is unknown or sources are missing.
+        ``module`` writes only the modules with this text in their name (Python and TypeScript).
+        ``update_nav=False`` leaves docs.json as it is.
+        Returns False when the package is unknown, sources are missing or a wanted module could not be parsed.
         """
         config = self.paths.get(package_name)
         if not config:
@@ -3282,8 +3293,9 @@ class ReferenceDocsGenerator:
                 if delete_orphans:
                     print("\nCleaning up orphaned MDX files...")
                     self.cleanup_orphaned_files(config["output"], generator.generated_files)
-                print("\nUpdating docs.json navigation...")
-                self.update_docs_json(package_name, sorted(list(generator.generated_files)))
+                if update_nav:
+                    print("\nUpdating docs.json navigation...")
+                    self.nav_updated = self.update_docs_json(package_name, sorted(list(generator.generated_files)))
             return True
         else:
             parser = PythonDocParser(config["source"], config["import_prefix"])
@@ -3296,11 +3308,10 @@ class ReferenceDocsGenerator:
         # Pass 1: Parse all modules and build the index
         print("  Pass 1: Building cross-reference index...")
         parsed_modules = []
-        for module in modules:
-            module_name = module.split(".")[-1] if "." in module else module
-            if module_name in SKIP_MODULES:
+        for path in modules:
+            if path.split(".")[-1] in SKIP_MODULES:
                 continue
-            info = parser.parse_module(module)
+            info = parser.parse_module(path)
             if info:
                 parsed_modules.append(info)
         
@@ -3312,6 +3323,8 @@ class ReferenceDocsGenerator:
         print("  Pass 2: Generating documentation...")
         generated = 0
         for info in parsed_modules:
+            if module and module not in info.name:
+                continue
             print(f"  Processing: {info.name}")
             results = generator.generate_module_doc(info, dry_run=dry_run)
             if results:
@@ -3327,9 +3340,11 @@ class ReferenceDocsGenerator:
             # print(f"\nCleaning up orphaned MDX files...")
             # self.cleanup_orphaned_files(config["output"], generator.generated_files)
             
-            print("\nUpdating docs.json navigation...")
-            self.update_docs_json(package_name, sorted(list(generator.generated_files)))
-        return True
+            if update_nav:
+                print("\nUpdating docs.json navigation...")
+                self.nav_updated = self.update_docs_json(
+                    package_name, sorted(list(generator.generated_files)), keep_others=bool(module))
+        return not any(module is None or module in name for name in parser.failed)
 
     def cleanup_orphaned_files(self, output_dir: Path, current_files: set):
         """Delete MDX files that are no longer part of the generated set."""
@@ -3347,19 +3362,29 @@ class ReferenceDocsGenerator:
             print(f"Updated package with {len(current_files)} pages")
 
 
-    def update_docs_json(self, package_name: str, generated_pages: List[str]):
-        """Update docs.json with generated reference pages."""
-        if not self.docs_json_path.exists(): return
+    def update_docs_json(self, package_name: str, generated_pages: List[str], keep_others: bool = False) -> bool:
+        """List the generated pages in the group Reference of docs.json. Returns False when it was not changed.
+
+        ``keep_others`` only adds pages, and keeps what the package lists already.
+        """
+        def unchanged(reason: str) -> bool:
+            print(f"  Navigation not changed: {reason}")
+            return False
+
+        if not self.docs_json_path.exists():
+            return unchanged(f"{self.docs_json_path} not found")
         
         try:
-            with open(self.docs_json_path, 'r') as f:
+            with open(self.docs_json_path, 'r', encoding='utf-8') as f:
                 docs_config = json.load(f)
             
-            sdk_tab = next((t for t in docs_config.get('navigation', {}).get('tabs', []) if t.get('tab') == 'SDK'), None)
-            if not sdk_tab: return
+            sdk_tab = next((t for t in docs_config.get('navigation', {}).get('tabs', []) if t.get('tab') in ('SDK Reference', 'SDK')), None)
+            if not sdk_tab:
+                return unchanged(f"no tab SDK Reference in {self.docs_json_path}")
             
             ref_group = next((g for g in sdk_tab.get('groups', []) if isinstance(g, dict) and g.get('group') == 'Reference'), None)
-            if not ref_group: return
+            if not ref_group:
+                return unchanged(f"no group Reference in the tab {sdk_tab['tab']} of {self.docs_json_path}")
             
             package_group = next((pg for pg in ref_group.get('pages', []) if isinstance(pg, dict) and pg.get('group') == package_name), None)
             
@@ -3367,33 +3392,43 @@ class ReferenceDocsGenerator:
                 package_group = {"group": package_name, "pages": []}
                 ref_group['pages'].append(package_group)
             
-            unique_pages = sorted(list(set(generated_pages)))
+            # Links count from the folder of docs.json, the generated names from docs_root.
+            prefix = self.docs_json_path.parent.relative_to(self.docs_root).as_posix() + "/"
+            pages = {p[len(prefix):] if p.startswith(prefix) else p for p in generated_pages}
+            if keep_others:
+                # Only add. Other links, groups and their settings stay as they are.
+                entries = package_group.setdefault('pages', [])
+                listed = list(entries)
+                while listed:
+                    page = listed.pop()
+                    if isinstance(page, dict):
+                        listed.extend(page.get('pages', []))
+                    else:
+                        pages.discard(page)
+            else:
+                entries = package_group['pages'] = []
             
             if self.layout == LayoutType.GRANULAR:
-                modules = [p for p in unique_pages if '/modules/' in p]
-                classes = [p for p in unique_pages if '/classes/' in p]
-                functions = [p for p in unique_pages if '/functions/' in p]
-                
-                new_pages = []
-                if modules:
-                    new_pages.append({"group": "Modules", "icon": "box", "pages": modules})
-                if classes:
-                    new_pages.append({"group": "Classes", "icon": "brackets-curly", "pages": classes})
-                if functions:
-                    new_pages.append({"group": "Functions", "icon": "function", "pages": functions})
-                
-                package_group['pages'] = new_pages
+                for title, icon in (("Modules", "box"), ("Classes", "brackets-curly"), ("Functions", "function")):
+                    found = sorted(p for p in pages if f"/{title.lower()}/" in p)
+                    if not found:
+                        continue
+                    group = next((e for e in entries if isinstance(e, dict) and e.get('group') == title), None)
+                    if group is None:
+                        group = {"group": title, "icon": icon, "pages": []}
+                        entries.append(group)
+                    for page in found:
+                        bisect.insort(group.setdefault('pages', []), page, key=str)
             else:
-                package_group['pages'] = [p for p in unique_pages if not p.lower().endswith(('/index', '/__init__'))]
+                entries.extend(p for p in sorted(pages) if not p.lower().endswith(('/index', '/__init__')))
             
-            with open(self.docs_json_path, 'w') as f:
+            with open(self.docs_json_path, 'w', encoding='utf-8') as f:
                 json.dump(docs_config, f, indent=2)
+                f.write("\n")
 
-            if self.layout == LayoutType.GRANULAR:
-                page_count = sum(len(group.get('pages', [])) for group in package_group['pages'])
-            else:
-                page_count = len(package_group['pages'])
+            page_count = sum(len(e.get('pages', [])) if isinstance(e, dict) else 1 for e in entries)
             print(f"  Updated docs.json: {page_count} pages for {package_name}")
+            return True
 
         except Exception as exc:
             print(f"  Error updating docs.json for {package_name}: {exc}")
@@ -3418,4 +3453,4 @@ if __name__ == "__main__":
     
     layout = LayoutType.LEGACY if args.layout == "legacy" else LayoutType.GRANULAR
     generator = ReferenceDocsGenerator(docs_root=args.docs_root, source_root=args.source_root, layout=layout)
-    generator.generate_all()
+    sys.exit(0 if generator.generate_all() else 1)

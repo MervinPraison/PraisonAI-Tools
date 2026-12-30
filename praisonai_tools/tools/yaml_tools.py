@@ -317,13 +317,24 @@ class YAMLTools:
             return None
 
 # Create instance for direct function access
-_yaml_tools = YAMLTools()
-read_yaml = _yaml_tools.read_yaml
-write_yaml = _yaml_tools.write_yaml
-merge_yaml = _yaml_tools.merge_yaml
-validate_yaml = _yaml_tools.validate_yaml
-analyze_yaml = _yaml_tools.analyze_yaml
-transform_yaml = _yaml_tools.transform_yaml
+try:
+    _yaml_tools = YAMLTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    read_yaml = _yaml_tools.read_yaml
+    write_yaml = _yaml_tools.write_yaml
+    merge_yaml = _yaml_tools.merge_yaml
+    validate_yaml = _yaml_tools.validate_yaml
+    analyze_yaml = _yaml_tools.analyze_yaml
+    transform_yaml = _yaml_tools.transform_yaml
+
+
+def __getattr__(name):
+    """Without pyyaml and jsonschema the module still loads. Using one of its functions says what to install."""
+    if name in ("read_yaml", "write_yaml", "merge_yaml", "validate_yaml", "analyze_yaml", "transform_yaml"):
+        return getattr(YAMLTools(), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [

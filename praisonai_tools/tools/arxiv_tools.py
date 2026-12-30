@@ -231,9 +231,6 @@ class ArxivTools:
         
         return paper
 
-# Create instance for direct function access
-_arxiv_tools = ArxivTools()
-
 # Functions and not aliases: an agent shows a tool under its __name__, and "search" is
 # a name that the user's own tools often have.
 def search_arxiv(
@@ -255,8 +252,26 @@ def get_arxiv_paper(
 
 search_arxiv.__doc__ = ArxivTools.search.__doc__
 get_arxiv_paper.__doc__ = ArxivTools.get_paper.__doc__
-get_papers_by_author = _arxiv_tools.get_papers_by_author
-get_papers_by_category = _arxiv_tools.get_papers_by_category
+
+# Create instance for direct function access
+try:
+    _arxiv_tools = ArxivTools()
+except ImportError:
+    # Without arxiv __getattr__ below answers for the functions
+    _without_arxiv = {"search_arxiv": search_arxiv, "get_arxiv_paper": get_arxiv_paper}
+    del search_arxiv, get_arxiv_paper
+else:
+    get_papers_by_author = _arxiv_tools.get_papers_by_author
+    get_papers_by_category = _arxiv_tools.get_papers_by_category
+
+
+def __getattr__(name):
+    """Without arxiv the module still loads. Using one of its functions says what to install."""
+    if name in ("search_arxiv", "get_arxiv_paper", "get_papers_by_author", "get_papers_by_category"):
+        global _arxiv_tools
+        _arxiv_tools = ArxivTools()
+        return _without_arxiv.get(name) or getattr(_arxiv_tools, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [

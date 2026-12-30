@@ -127,8 +127,10 @@ def _check(code):
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             owner = known.get(func.value.id)
             if inspect.ismodule(owner):
-                assert hasattr(owner, func.attr), f"line {func.lineno}: {owner.__name__} has no {func.attr}"
-                return getattr(owner, func.attr)
+                try:
+                    return _lookup(owner.__name__, func.attr)
+                except ImportError:
+                    raise AssertionError(f"line {func.lineno}: {owner.__name__} has no {func.attr}") from None
         return None
 
     for node in ast.walk(tree):

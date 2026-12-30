@@ -170,7 +170,7 @@ def test_generator_script_accepts_both_roots(tmp_path):
     result = subprocess.run(
         [sys.executable, "-S", script.name, "--source-root", str(source), "--docs-root", str(docs)],
         cwd=script.parent, capture_output=True, text=True, timeout=60)
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr  # the other three packages are not there
     assert (docs / "docs/sdk/reference/rust/functions/hello.mdx").exists()
 
 
@@ -230,3 +230,54 @@ def test_rust_script_writes_the_same_pages(tmp_path):
     # Only the generator deletes pages that it did not write.
     assert from_script.pop("docs/sdk/reference/rust/functions/own.mdx") == "written by hand"
     assert from_script == from_generator
+
+
+LIB = "/// Says hello.\npub fn hello() {}\n"
+
+
+def _rust_checkout(root):
+    crate = root / "src/praisonai-rust"
+    (crate / "praisonai/src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('[workspace]\nmembers = ["praisonai"]\n')
+    (crate / "praisonai/src/lib.rs").write_text(LIB)
+    return root
+
+
+@pytest.mark.parametrize("tab", ["SDK Reference", "SDK"])
+@pytest.mark.parametrize("folder, link", [
+    ("docs", "sdk/reference/rust/functions/hello"),
+    ("", "docs/sdk/reference/rust/functions/hello"),
+])
+def test_navigation_links_lead_from_docs_json_to_the_page(tmp_path, tab, folder, link):
+    import json
+
+    source, docs = _rust_checkout(tmp_path / "checkout"), tmp_path / "docs-repo"
+    docs_json = docs / folder / "docs.json"
+    docs_json.parent.mkdir(parents=True)
+    docs_json.write_text(json.dumps({"navigation": {"tabs": [{"tab": tab, "groups": [
+        {"group": "Reference", "pages": []}]}]}}))
+
+    generator = generator_mod.ReferenceDocsGenerator(docs_root=str(docs), source_root=str(source))
+    assert generator.generate_package("rust") is True
+
+    package, = json.loads(docs_json.read_text())["navigation"]["tabs"][0]["groups"][0]["pages"]
+    functions = next(g for g in package["pages"] if g["group"] == "Functions")
+    assert functions["pages"] == [link]
+    assert (docs_json.parent / f"{link}.mdx").exists()
+    assert docs_json.read_text().endswith("}\n")
+
+
+@pytest.mark.parametrize("tabs, message", [
+    ([{"tab": "Docs", "groups": []}], "no tab SDK Reference"),
+    ([{"tab": "SDK Reference", "groups": []}], "no group Reference"),
+])
+def test_says_when_the_navigation_is_not_changed(tmp_path, capsys, tabs, message):
+    import json
+
+    source = _rust_checkout(tmp_path / "checkout")
+    docs_json = tmp_path / "docs.json"
+    docs_json.write_text(json.dumps({"navigation": {"tabs": tabs}}))
+    before = docs_json.read_text()
+    generator_mod.ReferenceDocsGenerator(docs_root=str(tmp_path), source_root=str(source)).generate_package("rust")
+    assert docs_json.read_text() == before
+    assert "Navigation not changed" in (out := capsys.readouterr().out) and message in out

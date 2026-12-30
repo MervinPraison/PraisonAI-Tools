@@ -55,8 +55,8 @@ python generator.py --layout granular --source-root /path/to/PraisonAI --docs-ro
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `--layout` | Documentation layout: `legacy` or `granular` (not in `praisonai-tools docs-generate`) | `granular` |
-| `--package` | Package to generate: `praisonaiagents`, `praisonai`, `typescript`, `rust` (not in `praisonai-tools docs-generate`), `all` | `all` |
+| `--layout` | Documentation layout: `legacy` or `granular` | `granular` |
+| `--package` | Package to generate: `praisonaiagents`, `praisonai`, `typescript`, `rust`, `all` | `all` |
 | `--docs-root` | Root directory of the documentation repository | Current directory |
 | `--source-root` | Root of the PraisonAI source checkout | Current directory |
 | `--dry-run` | Show what would be generated without writing files | `false` |
@@ -77,7 +77,8 @@ python generator.py --layout granular --source-root /path/to/PraisonAI --docs-ro
 - **Dynamic lazy-loading support**: Captures `_LAZY_IMPORTS`, `_LAZY_GROUPS`, `TOOL_MAPPINGS`
 - **Recursive scanning**: Scans all `__init__.py` files in package tree
 - **MDX output**: Mintlify-compatible MDX format
-- **Navigation generation**: Auto-updates `docs.json` navigation
+- **Navigation generation**: Auto-updates the group `Reference` in the tab `SDK Reference` (or `SDK`) of `docs.json`, and says why when it cannot
+- **Exit code**: 1 if the source of a requested package was not found or one of its Python or TypeScript modules could not be parsed. Everything else is still written
 - **Icon support**: Maps modules to Font Awesome icons
 - **Multi-language support**: Python, TypeScript, and Rust
 

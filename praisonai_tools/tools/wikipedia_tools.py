@@ -217,12 +217,23 @@ class WikipediaTools:
             return False
 
 # Create instance for direct function access
-_wikipedia_tools = WikipediaTools()
-wiki_search = _wikipedia_tools.wiki_search
-wiki_summary = _wikipedia_tools.wiki_summary
-wiki_page = _wikipedia_tools.wiki_page
-wiki_random = _wikipedia_tools.wiki_random
-wiki_language = _wikipedia_tools.wiki_language
+try:
+    _wikipedia_tools = WikipediaTools()
+except ImportError:
+    pass  # __getattr__ below gives the error when one of the functions is used
+else:
+    wiki_search = _wikipedia_tools.wiki_search
+    wiki_summary = _wikipedia_tools.wiki_summary
+    wiki_page = _wikipedia_tools.wiki_page
+    wiki_random = _wikipedia_tools.wiki_random
+    wiki_language = _wikipedia_tools.wiki_language
+
+
+def __getattr__(name):
+    """Without wikipedia the module still loads. Using one of its functions says what to install."""
+    if name in ("wiki_search", "wiki_summary", "wiki_page", "wiki_random", "wiki_language"):
+        return getattr(WikipediaTools(), name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 # The names that ``from praisonai_tools import ...`` finds.
 __all__ = [
