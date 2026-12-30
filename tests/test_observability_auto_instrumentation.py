@@ -54,6 +54,7 @@ class TestAutoInstrumentation:
     
     def test_agent_chat_produces_span_after_init(self):
         """Agent.chat() should produce spans after obs.init()."""
+        from praisonai_tools.observability.config import ObservabilityConfig
         from praisonai_tools.observability.manager import ObservabilityManager
         
         manager = ObservabilityManager()
@@ -63,6 +64,7 @@ class TestAutoInstrumentation:
         mock_provider.init.return_value = True
         mock_provider._initialized = True
         manager._provider = mock_provider
+        manager.config = ObservabilityConfig()  # init() sets it before it instruments
         
         # Auto-instrument
         manager._auto_instrument_agents()

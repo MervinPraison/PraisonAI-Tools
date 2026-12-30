@@ -6,7 +6,7 @@ Usage:
     from praisonai_tools import GoogleSheetsTool
     
     sheets = GoogleSheetsTool()
-    data = sheets.read(spreadsheet_id="...", range="Sheet1!A1:D10")
+    data = sheets.read(spreadsheet_id="...", range_name="Sheet1!A1:D10")
 
 Environment Variables:
     GOOGLE_SHEETS_CREDENTIALS: Path to credentials.json

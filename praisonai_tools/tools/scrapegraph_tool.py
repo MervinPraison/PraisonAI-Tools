@@ -10,8 +10,9 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -30,13 +31,20 @@ class ScrapeGraphTool(BaseTool):
     
     def run(
         self,
-        action: str = "scrape",
+        action: Literal["scrape"] = "scrape",
         url: Optional[str] = None,
         prompt: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one ScrapeGraph action.
+
+        Args:
+            action: What to do.
+            url: Page to read
+            prompt: What to extract (default: the main content)
+        """
         if action == "scrape":
-            return self.scrape(url=url, prompt=prompt)
+            return self.scrape(url=url, **given(prompt=prompt))
         return {"error": f"Unknown action: {action}"}
     
     def scrape(self, url: str, prompt: str = "Extract the main content") -> Dict[str, Any]:

@@ -13,9 +13,11 @@ Environment Variables:
 """
 
 import os
+import re
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -50,18 +52,30 @@ class FirecrawlTool(BaseTool):
     
     def run(
         self,
-        action: str = "scrape",
+        action: Literal["scrape", "crawl", "search"] = "scrape",
         url: Optional[str] = None,
+        formats: Optional[List[str]] = None,
+        limit: Optional[int] = None,
+        query: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Firecrawl action.
+
+        Args:
+            action: What to do.
+            url: Page or site (scrape, crawl)
+            formats: What to return: markdown (default), html, rawHtml, links, images or summary (scrape)
+            limit: Most pages (crawl default 10) or results (search default 5)
+            query: Search text (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "scrape":
-            return self.scrape(url=url, **kwargs)
+            return self.scrape(url=url, **given(formats=formats), **kwargs)
         elif action == "crawl":
-            return self.crawl(url=url, **kwargs)
+            return self.crawl(url=url, **given(limit=limit), **kwargs)
         elif action == "search":
-            return self.search(query=kwargs.get("query") or url, limit=kwargs.get("limit", 5))
+            return self.search(query=query or url, **given(limit=limit))
         else:
             return {"error": f"Unknown action: {action}"}
     
@@ -92,11 +106,22 @@ class FirecrawlTool(BaseTool):
 
             markdown = getattr(result, "markdown", None) or ""
 
-            return {
+            page = {
                 "url": url,
                 "markdown": markdown[:5000],
                 "metadata": metadata,
             }
+            # The other formats that were asked for, under the name that was given.
+            for name in formats or []:
+                if not isinstance(name, str) or name in page:
+                    continue
+                attribute = re.sub(r"([A-Z])", r"_\1", name).lower()  # rawHtml -> raw_html
+                value = getattr(result, attribute, None)
+                if hasattr(value, "model_dump"):
+                    value = value.model_dump(exclude_none=True)
+                if value is not None:
+                    page[name] = value[:5000] if isinstance(value, str) else value
+            return page
         except Exception as e:
             logger.error(f"Firecrawl scrape error: {error_text(e)}")
             return {"error": error_text(e)}

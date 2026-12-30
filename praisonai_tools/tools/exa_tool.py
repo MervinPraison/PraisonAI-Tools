@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import accepted, given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -50,20 +51,43 @@ class ExaTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "find_similar", "get_contents"] = "search",
         query: Optional[str] = None,
         url: Optional[str] = None,
         num_results: int = 10,
+        use_autoprompt: Optional[bool] = None,
+        include_domains: Optional[List[str]] = None,
+        exclude_domains: Optional[List[str]] = None,
+        urls: Optional[List[str]] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Exa action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            url: Page to compare with (find_similar)
+            num_results: Most results (search, find_similar)
+            use_autoprompt: False to search for the exact query (search, only with exa-py 1)
+            include_domains: Only these domains (search)
+            exclude_domains: Not these domains (search)
+            urls: Pages to read (get_contents)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "search":
-            return self.search(query=query, num_results=num_results, **kwargs)
+            return self.search(
+                query=query, num_results=num_results,
+                **given(
+                    use_autoprompt=use_autoprompt, include_domains=include_domains,
+                    exclude_domains=exclude_domains
+                ),
+                **kwargs
+            )
         elif action == "find_similar":
             return self.find_similar(url=url, num_results=num_results)
         elif action == "get_contents":
-            return self.get_contents(urls=kwargs.get("urls", []))
+            return self.get_contents(urls=urls or [])
         else:
             return {"error": f"Unknown action: {action}"}
     
@@ -83,7 +107,7 @@ class ExaTool(BaseTool):
             params = {
                 "query": query,
                 "num_results": num_results,
-                "use_autoprompt": use_autoprompt,
+                **accepted(self.client.search, use_autoprompt=use_autoprompt),  # exa-py 2 has no use_autoprompt
             }
             if include_domains:
                 params["include_domains"] = include_domains

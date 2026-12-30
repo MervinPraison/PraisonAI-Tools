@@ -1,12 +1,14 @@
 """Tools for working with DuckDB databases.
 
 Usage:
-from praisonaiagents.tools import duckdb_tools
-df = duckdb_tools.query("SELECT * FROM my_table")
+    from praisonai_tools.tools import duckdb_tools
+    duckdb_tools.load_csv("my_table", "data.csv")
+    rows = duckdb_tools.execute_query("SELECT * FROM my_table")
 
-or
-from praisonaiagents.tools import query_db, create_table, load_data
-df = query_db("SELECT * FROM my_table")
+    # or
+    from praisonai_tools.tools.duckdb_tools import execute_query, load_csv, export_csv
+    load_csv("my_table", "data.csv")
+    rows = execute_query("SELECT * FROM my_table")
 """
 
 import logging

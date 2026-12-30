@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools._http import short_request_errors
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ API_BASE = "https://api.medium.com/v1"
 
 
 @short_request_errors("token")
+@requests.no_answer_as_error
 class MediumTool(BaseTool):
     """Tool for Medium API operations."""
 
@@ -59,11 +61,6 @@ class MediumTool(BaseTool):
         if not self.token:
             return {"error": "MEDIUM_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
-
         resp = requests.get(f"{API_BASE}/me", headers=self._headers())
         if resp.status_code == 200:
             data = resp.json().get("data", {})
@@ -71,13 +68,14 @@ class MediumTool(BaseTool):
             return {"success": True, "user": data}
         return {"error": f"HTTP {resp.status_code}", "detail": resp.json()}
 
-    def _get_user_id(self) -> Optional[str]:
+    def _user_id_error(self) -> Optional[Dict[str, Any]]:
+        """Look up the user ID once. Return the error of the lookup, or None when the ID is known."""
         if self._user_id:
-            return self._user_id
+            return None
         result = self.get_user()
-        if result.get("success"):
-            return self._user_id
-        return None
+        if not result.get("success"):
+            return result
+        return None if self._user_id else {"error": "Could not retrieve user ID — check MEDIUM_TOKEN"}
 
     def publish_post(
         self,
@@ -111,14 +109,9 @@ class MediumTool(BaseTool):
         content_format = content_format or "markdown"
         publish_status = publish_status or "draft"
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
-        user_id = self._get_user_id()
-        if not user_id:
-            return {"error": "Could not retrieve user ID — check MEDIUM_TOKEN"}
+        error = self._user_id_error()
+        if error:
+            return error
 
         data = {
             "title": title,
@@ -133,7 +126,7 @@ class MediumTool(BaseTool):
             data["canonicalUrl"] = canonical_url
 
         resp = requests.post(
-            f"{API_BASE}/users/{user_id}/posts",
+            f"{API_BASE}/users/{self._user_id}/posts",
             headers=self._headers(),
             json=data,
         )
@@ -181,11 +174,6 @@ class MediumTool(BaseTool):
         content_format = content_format or "markdown"
         publish_status = publish_status or "draft"
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         data = {
             "title": title,
             "contentFormat": content_format,
@@ -213,17 +201,12 @@ class MediumTool(BaseTool):
         if not self.token:
             return {"error": "MEDIUM_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
-        user_id = self._get_user_id()
-        if not user_id:
-            return {"error": "Could not retrieve user ID"}
+        error = self._user_id_error()
+        if error:
+            return error
 
         resp = requests.get(
-            f"{API_BASE}/users/{user_id}/publications",
+            f"{API_BASE}/users/{self._user_id}/publications",
             headers=self._headers(),
         )
         if resp.status_code == 200:

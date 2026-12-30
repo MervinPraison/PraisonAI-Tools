@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools._http import short_request_errors
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,7 @@ API_BASE = "https://open.tiktokapis.com/v2"
 
 
 @short_request_errors("access_token")
+@requests.no_answer_as_error
 class TikTokTool(BaseTool):
     """Tool for TikTok Content Posting API operations."""
 
@@ -56,11 +58,6 @@ class TikTokTool(BaseTool):
         """Get creator info and posting permissions."""
         if not self.access_token:
             return {"error": "TIKTOK_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
 
         resp = requests.post(
             f"{API_BASE}/post/publish/creator_info/query/",
@@ -102,11 +99,6 @@ class TikTokTool(BaseTool):
             return {"error": "video_url or video_path is required"}
         if not self.access_token:
             return {"error": "TIKTOK_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         # Determine source type
         if video_url:
@@ -182,11 +174,6 @@ class TikTokTool(BaseTool):
         if not self.access_token:
             return {"error": "TIKTOK_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.post(
             f"{API_BASE}/post/publish/status/fetch/",
             headers=self._headers(),
@@ -218,11 +205,6 @@ class TikTokTool(BaseTool):
             return {"error": "photo_urls is required (list of URLs)"}
         if not self.access_token:
             return {"error": "TIKTOK_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         post_info = {
             "privacy_level": privacy_level,

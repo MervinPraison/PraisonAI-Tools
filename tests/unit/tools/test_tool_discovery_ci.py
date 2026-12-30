@@ -1,12 +1,10 @@
-"""CI-covered guard for automatic tool discovery.
+"""Quick guard for automatic tool discovery, for runs of ``tests/unit`` alone.
 
-The full discovery regression suite lives at ``tests/test_tool_discovery.py``,
-but the CI workflow only runs ``pytest tests/unit --ignore=tests/unit/video``.
-That means the most important safety net there - proving every shipped tool
-module actually parses (so discovery never silently drops a tool) - would not
-execute in CI. This thin module re-runs that guard from inside the CI-covered
-path so a syntactically broken shipped module fails loudly at CI time with the
-pointing ``SyntaxError`` instead of surfacing later as a mystery
+The full discovery regression suite lives at ``tests/test_tool_discovery.py``
+and runs in CI too. This thin module repeats its most important check - every
+shipped tool module actually parses, so discovery never silently drops a tool -
+so that a syntactically broken shipped module also fails a unit-only run with
+the pointing ``SyntaxError`` instead of surfacing later as a mystery
 ``AttributeError`` on ``from praisonai_tools import SomeTool``.
 """
 

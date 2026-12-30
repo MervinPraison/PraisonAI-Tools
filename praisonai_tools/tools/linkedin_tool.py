@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from praisonai_tools.tools._http import short_request_errors
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ API_VERSION = "202503"
 
 
 @short_request_errors("access_token")
+@requests.no_answer_as_error
 class LinkedInTool(BaseTool):
     """Tool for LinkedIn operations."""
 
@@ -96,11 +98,6 @@ class LinkedInTool(BaseTool):
         if not self.person_urn and not (as_org and self.organization_urn):
             return {"error": "LINKEDIN_PERSON_URN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
-
         data = {
             "author": self._author_urn(as_org),
             "commentary": text,
@@ -144,11 +141,6 @@ class LinkedInTool(BaseTool):
         if not self.access_token:
             return {"error": "LINKEDIN_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         author = self._author_urn(as_org)
 
         # Step 1: Initialize image upload
@@ -175,6 +167,8 @@ class LinkedInTool(BaseTool):
                 img_data = f.read()
         elif image_url:
             dl = requests.get(image_url)
+            if dl.status_code != 200:
+                return {"error": f"Image download failed: {dl.status_code}"}
             img_data = dl.content
         else:
             return {"error": "Could not read image"}
@@ -232,11 +226,6 @@ class LinkedInTool(BaseTool):
         if not self.access_token:
             return {"error": "LINKEDIN_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         data = {
             "author": self._author_urn(as_org),
             "commentary": text,
@@ -267,11 +256,6 @@ class LinkedInTool(BaseTool):
         if not self.access_token:
             return {"error": "LINKEDIN_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(f"{API_BASE}/me", headers=self._headers())
         if resp.status_code == 200:
             return {"success": True, "profile": resp.json()}
@@ -287,11 +271,6 @@ class LinkedInTool(BaseTool):
             return {"error": "post_urn is required"}
         if not self.access_token:
             return {"error": "LINKEDIN_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.delete(
             f"{API_BASE}/posts/{post_urn}",

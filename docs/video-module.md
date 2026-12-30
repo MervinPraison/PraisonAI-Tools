@@ -2,7 +2,7 @@
 
 ## Installation
 
-```python
+```bash
 pip install praisonai-tools
 ```
 
@@ -88,11 +88,13 @@ class VideoProbeResult:
     height: int
     fps: float
     codec: str
-    bitrate: int
-    size_bytes: int
     audio_codec: Optional[str]
     audio_sample_rate: Optional[int]
     audio_channels: Optional[int]
+    size_bytes: int
+    format_name: str
+    bit_rate: int
+    streams: List[Dict[str, Any]]
 ```
 
 ### TranscriptResult
@@ -141,6 +143,10 @@ class VideoEditResult:
 | Preset | Fillers | Repetitions | Silence | Tangents |
 |--------|---------|-------------|---------|----------|
 | podcast | ✓ | ✓ | ✓ | ✗ |
-| meeting | ✓ | ✓ | ✓ | ✗ |
-| course | ✓ | ✓ | ✓ | ✗ |
+| meeting | ✓ | ✗ | ✓ | ✗ |
+| course | ✓ | ✓ | ✓ | ✓ |
 | clean | ✓ | ✓ | ✓ | ✓ |
+
+In `edit_video` the preset (default `podcast`) decides these four settings: `remove_fillers`, `remove_repetitions`,
+`remove_silence` and `remove_tangents` do not change it. To choose them yourself, use `create_edit_plan` and
+`render_video`. Tangents are not detected yet, so that setting removes nothing.

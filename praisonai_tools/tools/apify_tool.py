@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -48,14 +48,24 @@ class ApifyTool(BaseTool):
     
     def run(
         self,
-        action: str = "run_actor",
+        action: Literal["run_actor", "get_dataset"] = "run_actor",
         actor_id: Optional[str] = None,
+        input_data: Optional[Dict] = None,
+        dataset_id: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Apify action.
+
+        Args:
+            action: What to do.
+            actor_id: Actor ID, for example apify/web-scraper (run_actor)
+            input_data: Input of the actor (run_actor)
+            dataset_id: Dataset ID (get_dataset)
+        """
         if action == "run_actor":
-            return self.run_actor(actor_id=actor_id, input_data=kwargs.get("input_data", {}))
+            return self.run_actor(actor_id=actor_id, input_data=input_data or {})
         elif action == "get_dataset":
-            return self.get_dataset(dataset_id=kwargs.get("dataset_id"))
+            return self.get_dataset(dataset_id=dataset_id)
         return {"error": f"Unknown action: {action}"}
     
     def run_actor(self, actor_id: str, input_data: Dict = None) -> List[Dict[str, Any]]:

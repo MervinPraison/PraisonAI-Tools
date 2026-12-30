@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
@@ -35,10 +35,16 @@ class AgentIDTool(BaseTool):
     
     def run(
         self,
-        action: str = "verify",
+        action: Literal["verify"] = "verify",
         agent_url: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one AgentID action.
+
+        Args:
+            action: What to do.
+            agent_url: URL of the agent to check
+        """
         if action == "verify":
             return self.verify(agent_url=agent_url)
         return {"error": f"Unknown action: {action}"}

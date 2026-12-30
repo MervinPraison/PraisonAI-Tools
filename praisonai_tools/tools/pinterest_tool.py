@@ -18,6 +18,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from praisonai_tools.tools._http import short_request_errors
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,7 @@ API_BASE = "https://api.pinterest.com/v5"
 
 
 @short_request_errors("access_token")
+@requests.no_answer_as_error
 class PinterestTool(BaseTool):
     """Tool for Pinterest API v5 operations."""
 
@@ -83,11 +85,6 @@ class PinterestTool(BaseTool):
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
-
         data = {"board_id": board_id}
         if title:
             data["title"] = title[:100]
@@ -105,7 +102,10 @@ class PinterestTool(BaseTool):
         elif image_base64:
             data["media_source"] = {"source_type": "image_base64", "data": image_base64, "content_type": "image/png"}
 
-        resp = requests.post(f"{API_BASE}/pins", headers=self._headers(), json=data)
+        resp = requests.post(
+            f"{API_BASE}/pins", headers=self._headers(), json=data,
+            timeout=requests.REQUEST_TIMEOUT if image_url else requests.UPLOAD_TIMEOUT,
+        )
         if resp.status_code in (200, 201):
             result = resp.json()
             return {"success": True, "pin_id": result.get("id"), "pin": result}
@@ -135,11 +135,6 @@ class PinterestTool(BaseTool):
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         # Step 1: Register media
         media_data = {"media_type": "video"}
         media_resp = requests.post(f"{API_BASE}/media", headers=self._headers(), json=media_data)
@@ -152,8 +147,10 @@ class PinterestTool(BaseTool):
 
         # Step 2: Upload video
         if video_url and upload_url:
-            video_data = requests.get(video_url).content
-            upload_resp = requests.put(upload_url, data=video_data, headers={"Content-Type": "video/mp4"})
+            dl = requests.get(video_url)
+            if dl.status_code != 200:
+                return {"error": f"Video download failed: {dl.status_code}"}
+            upload_resp = requests.put(upload_url, data=dl.content, headers={"Content-Type": "video/mp4"})
             if upload_resp.status_code not in (200, 201, 204):
                 return {"error": f"Video upload failed: {upload_resp.status_code}"}
 
@@ -193,11 +190,6 @@ class PinterestTool(BaseTool):
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(
             f"{API_BASE}/boards",
             headers=self._headers(),
@@ -218,11 +210,6 @@ class PinterestTool(BaseTool):
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(f"{API_BASE}/pins/{pin_id}", headers=self._headers())
         if resp.status_code == 200:
             return {"success": True, "pin": resp.json()}
@@ -239,11 +226,6 @@ class PinterestTool(BaseTool):
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.delete(f"{API_BASE}/pins/{pin_id}", headers=self._headers())
         if resp.status_code in (200, 204):
             return {"success": True}
@@ -253,11 +235,6 @@ class PinterestTool(BaseTool):
         """Get Pinterest account info."""
         if not self.access_token:
             return {"error": "PINTEREST_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.get(f"{API_BASE}/user_account", headers=self._headers())
         if resp.status_code == 200:

@@ -13,7 +13,7 @@ The Joy Trust integration provides automatic trust verification for agent handof
 - **Decorator-based Security**: `@trust_verified_handoff` decorator for secure functions
 - **Configurable Thresholds**: Set minimum trust scores for different use cases
 - **Caching**: Built-in result caching to reduce API calls
-- **Fallback Handling**: Graceful degradation when trust verification fails
+- **Fails Closed**: An agent whose trust cannot be checked counts as not trusted
 
 ## Quick Start
 
@@ -23,7 +23,7 @@ The Joy Trust integration provides automatic trust verification for agent handof
 # Enable trust verification for all agents
 export PRAISONAI_TRUST_PROVIDER=joy
 
-# Set minimum trust score threshold (default: 3.0)
+# Set minimum trust score threshold (default: 1.5)
 export PRAISONAI_TRUST_MIN_SCORE=3.5
 
 # Enable automatic handoff verification (default: true)
@@ -67,7 +67,7 @@ result = delegate_analysis_task("expert_analyst", {"data": "..."})
 
 ### Functions
 
-#### `check_trust_score(agent_name: str, min_score: float = 3.0) -> dict`
+#### `check_trust_score(agent_name: str, min_score: float = 1.5) -> dict`
 
 Check an agent's trust score on the Joy Trust Network.
 
@@ -83,13 +83,16 @@ Check an agent's trust score on the Joy Trust Network.
     "verified": bool,
     "meets_threshold": bool,
     "threshold_used": float,
-    "reputation": dict,
-    "recommendations": int,
+    "agent_id": str | None,
+    "vouch_count": int,
+    "capabilities": list,
+    "tier": str | None,
+    "badges": list,
     "error": str | None
 }
 ```
 
-#### `verify_handoff_safety(agent_name: str, min_score: float = 3.0) -> dict`
+#### `verify_handoff_safety(agent_name: str, min_score: float = 1.5) -> dict`
 
 Verify if it's safe to hand off to the specified agent.
 
@@ -163,11 +166,11 @@ print(f"Min Score: {config.min_score}")
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `PRAISONAI_TRUST_PROVIDER` | Set to 'joy' to enable trust verification | None |
-| `PRAISONAI_TRUST_MIN_SCORE` | Minimum trust score threshold | 3.0 |
+| `PRAISONAI_TRUST_MIN_SCORE` | Minimum trust score threshold | 1.5 |
 | `PRAISONAI_TRUST_AUTO_VERIFY` | Enable automatic handoff verification | true |
 | `PRAISONAI_TRUST_TIMEOUT` | Request timeout in seconds | 10.0 |
 | `PRAISONAI_TRUST_CACHE_DURATION` | Cache duration in seconds | 300 |
-| `PRAISONAI_TRUST_FALLBACK` | Allow fallback on errors | true |
+| `PRAISONAI_TRUST_FALLBACK` | No effect: a failed check always counts as not trusted | true |
 | `JOY_TRUST_API_KEY` | Joy Trust API key (optional) | None |
 
 ## Trust Score Ranges
@@ -228,8 +231,7 @@ from praisonai_tools.tools.joy_trust_tool import TrustConfig
 custom_config = TrustConfig(
     enabled=True,
     min_score=4.0,  # High security requirement
-    timeout_seconds=5.0,  # Fast timeout
-    fallback_on_error=False  # Strict mode
+    timeout_seconds=5.0  # Fast timeout
 )
 
 tool = JoyTrustTool(config=custom_config)
@@ -246,12 +248,7 @@ from praisonai_tools import check_trust_score
 result = check_trust_score("unknown_agent")
 
 if result['error']:
-    print(f"Trust check failed: {result['error']}")
-    
-    if result.get('fallback_used'):
-        print("Using fallback behavior")
-    else:
-        print("Strict mode - blocking delegation")
+    print(f"Trust check failed, blocking delegation: {result['error']}")
 else:
     print(f"Trust verification successful: {result['trust_score']}")
 ```
@@ -262,8 +259,7 @@ else:
 2. **Use environment variables** for configuration to avoid hardcoding values
 3. **Enable caching** in production to reduce API calls and improve performance
 4. **Set appropriate timeouts** based on your application's requirements
-5. **Use fallback mode** for non-critical operations to maintain availability
-6. **Monitor trust scores** and update agent permissions accordingly
+5. **Monitor trust scores** and update agent permissions accordingly
 
 ## Troubleshooting
 

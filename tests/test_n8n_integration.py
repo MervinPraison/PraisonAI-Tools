@@ -1,5 +1,6 @@
 """Unit tests for n8n integration tools."""
 
+import importlib
 import os
 import pytest
 from unittest.mock import Mock, patch, MagicMock
@@ -246,7 +247,7 @@ class TestN8nWorkflowTool:
 class TestN8nWorkflowFunction:
     """Test the n8n_workflow function."""
     
-    @patch('praisonai_tools.n8n.n8n_workflow.N8nWorkflowTool')
+    @patch.object(importlib.import_module('praisonai_tools.n8n.n8n_workflow'), 'N8nWorkflowTool')
     def test_n8n_workflow_function_calls_tool(self, mock_tool_class):
         """Test that n8n_workflow function creates tool and calls run method."""
         from praisonai_tools.n8n import n8n_workflow
@@ -284,7 +285,7 @@ class TestN8nWorkflowFunction:
 class TestN8nListWorkflowsFunction:
     """Test the n8n_list_workflows function."""
     
-    @patch('praisonai_tools.n8n.n8n_workflow.N8nWorkflowTool')
+    @patch.object(importlib.import_module('praisonai_tools.n8n.n8n_workflow'), 'N8nWorkflowTool')
     def test_n8n_list_workflows_function(self, mock_tool_class):
         """Test that n8n_list_workflows function works correctly."""
         from praisonai_tools.n8n import n8n_list_workflows
@@ -311,7 +312,7 @@ class TestN8nListWorkflowsFunction:
         assert result == {"workflows": ["workflow-1"]}
 
 
-@pytest.mark.integration
+@pytest.mark.live
 class TestN8nIntegration:
     """Integration tests for n8n tools (requires running n8n instance)."""
     

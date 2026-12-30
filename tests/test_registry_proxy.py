@@ -888,7 +888,7 @@ def test_smoke_import():
     assert RegistryProxyTool().name == "registry_proxy"
 
 
-@pytest.mark.integration
+@pytest.mark.live
 def test_live_smoke():
     """Gated live smoke test; skipped unless TOOL_PROXY_URL is configured."""
     proxy_url = os.getenv("TOOL_PROXY_URL")

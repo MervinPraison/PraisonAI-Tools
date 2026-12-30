@@ -4,15 +4,13 @@ import pytest
 from praisonai_tools import pinchwork_delegate, verify_agent_identity, check_trust_score
 
 
+@pytest.mark.live
 def test_marketplace_tools_with_mock_agent():
     """Real agentic test - Agent must call LLM and use marketplace tools.
     
     This test simulates how an agent would use marketplace tools in practice.
-    Note: Skipped by default to avoid API costs, but MUST be run before release.
+    Note: Runs only with `pytest -m live` to avoid API costs, but MUST be run before release.
     """
-    pytest.skip("Real agentic test - requires LLM API calls and marketplace APIs")
-    
-    # This would be the real test:
     from praisonaiagents import Agent
     
     agent = Agent(

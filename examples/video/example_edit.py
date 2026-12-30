@@ -1,16 +1,15 @@
-"""Example: Full video editing pipeline."""
-import sys
-sys.path.insert(0, "/Users/praison/PraisonAI-tools/praisonai_tools/video")
+"""Example: Full video editing pipeline.
 
-from pipeline import edit_video
+Needs FFmpeg and OPENAI_API_KEY. Run: python example_edit.py input.mp4
+"""
+import sys
+
+from praisonai_tools.video import edit_video
 
 result = edit_video(
-    input_path="/Users/praison/Agent-Recipes/agent_recipes/input.mov",
-    output_path="/tmp/edited_example.mp4",
+    input_path=sys.argv[1] if len(sys.argv) > 1 else "input.mp4",
+    output_path="edited_example.mp4",
     preset="podcast",
-    remove_fillers=True,
-    remove_repetitions=True,
-    remove_silence=True,
     verbose=True,
 )
 

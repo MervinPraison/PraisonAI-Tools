@@ -14,7 +14,8 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
+from urllib.parse import quote
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -35,11 +36,18 @@ class JinaTool(BaseTool):
     
     def run(
         self,
-        action: str = "read",
+        action: Literal["read", "search"] = "read",
         url: Optional[str] = None,
         query: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Jina action.
+
+        Args:
+            action: What to do.
+            url: Page to read (read)
+            query: Search text (search)
+        """
         action = action.lower().replace("-", "_")
         
         if action == "read":
@@ -97,7 +105,7 @@ class JinaTool(BaseTool):
                 headers["Authorization"] = f"Bearer {self.api_key}"
             
             response = requests.get(
-                f"https://s.jina.ai/{query}",
+                f"https://s.jina.ai/{quote(query, safe='')}",
                 headers=headers,
                 timeout=30,
             )

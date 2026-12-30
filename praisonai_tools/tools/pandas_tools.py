@@ -1,14 +1,14 @@
 """Pandas tools for data manipulation and analysis.
 
 Usage:
-from praisonaiagents.tools import pandas_tools
-df = pandas_tools.read_csv("data.csv")
-df = pandas_tools.filter_data(df, "column > 5")
-summary = pandas_tools.get_summary(df)
+    from praisonai_tools.tools import pandas_tools
+    df = pandas_tools.read_csv("data.csv")
+    df = pandas_tools.filter_data(df, "column > 5")
+    summary = pandas_tools.get_summary(df)
 
-or
-from praisonaiagents.tools import read_csv, filter_data, get_summary
-df = read_csv("data.csv")
+    # or
+    from praisonai_tools.tools.pandas_tools import read_csv, filter_data, get_summary
+    df = read_csv("data.csv")
 """
 
 import logging

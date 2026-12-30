@@ -14,8 +14,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -35,12 +36,20 @@ class SpiderTool(BaseTool):
     
     def run(
         self,
-        action: str = "crawl",
+        action: Literal["crawl", "scrape"] = "crawl",
         url: Optional[str] = None,
+        limit: Optional[int] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Spider action.
+
+        Args:
+            action: What to do.
+            url: Page (scrape) or site (crawl)
+            limit: Most pages (crawl, default 10)
+        """
         if action == "crawl":
-            return self.crawl(url=url, **kwargs)
+            return self.crawl(url=url, **given(limit=limit), **kwargs)
         elif action == "scrape":
             return self.scrape(url=url)
         return {"error": f"Unknown action: {action}"}

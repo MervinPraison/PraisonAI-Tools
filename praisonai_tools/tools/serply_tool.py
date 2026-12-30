@@ -13,7 +13,7 @@ Environment Variables:
 """
 
 import os
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -33,11 +33,18 @@ class SerplyTool(BaseTool):
 
     def run(
         self,
-        action: str = "scholar",
+        action: Literal["scholar"] = "scholar",
         query: Optional[str] = None,
         max_results: int = 10,
         **kwargs
     ) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one Serply action.
+
+        Args:
+            action: What to do.
+            query: Search text
+            max_results: Most results
+        """
         if action.lower() == "scholar":
             return self.scholar(query=query, max_results=max_results)
         return {"error": f"Unknown action: {action}"}

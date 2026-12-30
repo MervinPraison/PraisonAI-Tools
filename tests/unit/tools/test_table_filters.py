@@ -33,6 +33,8 @@ def people(tmp_path):
 ])
 def test_pandas_filters_give_the_rows_of_pandas(people, expr):
     pd = pytest.importorskip("pandas")
+    if "[-2:]" in expr:
+        pytest.importorskip("pandas", "3.1", reason="older pandas cannot read a negative slice in a query")
     df = pd.read_csv(people)
     expected = df.query(expr)
     pd.testing.assert_frame_equal(_expression.filter_rows(df, expr), expected)

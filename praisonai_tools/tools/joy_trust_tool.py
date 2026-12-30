@@ -11,19 +11,20 @@ Features:
 - Integration hooks for PraisonAI handoff system
 
 Usage:
-    Basic usage:
-        from praisonai_tools import check_trust_score
-        result = check_trust_score("agent_name")
+    # Basic usage
+    from praisonai_tools import check_trust_score
+    result = check_trust_score("agent_name")
     
-    Advanced usage with handoff integration:
-        from praisonai_tools import JoyTrustTool, trust_verified_handoff
-        
-        # Enable automatic trust verification
-        os.environ['PRAISONAI_TRUST_PROVIDER'] = 'joy'
-        
-        @trust_verified_handoff(min_score=3.0)
-        def delegate_to_agent(agent, task):
-            return agent.run(task)
+    # Advanced usage with handoff integration
+    import os
+    from praisonai_tools import trust_verified_handoff
+    
+    # Enable automatic trust verification
+    os.environ['PRAISONAI_TRUST_PROVIDER'] = 'joy'
+    
+    @trust_verified_handoff(min_score=3.0)
+    def delegate_to_agent(agent, task):
+        return agent.run(task)
 
 Environment Variables:
     JOY_TRUST_API_KEY: Joy Trust API key (optional)

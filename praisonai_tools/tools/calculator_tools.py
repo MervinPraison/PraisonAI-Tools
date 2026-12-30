@@ -1,12 +1,12 @@
 """Tools for performing calculations.
 
 Usage:
-from praisonaiagents.tools import calculator_tools
-result = calculator_tools.evaluate("2 + 2 * 3")
+    from praisonai_tools.tools import calculator_tools
+    result = calculator_tools.evaluate("2 + 2 * 3")
 
-or
-from praisonaiagents.tools import evaluate, solve_equation, convert_units
-result = evaluate("2 + 2 * 3")
+    # or
+    from praisonai_tools.tools.calculator_tools import evaluate, solve_equation, convert_units
+    result = evaluate("2 + 2 * 3")
 """
 
 import logging

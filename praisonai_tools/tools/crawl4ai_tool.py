@@ -10,7 +10,7 @@ Usage:
 """
 
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 
@@ -29,10 +29,16 @@ class Crawl4AITool(BaseTool):
     
     def run(
         self,
-        action: str = "crawl",
+        action: Literal["crawl"] = "crawl",
         url: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one Crawl4AI action.
+
+        Args:
+            action: What to do.
+            url: Page to read
+        """
         action = action.lower().replace("-", "_")
         
         if action == "crawl":

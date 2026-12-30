@@ -1,12 +1,12 @@
 """Tools for working with XML files.
 
 Usage:
-from praisonaiagents.tools import xml_tools
-tree = xml_tools.read_xml("data.xml")
+    from praisonai_tools.tools import xml_tools
+    tree = xml_tools.read_xml("data.xml")
 
-or
-from praisonaiagents.tools import read_xml, write_xml, transform_xml
-tree = read_xml("data.xml")
+    # or
+    from praisonai_tools.tools.xml_tools import read_xml, write_xml, transform_xml
+    tree = read_xml("data.xml")
 """
 
 import logging

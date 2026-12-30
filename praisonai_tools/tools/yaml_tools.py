@@ -1,12 +1,12 @@
 """Tools for working with YAML files.
 
 Usage:
-from praisonaiagents.tools import yaml_tools
-data = yaml_tools.read_yaml("config.yaml")
+    from praisonai_tools.tools import yaml_tools
+    data = yaml_tools.read_yaml("config.yaml")
 
-or
-from praisonaiagents.tools import read_yaml, write_yaml, merge_yaml
-data = read_yaml("config.yaml")
+    # or
+    from praisonai_tools.tools.yaml_tools import read_yaml, write_yaml, merge_yaml
+    data = read_yaml("config.yaml")
 """
 
 import logging

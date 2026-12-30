@@ -10,7 +10,7 @@ Base classes for creating **custom tools** for [PraisonAI Agents](https://github
 
 This package provides **base classes** (`BaseTool`, `@tool` decorator) for creating custom tools that work with PraisonAI Agents.
 
-> **Note:** Common tools like Tavily, Exa, You.com, DuckDuckGo, Wikipedia, arXiv, and many more are **already built into `praisonaiagents`**. You don't need this package for those - just use them directly from `praisonaiagents.tools`.
+> **Note:** Web search (Tavily, Exa, You.com, DuckDuckGo, SearxNG), web crawling, file, code and shell tools are **already built into `praisonaiagents`**. You don't need this package for those - just use them directly from `praisonaiagents.tools`. Wikipedia, arXiv, news, data file, calculator, finance and database tools are in this package: see [Built-in Tools](#2-built-in-tools).
 
 ## Installation
 
@@ -88,13 +88,8 @@ from praisonaiagents.tools import (
     exa_search,
     internet_search,  # DuckDuckGo
     
-    # Wikipedia
-    wiki_search,
-    wiki_summary,
-    
-    # News
-    get_article,
-    get_trending_topics,
+    # Web pages
+    scrape_page,
     
     # Files
     read_file,
@@ -108,7 +103,7 @@ from praisonaiagents.tools import (
 
 agent = Agent(
     instructions="You are a research assistant",
-    tools=[tavily_search, wiki_search, read_file]
+    tools=[tavily_search, scrape_page, write_file]
 )
 
 agent.start("Search for AI news and save a summary to a file")
@@ -119,17 +114,39 @@ agent.start("Search for AI news and save a summary to a file")
 | Category | Tools |
 |----------|-------|
 | **Search** | `tavily_search`, `exa_search`, `ydc_search`, `internet_search`, `searxng_search` |
-| **Wikipedia** | `wiki_search`, `wiki_summary`, `wiki_page`, `wiki_random` |
-| **arXiv** | `search_arxiv`, `get_arxiv_paper`, `get_papers_by_author`, `get_papers_by_category` |
-| **News** | `get_article`, `get_news_sources`, `get_articles_from_source`, `get_trending_topics` |
 | **Web Crawling** | `crawl4ai`, `scrape_page`, `extract_links`, `extract_text` |
 | **Files** | `read_file`, `write_file`, `list_files`, `copy_file`, `move_file`, `delete_file` |
-| **Data** | `read_csv`, `write_csv`, `read_json`, `write_json`, `read_excel`, `read_yaml` |
 | **Code** | `execute_code`, `analyze_code`, `format_code`, `lint_code` |
 | **Shell** | `execute_command`, `list_processes`, `kill_process`, `get_system_info` |
-| **Calculator** | `evaluate`, `solve_equation`, `convert_units`, `calculate_statistics` |
-| **Finance** | `get_stock_price`, `get_stock_info`, `get_historical_data` |
-| **Database** | `query` (DuckDB), `insert_document`, `find_documents` (MongoDB) |
+
+### Tool Functions in `praisonai-tools`
+
+These functions are in this package, not in `praisonaiagents`. Import them from their module and install the package that the module needs:
+
+```python
+from praisonaiagents import Agent
+from praisonai_tools.tools.wikipedia_tools import wiki_search, wiki_summary
+
+agent = Agent(
+    instructions="You answer questions with facts from Wikipedia",
+    tools=[wiki_search, wiki_summary]
+)
+```
+
+| Category | Module in `praisonai_tools.tools` | Functions | Install |
+|----------|-----------------------------------|-----------|---------|
+| **Wikipedia** | `wikipedia_tools` | `wiki_search`, `wiki_summary`, `wiki_page`, `wiki_random` | `pip install wikipedia` |
+| **arXiv** | `arxiv_tools` | `search_arxiv`, `get_arxiv_paper`, `get_papers_by_author`, `get_papers_by_category` | `pip install arxiv` |
+| **News** | `newspaper_tools` | `get_article`, `get_news_sources`, `get_articles_from_source`, `get_trending_topics` | `pip install newspaper3k lxml_html_clean` |
+| **CSV** | `csv_tools` | `read_csv`, `write_csv`, `merge_csv` | `pip install pandas` |
+| **JSON** | `json_tools` | `read_json`, `write_json`, `merge_json` | nothing |
+| **Excel** | `excel_tools` | `read_excel`, `write_excel`, `merge_excel` | `pip install pandas openpyxl` |
+| **YAML** | `yaml_tools` | `read_yaml`, `write_yaml`, `merge_yaml` | `pip install pyyaml jsonschema` |
+| **XML** | `xml_tools` | `read_xml`, `write_xml`, `transform_xml` | `pip install lxml` |
+| **Calculator** | `calculator_tools` | `evaluate`, `solve_equation`, `convert_units`, `calculate_statistics` | `pip install sympy pint` |
+| **Finance** | `yfinance_tool` | `get_stock_price` | `pip install yfinance` |
+| **DuckDB** | `duckdb_tools` | `execute_query`, `load_csv`, `export_csv` | `pip install duckdb pandas` |
+| **MongoDB** | `mongodb_tools` | `insert_document`, `find_documents`, `vector_search` | `pip install pymongo` |
 
 ---
 
@@ -403,7 +420,7 @@ import os
 agent = Agent(
     instructions="You are a GitHub assistant",
     tools=MCP("npx -y @modelcontextprotocol/server-github",
-              env={"GITHUB_TOKEN": os.environ["GITHUB_TOKEN"]})
+              env={"GITHUB_PERSONAL_ACCESS_TOKEN": os.environ["GITHUB_TOKEN"]})
 )
 
 agent.start("List my recent repositories")
@@ -434,7 +451,7 @@ You can mix and match all tool types:
 
 ```python
 from praisonaiagents import Agent, MCP
-from praisonaiagents.tools import tavily_search, wiki_search
+from praisonaiagents.tools import tavily_search, scrape_page
 from praisonai_tools import tool, BaseTool, CalculatorTool
 from langchain_community.tools import YouTubeSearchTool
 
@@ -462,7 +479,7 @@ agent = Agent(
     tools=[
         # Built-in tools
         tavily_search,
-        wiki_search,
+        scrape_page,
         
         # Plain function
         calculate,
@@ -481,7 +498,7 @@ agent = Agent(
     ]
 )
 
-agent.start("Search for AI news, find related YouTube videos, and calculate 2^10")
+agent.start("Search for AI news, find related YouTube videos, and calculate 2**10")
 ```
 
 ---
@@ -516,7 +533,7 @@ name = "my-weather-tools"
 version = "0.1.0"
 dependencies = ["praisonai-tools"]
 
-[project.entry-points."praisonaiagents.tools"]
+[project.entry-points."praisonai.tools"]
 weather = "my_tools.weather:WeatherTool"
 ```
 
@@ -559,9 +576,10 @@ The scan result is memoised in a small on-disk cache next to the package, so
 import stays fast; the cache is rebuilt automatically whenever a tool file is
 added, removed, or edited.
 
-External packages that want their tools discovered by `praisonaiagents` should
-use the `[project.entry-points."praisonaiagents.tools"]` group shown above,
-which the core `praisonaiagents` registry resolves.
+External packages that want their tools discovered by `praisonaiagents` and by
+`praisonai-tools list` should use the `[project.entry-points."praisonai.tools"]`
+group shown above. The older group name `praisonaiagents.tools` is deprecated:
+`praisonaiagents` still reads it, `praisonai-tools list` does not.
 
 ---
 
@@ -807,19 +825,23 @@ We welcome contributions! To add a new tool:
 ## Testing
 
 ```bash
-pip install praisonai-tools[dev]
-pytest tests/ -v
+pip install -e ".[dev]"
+pytest
+```
+
+A plain `pytest` runs every test that needs no key, no account and no network.
+It takes API keys and tokens out of its own environment, so that no test spends money by accident.
+
+Tests marked `live` call real services with your keys. Some cost money, and the
+Jira test creates a ticket. Run them one file at a time:
+
+```bash
+pytest -m live tests/test_marketplace_agentic_agentfolio.py
 ```
 
 The `dev` extra installs the video/motion-graphics render deps
-(`playwright`, `imageio-ffmpeg`) so the full suite runs. To exercise the
-HTML render backend you also need the Chromium browser:
-
-```bash
-pip install -e ".[dev]"
-playwright install chromium
-pytest tests/ -v
-```
+(`playwright`, `imageio-ffmpeg`) so the full suite runs. To render a real video
+you also need the Chromium browser: `playwright install chromium`.
 
 If you use a minimal install without those deps, the video tests under
 `tests/unit/video/` are skipped automatically rather than failing.

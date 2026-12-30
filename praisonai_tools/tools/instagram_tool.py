@@ -18,6 +18,7 @@ import time
 import logging
 from typing import Any, Dict, List, Optional
 
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -28,6 +29,7 @@ GRAPH_API_BASE = f"https://graph.facebook.com/{GRAPH_API_VERSION}"
 
 
 @short_request_errors("access_token")
+@requests.no_answer_as_error
 class InstagramTool(BaseTool):
     """Tool for Instagram Graph API operations."""
 
@@ -75,11 +77,6 @@ class InstagramTool(BaseTool):
             return {"error": "INSTAGRAM_ACCESS_TOKEN required"}
         if not self.account_id:
             return {"error": "INSTAGRAM_BUSINESS_ACCOUNT_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
 
         # Step 1: Create media container
         container_data = {
@@ -134,11 +131,6 @@ class InstagramTool(BaseTool):
             return {"error": "INSTAGRAM_ACCESS_TOKEN required"}
         if not self.account_id:
             return {"error": "INSTAGRAM_BUSINESS_ACCOUNT_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         # Step 1: Create individual media containers for each image
         children_ids = []
@@ -205,11 +197,6 @@ class InstagramTool(BaseTool):
         if not self.account_id:
             return {"error": "INSTAGRAM_BUSINESS_ACCOUNT_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         # Step 1: Create reel container
         container_data = {
             "media_type": "REELS",
@@ -261,11 +248,6 @@ class InstagramTool(BaseTool):
         if not self.access_token or not self.account_id:
             return {"error": "Access token and account ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(
             f"{GRAPH_API_BASE}/{self.account_id}/media",
             params={
@@ -282,11 +264,6 @@ class InstagramTool(BaseTool):
         """Get Instagram account information."""
         if not self.access_token or not self.account_id:
             return {"error": "Access token and account ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.get(
             f"{GRAPH_API_BASE}/{self.account_id}",

@@ -151,3 +151,14 @@ python -m praisonai_tools.video edit input.mp4 --output edited.mp4 --workdir ./a
 ```bash
 python -m praisonai_tools.video edit input.mp4 --output edited.mp4 --no-artifacts
 ```
+
+## Options of `edit` without effect
+
+`edit` accepts these options, but they do not change the result yet:
+
+- `--no-fillers`, `--no-repetitions`, `--no-silence`, `--tangents`: the preset decides. With `plan` the three `--no-...` options work.
+- `--provider`, `--whisper-model`: the audio goes to the OpenAI API, also with `--provider local`. Use `--local` to transcribe on your computer.
+- `--target-length`, `--captions`, `--model`, `--no-llm`, `--workdir`
+- `--force`: an existing output file is always overwritten.
+
+With `plan`, `--preset` and `--tangents` have no effect.

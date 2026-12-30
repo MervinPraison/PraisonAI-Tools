@@ -15,7 +15,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -41,10 +41,16 @@ class BrowserBaseTool(BaseTool):
     
     def run(
         self,
-        action: str = "scrape",
+        action: Literal["scrape", "screenshot"] = "scrape",
         url: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one BrowserBase action.
+
+        Args:
+            action: What to do.
+            url: Page to open
+        """
         if action == "scrape":
             return self.scrape(url=url)
         elif action == "screenshot":

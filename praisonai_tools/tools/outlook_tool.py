@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools._token_file import save_token_file
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,7 @@ class OutlookTool(BaseTool):
             self.client_id,
             authority=f"https://login.microsoftonline.com/{self.tenant_id}",
             token_cache=cache,
+            timeout=requests.REQUEST_TIMEOUT,
         )
 
         # Try cached token first
@@ -102,19 +104,15 @@ class OutlookTool(BaseTool):
 
         raise ValueError(f"Failed to acquire token: {result.get('error_description', result)}")
 
+    @requests.no_answer_as_error
     def _graph_request(self, method: str, endpoint: str, json_body: dict = None) -> dict:
         """Make a Microsoft Graph API request."""
-        try:
-            import requests
-        except ImportError:
-            raise ImportError("requests package required. Install with: pip install requests")
-
         url = f"{self.GRAPH_BASE}{endpoint}"
         headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"}
 
         response = requests.request(method, url, headers=headers, json=json_body)
 
-        if response.status_code == 204:
+        if response.status_code in (202, 204):
             return {"success": True}
         if response.ok:
             return response.json()
@@ -126,7 +124,7 @@ class OutlookTool(BaseTool):
             "list": lambda: self.list_emails(**kwargs),
             "get": lambda: self.read_email(message_id=kwargs.get("message_id")),
             "send": lambda: self.send_email(**kwargs),
-            "search": lambda: self.search_emails(query=kwargs.get("query"), **kwargs),
+            "search": lambda: self.search_emails(**{"query": None, **kwargs}),
             "archive": lambda: self.archive_email(message_id=kwargs.get("message_id")),
             "draft": lambda: self.draft_email(**kwargs),
             "mark_read": lambda: self.mark_read(message_id=kwargs.get("message_id")),

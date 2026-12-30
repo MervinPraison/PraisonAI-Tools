@@ -17,6 +17,7 @@ import os
 import logging
 from typing import Any, Dict, Optional
 
+from praisonai_tools.tools import _requests as requests
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -27,6 +28,7 @@ GRAPH_API_BASE = f"https://graph.facebook.com/{GRAPH_API_VERSION}"
 
 
 @short_request_errors("page_access_token")
+@requests.no_answer_as_error
 class FacebookTool(BaseTool):
     """Tool for Facebook Page operations."""
 
@@ -78,11 +80,6 @@ class FacebookTool(BaseTool):
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed. pip install requests"}
-
         resp = requests.post(
             f"{GRAPH_API_BASE}/{pid}/feed",
             data={"message": text, "access_token": self.page_access_token},
@@ -114,11 +111,6 @@ class FacebookTool(BaseTool):
         pid = page_id or self.page_id
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         url = f"{GRAPH_API_BASE}/{pid}/photos"
         data = {"access_token": self.page_access_token}
@@ -160,11 +152,6 @@ class FacebookTool(BaseTool):
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         data = {"link": link, "access_token": self.page_access_token}
         if text:
             data["message"] = text
@@ -200,11 +187,6 @@ class FacebookTool(BaseTool):
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         url = f"{GRAPH_API_BASE}/{pid}/videos"
         data = {"access_token": self.page_access_token}
         if text:
@@ -217,7 +199,7 @@ class FacebookTool(BaseTool):
                 resp = requests.post(url, data=data, files={"source": f})
         elif video_url:
             data["file_url"] = video_url
-            resp = requests.post(url, data=data)
+            resp = requests.post(url, data=data, timeout=requests.UPLOAD_TIMEOUT)
         else:
             return {"error": "Could not read video"}
 
@@ -237,11 +219,6 @@ class FacebookTool(BaseTool):
         pid = page_id or self.page_id
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.get(
             f"{GRAPH_API_BASE}/{pid}",
@@ -268,11 +245,6 @@ class FacebookTool(BaseTool):
         if not pid:
             return {"error": "FACEBOOK_PAGE_ID required"}
 
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
-
         resp = requests.get(
             f"{GRAPH_API_BASE}/{pid}/posts",
             params={
@@ -295,11 +267,6 @@ class FacebookTool(BaseTool):
             return {"error": "post_id is required"}
         if not self.page_access_token:
             return {"error": "FACEBOOK_PAGE_ACCESS_TOKEN required"}
-
-        try:
-            import requests
-        except ImportError:
-            return {"error": "requests not installed"}
 
         resp = requests.delete(
             f"{GRAPH_API_BASE}/{post_id}",

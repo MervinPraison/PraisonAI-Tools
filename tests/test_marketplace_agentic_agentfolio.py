@@ -3,9 +3,12 @@
 import sys
 import os
 
+import pytest
+
 # Add the package to path for testing
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+@pytest.mark.live
 def test_agentfolio_agentic():
     """Real agentic test - agent uses AgentFolio tools with actual LLM call."""
     

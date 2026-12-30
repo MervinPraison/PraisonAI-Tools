@@ -60,21 +60,21 @@ def test_check_trust_score_signature():
     assert "agent_name:" in doc
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network")
+@pytest.mark.live
 def test_pinchwork_real_api():
     """Real test with actual API call (skipped by default)."""
     result = pinchwork_delegate("Test task", ["python"], 10.0)
     print(f"Pinchwork result: {result}")
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network") 
+@pytest.mark.live
 def test_agentid_real_api():
     """Real test with actual API call (skipped by default)."""
     result = verify_agent_identity("https://example.com/agent")
     print(f"AgentID result: {result}")
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network")
+@pytest.mark.live
 def test_joy_trust_real_api():
     """Real test with actual API call (skipped by default)."""
     result = check_trust_score("example_agent")
@@ -107,14 +107,14 @@ def test_verify_task_delegation_safety_signature():
     assert "task_description:" in doc
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network")
+@pytest.mark.live
 def test_agentfolio_real_api():
     """Real test with actual AgentFolio API call (skipped by default)."""
     result = check_behavioral_trust("example_agent", "code_review", 50.0)
     print(f"AgentFolio behavioral trust result: {result}")
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network") 
+@pytest.mark.live
 def test_delegation_safety_real_api():
     """Real test with actual delegation safety check (skipped by default)."""
     result = verify_task_delegation_safety(
@@ -226,7 +226,7 @@ def test_check_trust_score_error_handling():
     assert result["meets_threshold"] is False
 
 
-@pytest.mark.skipif(True, reason="Skip real API calls in tests - requires network")
+@pytest.mark.live
 def test_enhanced_joy_trust_real_api():
     """Real test with enhanced Joy Trust functionality (skipped by default)."""
     # Test basic trust check

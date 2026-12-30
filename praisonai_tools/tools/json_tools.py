@@ -1,12 +1,12 @@
 """Tools for working with JSON files.
 
 Usage:
-from praisonaiagents.tools import json_tools
-data = json_tools.read_json("data.json")
+    from praisonai_tools.tools import json_tools
+    data = json_tools.read_json("data.json")
 
-or
-from praisonaiagents.tools import read_json, write_json, merge_json
-data = read_json("data.json")
+    # or
+    from praisonai_tools.tools.json_tools import read_json, write_json, merge_json
+    data = read_json("data.json")
 """
 
 import copy

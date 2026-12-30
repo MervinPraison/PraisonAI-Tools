@@ -14,6 +14,7 @@ ships no registry code, no bundled binary and no default endpoint - the user
 supplies their own account token or self-hosted base URL.
 
 Usage:
+    from praisonaiagents import Agent
     from praisonai_tools.registry_proxy import (
         registry_search, registry_describe, registry_call,
     )

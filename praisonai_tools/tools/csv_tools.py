@@ -1,12 +1,12 @@
 """Tools for working with CSV files.
 
 Usage:
-from praisonaiagents.tools import csv_tools
-df = csv_tools.read_csv("data.csv")
+    from praisonai_tools.tools import csv_tools
+    df = csv_tools.read_csv("data.csv")
 
-or
-from praisonaiagents.tools import read_csv, write_csv, merge_csv
-df = read_csv("data.csv")
+    # or
+    from praisonai_tools.tools.csv_tools import read_csv, write_csv, merge_csv
+    df = read_csv("data.csv")
 """
 
 import csv

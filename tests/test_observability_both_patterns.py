@@ -75,6 +75,7 @@ class TestAutoInstrumentationPattern:
     
     def test_auto_instrumentation_patches_agent_class(self):
         """Auto-instrumentation should patch Agent class."""
+        from praisonai_tools.observability.config import ObservabilityConfig
         from praisonai_tools.observability.manager import ObservabilityManager
         
         manager = ObservabilityManager()
@@ -84,6 +85,7 @@ class TestAutoInstrumentationPattern:
         mock_provider.init.return_value = True
         mock_provider._initialized = True
         manager._provider = mock_provider
+        manager.config = ObservabilityConfig()  # init() sets it before it instruments
         
         # Call auto-instrument
         manager._auto_instrument_agents()

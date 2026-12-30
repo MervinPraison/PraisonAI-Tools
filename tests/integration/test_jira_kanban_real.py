@@ -5,31 +5,33 @@ This test requires actual Jira credentials set in environment variables:
 - JIRA_EMAIL  
 - JIRA_API_TOKEN
 
-Run with: python tests/integration/test_jira_kanban_real.py
+Creates a real ticket. Run with: pytest -m live tests/integration/test_jira_kanban_real.py -s
 """
 
 import os
 import sys
 
+import pytest
+
 # Add parent to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-# Load .env file from project root
-try:
-    from dotenv import load_dotenv
-    load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env"))
-except ImportError:
-    pass  # python-dotenv not installed, rely on environment variables
-
+@pytest.mark.live
 def test_jira_kanban_real():
     """Test Jira Kanban integration with real API."""
+    
+    # Load .env file from project root. Not at import: that would give the keys to all other tests.
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), ".env"))
+    except ImportError:
+        pass  # python-dotenv not installed, rely on environment variables
     
     # Credentials must be set via environment variables
     required_vars = ["JIRA_URL", "JIRA_EMAIL", "JIRA_API_TOKEN"]
     missing = [v for v in required_vars if not os.environ.get(v)]
     if missing:
-        print(f"Skipping: missing environment variables: {', '.join(missing)}")
-        return False
+        pytest.skip(f"missing environment variables: {', '.join(missing)}")
     
     from praisonai_tools import JiraTool
     
@@ -125,9 +127,3 @@ def test_jira_kanban_real():
     print("\n" + "=" * 60)
     print("TEST COMPLETE")
     print("=" * 60)
-    
-    return True
-
-
-if __name__ == "__main__":
-    test_jira_kanban_real()

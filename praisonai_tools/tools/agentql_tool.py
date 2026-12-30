@@ -14,7 +14,7 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
@@ -35,11 +35,18 @@ class AgentQLTool(BaseTool):
     
     def run(
         self,
-        action: str = "query",
+        action: Literal["query"] = "query",
         url: Optional[str] = None,
         query: Optional[str] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any]]:
+        """Run one AgentQL action.
+
+        Args:
+            action: What to do.
+            url: Page to read
+            query: AgentQL query
+        """
         if action == "query":
             return self.query(url=url, query=query)
         return {"error": f"Unknown action: {action}"}

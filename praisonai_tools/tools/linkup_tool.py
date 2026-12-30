@@ -15,8 +15,9 @@ Environment Variables:
 
 import os
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Union
 
+from praisonai_tools.tools._actions import given
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -44,15 +45,39 @@ class LinkUpTool(BaseTool):
     
     def run(
         self,
-        action: str = "search",
+        action: Literal["search", "fetch"] = "search",
         query: Optional[str] = None,
         url: Optional[str] = None,
+        depth: Optional[str] = None,
+        output_type: Optional[str] = None,
+        render_js: Optional[bool] = None,
+        include_raw_html: Optional[bool] = None,
+        extract_images: Optional[bool] = None,
         **kwargs
     ) -> Union[str, Dict[str, Any], List[Dict[str, Any]]]:
+        """Run one LinkUp action.
+
+        Args:
+            action: What to do.
+            query: Search text (search)
+            url: Page to read (fetch)
+            depth: standard or deep (search, default standard)
+            output_type: searchResults or sourcedAnswer (search, default searchResults)
+            render_js: True to run the scripts of the page (fetch)
+            include_raw_html: True to add the HTML (fetch)
+            extract_images: True to list the images (fetch)
+        """
         if action == "search":
-            return self.search(query=query, **kwargs)
+            return self.search(query=query, **given(depth=depth, output_type=output_type), **kwargs)
         elif action == "fetch":
-            return self.fetch(url=url, **kwargs)
+            return self.fetch(
+                url=url,
+                **given(
+                    render_js=render_js, include_raw_html=include_raw_html,
+                    extract_images=extract_images
+                ),
+                **kwargs
+            )
         return {"error": f"Unknown action: {action}"}
     
     def search(self, query: str, depth: str = "standard", output_type: str = "searchResults") -> List[Dict[str, Any]]:
