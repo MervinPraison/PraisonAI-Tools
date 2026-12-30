@@ -461,7 +461,7 @@ def test_duckdb_multivalue_pivot_column():
     "PIVOT t ON note; COMMIT", "SELECT 1; CREATE TABLE u AS PIVOT t ON note", "CREATE TYPE m AS ENUM ('a'); PIVOT t ON note",
 ])
 def test_duckdb_pivot_with_a_second_statement_does_not_run(sql):
-    duckdb = pytest.importorskip("duckdb")
+    pytest.importorskip("duckdb")
     pytest.importorskip("pandas")
     tool = DuckDBTool()
     tool.execute("CREATE TABLE t AS SELECT 1 AS id, 'a' AS note")
