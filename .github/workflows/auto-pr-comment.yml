@@ -27,7 +27,7 @@ jobs:
     permissions:
       issues: write
       pull-requests: write
-    uses: MervinPraison/github-automation-template/.github/workflows/review-chain-callable.yml@ea74103a15b7093f60f96fe732cd614771a28d6e # v1.1.25
+    uses: MervinPraison/github-automation-template/.github/workflows/review-chain-callable.yml@5054d2eac87615ca25966980e7e386e65124f270 # v1.1.27
     secrets: inherit
     with:
-      hub_ref: ea74103a15b7093f60f96fe732cd614771a28d6e # v1.1.25
+      hub_ref: 5054d2eac87615ca25966980e7e386e65124f270 # v1.1.27
