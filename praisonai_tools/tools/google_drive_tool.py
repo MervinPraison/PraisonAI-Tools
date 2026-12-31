@@ -20,7 +20,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service, drive_folder_id, google_error
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -193,6 +193,7 @@ def list_drive_files(page_size: int = 20) -> List[Dict[str, Any]]:
     return GoogleDriveTool().list_files(page_size=page_size)
 
 
+@approval_action("medium")
 def upload_drive_file(
     file_path: str, name: Optional[str] = None, folder_id: Optional[str] = None
 ) -> Dict[str, Any]:

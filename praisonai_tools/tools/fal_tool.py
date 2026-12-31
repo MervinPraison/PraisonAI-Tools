@@ -18,6 +18,7 @@ from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +72,7 @@ class FalTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def fal_run(model: str, input_data: Dict) -> Dict[str, Any]:
     """Run model on Fal."""
     return FalTool().run_model(model=model, input_data=input_data)

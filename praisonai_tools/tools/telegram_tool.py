@@ -16,7 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
 
@@ -254,6 +254,7 @@ class TelegramTool(BaseTool):
         return [result]
 
 
+@approval_action("high")
 def send_telegram_message(text: str, chat_id: Union[str, int]) -> Dict[str, Any]:
     """Send a Telegram message."""
     return TelegramTool().send_message(text=text, chat_id=chat_id)

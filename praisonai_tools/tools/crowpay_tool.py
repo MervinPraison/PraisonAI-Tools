@@ -22,6 +22,7 @@ from urllib.parse import quote
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -244,6 +245,7 @@ class CrowPayTool(BaseTool):
         return self._make_request("post", "settle", json=payload, timeout=30)
 
 
+@approval_action("medium")
 def crowpay_setup(api_key: Optional[str] = None) -> Dict[str, Any]:
     """Create an agent wallet."""
     return CrowPayTool(api_key=api_key).setup()

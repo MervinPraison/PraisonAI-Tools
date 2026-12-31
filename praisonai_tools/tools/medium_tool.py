@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted
+from praisonai_tools.tools._actions import accepted, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -246,6 +246,7 @@ class MediumTool(BaseTool):
 
 
 # Standalone functions
+@approval_action("high")
 def medium_publish_post(
     title: str,
     content: str,
@@ -294,6 +295,7 @@ def medium_list_publications(
     return MediumTool(token=token).list_publications()
 
 
+@approval_action("high")
 def medium_publish_to_publication(
     publication_id: str,
     title: str,

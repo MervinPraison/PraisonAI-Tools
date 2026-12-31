@@ -21,7 +21,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -451,6 +451,7 @@ def list_gmail_emails(max_results: int = 10) -> List[Dict[str, Any]]:
     return GmailTool().list_emails(max_results=max_results)
 
 
+@approval_action("medium")
 def gmail_archive_email(message_id: str) -> Dict[str, Any]:
     """Archive a Gmail email (remove from Inbox).
 
@@ -463,6 +464,7 @@ def gmail_archive_email(message_id: str) -> Dict[str, Any]:
     return GmailTool().archive_email(message_id)
 
 
+@approval_action("medium")
 def gmail_label_email(message_id: str, label: str) -> Dict[str, Any]:
     """Add a label to a Gmail email. Creates the label if needed.
 
@@ -476,6 +478,7 @@ def gmail_label_email(message_id: str, label: str) -> Dict[str, Any]:
     return GmailTool().label_email(message_id, label)
 
 
+@approval_action("low")
 def gmail_mark_read(message_id: str) -> Dict[str, Any]:
     """Mark a Gmail email as read.
 
@@ -488,6 +491,7 @@ def gmail_mark_read(message_id: str) -> Dict[str, Any]:
     return GmailTool().mark_read(message_id)
 
 
+@approval_action("medium")
 def gmail_draft_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Create a Gmail draft (doesn't send).
 
@@ -502,6 +506,7 @@ def gmail_draft_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     return GmailTool().draft_email(to, subject, body)
 
 
+@approval_action("high")
 def gmail_draft_reply(message_id: str, body: str) -> Dict[str, Any]:
     """Create a Gmail draft that answers an email in its thread (doesn't send).
 
@@ -515,6 +520,7 @@ def gmail_draft_reply(message_id: str, body: str) -> Dict[str, Any]:
     return GmailTool().reply_email(message_id, body)
 
 
+@approval_action("high")
 def gmail_trash_email(message_id: str) -> Dict[str, Any]:
     """Move a Gmail email to trash.
 

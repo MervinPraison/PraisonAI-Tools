@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.decorator import tool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -247,6 +248,7 @@ class LangExtractTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("medium")
 @tool
 def langextract_extract(
     text: str,
@@ -280,6 +282,7 @@ def langextract_extract(
     )
 
 
+@approval_action("medium")
 @tool
 def langextract_render_file(
     file_path: str,

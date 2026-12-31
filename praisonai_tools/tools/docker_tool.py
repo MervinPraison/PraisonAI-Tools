@@ -31,6 +31,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +370,7 @@ def list_docker_containers(all_containers: bool = False) -> List[Dict[str, Any]]
     return DockerTool().list_containers(all_containers=all_containers)
 
 
+@approval_action("high")
 def run_docker_container(image: str, command: Optional[str] = None) -> Dict[str, Any]:
     """Run a Docker container."""
     return DockerTool().run_container(image=image, command=command)

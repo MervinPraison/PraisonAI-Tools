@@ -14,6 +14,7 @@ from typing import Any, Dict, List
 
 from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +105,7 @@ class DuckDBTool(BaseTool):
             return [{"error": str(e)}]
 
 
+@approval_action("high")
 def duckdb_query(sql: str) -> List[Dict[str, Any]]:
     """Query DuckDB."""
     return DuckDBTool().query(sql=sql)

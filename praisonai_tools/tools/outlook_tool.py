@@ -23,7 +23,7 @@ from urllib.parse import quote
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools._token_file import save_token_file
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -337,6 +337,7 @@ def outlook_list_emails(limit: int = 10) -> List[Dict[str, Any]]:
     return OutlookTool().list_emails(limit=limit)
 
 
+@approval_action("high")
 def outlook_send_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Send an Outlook email.
 
@@ -364,6 +365,7 @@ def outlook_search_emails(query: str, limit: int = 10) -> List[Dict[str, Any]]:
     return OutlookTool().search_emails(query, limit)
 
 
+@approval_action("medium")
 def outlook_archive_email(message_id: str) -> Dict[str, Any]:
     """Archive an Outlook email.
 
@@ -376,6 +378,7 @@ def outlook_archive_email(message_id: str) -> Dict[str, Any]:
     return OutlookTool().archive_email(message_id)
 
 
+@approval_action("medium")
 def outlook_draft_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Create an Outlook draft email.
 

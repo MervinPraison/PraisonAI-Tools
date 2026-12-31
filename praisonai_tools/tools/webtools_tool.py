@@ -16,6 +16,7 @@ from urllib.parse import urlparse, parse_qs
 
 from praisonai_tools.tools._http import error_text, fetch_public
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ class WebToolsTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("medium")
 def webtools_fetch(url: str) -> Dict[str, Any]:
     """Fetch URL."""
     return WebToolsTool().fetch(url=url)

@@ -57,6 +57,7 @@ from praisonai_tools._transcription import (
     text_request,
 )
 from praisonai_tools.tools.decorator import tool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -366,6 +367,7 @@ def transcribe_file(media_path: str) -> Dict[str, Any]:
 # ── 2-4. Meetings CRUD ──────────────────────────────────────────────
 
 
+@approval_action("medium")
 @tool
 def save_meeting(
     title: str,
@@ -589,6 +591,7 @@ def extract_action_items(transcript: str) -> Dict[str, Any]:
 # ── 7. index_meeting ────────────────────────────────────────────────
 
 
+@approval_action("medium")
 @tool
 def index_meeting(
     meeting_id: str,

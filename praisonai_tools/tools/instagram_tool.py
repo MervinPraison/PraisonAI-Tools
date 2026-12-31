@@ -19,7 +19,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted
+from praisonai_tools.tools._actions import accepted, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -308,6 +308,7 @@ class InstagramTool(BaseTool):
 
 
 # Standalone functions for agent discoverability
+@approval_action("high")
 def instagram_post_image(
     image_url: str,
     caption: str = "",
@@ -327,6 +328,7 @@ def instagram_post_image(
     )
 
 
+@approval_action("high")
 def instagram_post_carousel(
     image_urls: List[str],
     caption: str = "",
@@ -346,6 +348,7 @@ def instagram_post_carousel(
     )
 
 
+@approval_action("high")
 def instagram_post_reel(
     video_url: str,
     caption: str = "",

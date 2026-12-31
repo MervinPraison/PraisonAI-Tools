@@ -19,7 +19,7 @@ import logging
 from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -176,6 +176,7 @@ class HiggsfieldTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def higgsfield_generate(
     prompt: str,
     model: str = "bytedance/seedream/v4/text-to-image",
@@ -196,6 +197,7 @@ def higgsfield_status(request_id: str) -> Dict[str, Any]:
     return HiggsfieldTool().get_status(request_id=request_id)
 
 
+@approval_action("high")
 def higgsfield_upload(file_path: str) -> Union[str, Dict[str, Any]]:
     """Upload file to Higgsfield for image-to-video."""
     return HiggsfieldTool().upload_file(file_path=file_path)

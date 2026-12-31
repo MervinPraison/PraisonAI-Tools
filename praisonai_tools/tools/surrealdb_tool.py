@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,7 @@ class SurrealDBTool(BaseTool):
         return self.query(f"SELECT * FROM {table}")
 
 
+@approval_action("high")
 def surrealdb_query(sql: str) -> List[Dict[str, Any]]:
     """Query SurrealDB."""
     return SurrealDBTool().query(sql=sql)

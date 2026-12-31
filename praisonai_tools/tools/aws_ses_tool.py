@@ -18,7 +18,7 @@ import os
 import logging
 from typing import Any, Dict, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -92,6 +92,7 @@ class AWSSESTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("high")
 def ses_send_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Send email via SES."""
     return AWSSESTool().send_email(to=to, subject=subject, body=body)

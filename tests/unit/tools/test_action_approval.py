@@ -346,3 +346,152 @@ def test_reading_mail_sends_no_second_command(monkeypatch, arguments):
 
 def test_a_direct_call_does_not_ask(tmp_path):
     assert tools_package.FileTool().run("write", path=str(tmp_path / "a.txt"), content="x")["success"]
+
+
+_LEVEL_ORDER = ("low", "medium", "high", "critical")
+
+
+def _module_function_approval_level(node):
+    """Return the level passed to ``@approval_action(...)`` on *node*, or ``None``."""
+    found = None
+    for idx, dec in enumerate(node.decorator_list):
+        if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Name) and dec.func.id == "approval_action":
+            assert idx == 0, f"@approval_action must be the outermost decorator on {node.name}"
+            assert len(dec.args) == 1 and isinstance(dec.args[0], ast.Constant)
+            found = dec.args[0].value
+    return found
+
+
+def _delegated_module_functions():
+    """Return ``(rel_path, fn_name, declared_level, expected_level)`` for delegating top-level functions."""
+    class_levels = {tool.name: tool.levels for tool in CLASSES if tool.levels is not None}
+    records = []
+    for subdir in (PACKAGE / "tools", PACKAGE / "n8n", PACKAGE / "registry_proxy"):
+        for path in sorted(subdir.glob("*.py")):
+            if path.name.startswith("_"):
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            helper_types = {}
+            for node in tree.body:
+                if isinstance(node, FUNCTIONS) and node.name.startswith("_"):
+                    for sub in ast.walk(node):
+                        if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name) and sub.func.id in class_levels:
+                            helper_types[node.name] = sub.func.id
+
+            for node in tree.body:
+                if not (isinstance(node, FUNCTIONS) and not node.name.startswith("_")):
+                    continue
+                var_types = {}
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Assign) and isinstance(sub.value, ast.Call):
+                        cname = ast.unparse(sub.value.func)
+                        if cname in class_levels:
+                            for target in sub.targets:
+                                if isinstance(target, ast.Name):
+                                    var_types[target.id] = cname
+                delegated = []
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
+                        owner = None
+                        if isinstance(sub.func.value, ast.Call):
+                            call_name = ast.unparse(sub.func.value.func)
+                            owner = helper_types.get(call_name, call_name)
+                        elif isinstance(sub.func.value, ast.Name):
+                            owner = var_types.get(sub.func.value.id, sub.func.value.id)
+                        if owner in class_levels:
+                            levels = class_levels[owner]
+                            method = sub.func.attr
+                            if method == "run":
+                                action = None
+                                for kw in sub.keywords:
+                                    if kw.arg == "action" and isinstance(kw.value, ast.Constant):
+                                        action = kw.value.value
+                                if action is None and sub.args and isinstance(sub.args[0], ast.Constant):
+                                    action = sub.args[0].value
+                                delegated.append(levels.get(action if action is not None else "run"))
+                            else:
+                                delegated.append(levels.get(method))
+                if not delegated:
+                    continue
+                side_effects = [lvl for lvl in delegated if lvl in _LEVEL_ORDER]
+                expected = max(side_effects, key=_LEVEL_ORDER.index) if side_effects else None
+                declared = _module_function_approval_level(node)
+                records.append((str(path.relative_to(PACKAGE)), node.name, declared, expected))
+    return records
+
+
+def test_every_delegating_module_function_matches_class_approval_level():
+    records = _delegated_module_functions()
+    side_effect_records = [r for r in records if r[3] is not None]
+    read_only_records = [r for r in records if r[3] is None]
+    assert len(side_effect_records) >= 100
+    assert len(read_only_records) >= 150
+    for rel, fn_name, declared, expected in records:
+        assert declared == expected, (
+            f"{rel}:{fn_name} declares approval_action={declared!r}, expected {expected!r}"
+        )
+
+
+def test_approval_action_rejects_unknown_level():
+    from praisonai_tools.tools._actions import approval_action
+
+    with pytest.raises(ValueError):
+        approval_action("unknown")
+
+
+@pytest.mark.parametrize("module_name, fn_name, expected", [
+    ("praisonai_tools.tools.shell_tool", "shell_execute", "high"),
+    ("praisonai_tools.tools.file_tool", "write_file", "high"),
+    ("praisonai_tools.tools.email_tool", "send_email", "high"),
+    ("praisonai_tools.tools.slack_tool", "send_slack_message", "high"),
+    ("praisonai_tools.tools.github_tool", "create_github_issue", "high"),
+    ("praisonai_tools.tools.capsule_tool", "capsule_run_code", "high"),
+    ("praisonai_tools.tools.meeting_tools", "save_meeting", "medium"),
+    ("praisonai_tools.tools.meeting_tools", "index_meeting", "medium"),
+    ("praisonai_tools.tools.gmail_tool", "gmail_mark_read", "low"),
+    ("praisonai_tools.n8n.n8n_workflow", "n8n_workflow", "high"),
+    ("praisonai_tools.registry_proxy.registry_proxy", "registry_call", "high"),
+])
+def test_module_functions_declare_and_resolve_approval_level(module_name, fn_name, expected):
+    import importlib
+
+    fn = getattr(importlib.import_module(module_name), fn_name)
+    assert getattr(fn, "approval_actions", None) == {None: expected}
+    assert action_approval_risk(fn, {}) == expected
+
+
+@pytest.mark.parametrize("module_name, fn_name", [
+    ("praisonai_tools.tools.file_tool", "read_file"),
+    ("praisonai_tools.tools.gmail_tool", "list_gmail_emails"),
+    ("praisonai_tools.tools.slack_tool", "get_slack_channels"),
+    ("praisonai_tools.tools.github_tool", "search_github_repos"),
+    ("praisonai_tools.tools.meeting_tools", "get_meeting"),
+    ("praisonai_tools.tools.meeting_tools", "list_meetings"),
+    ("praisonai_tools.n8n.n8n_workflow", "n8n_list_workflows"),
+    ("praisonai_tools.registry_proxy.registry_proxy", "registry_search"),
+])
+def test_readonly_module_functions_declare_no_approval_actions(module_name, fn_name):
+    import importlib
+
+    fn = getattr(importlib.import_module(module_name), fn_name)
+    assert getattr(fn, "approval_actions", None) is None
+    assert action_approval_risk(fn, {}) is None
+
+
+def test_module_function_preserves_signature_and_asks_via_agent(tmp_path):
+    from praisonai_tools.tools.file_tool import read_file, write_file
+    from praisonai_tools.tools.shell_tool import shell_execute
+
+    assert shell_execute.__name__ == "shell_execute"
+    assert list(inspect.signature(shell_execute).parameters) == ["command"]
+
+    target = tmp_path / "note.txt"
+    existing = tmp_path / "read.txt"
+    existing.write_text("HELLO")
+    person = Person()
+    agent = Agent(name="a", instructions="x", tools=[read_file, write_file], approval=person)
+
+    assert "HELLO" in str(agent.execute_tool("read_file", {"path": str(existing)}))
+    assert person.asked == []
+    assert "denied" in str(agent.execute_tool("write_file", {"path": str(target), "content": "x"}))
+    assert person.asked == ["high"] and not target.exists()

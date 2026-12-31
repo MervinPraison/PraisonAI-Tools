@@ -16,7 +16,7 @@ import os
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 
@@ -107,6 +107,7 @@ class SpiderTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def spider_crawl(url: str, limit: int = 10) -> List[Dict[str, Any]]:
     """Crawl with Spider."""
     return SpiderTool().crawl(url=url, limit=limit)

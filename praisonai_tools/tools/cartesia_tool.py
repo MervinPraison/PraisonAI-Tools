@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -113,6 +113,7 @@ class CartesiaTool(BaseTool):
             return [{"error": error_text(e)}]
 
 
+@approval_action("high")
 def cartesia_speak(text: str) -> Dict[str, Any]:
     """Speak with Cartesia."""
     return CartesiaTool().speak(text=text)

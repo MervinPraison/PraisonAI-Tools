@@ -42,7 +42,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import accepted
+from praisonai_tools.tools._actions import accepted, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -873,6 +873,7 @@ def heygen_list_voice_locales(api_key: Optional[str] = None) -> Dict[str, Any]:
     return HeyGenTool(api_key=api_key).list_voice_locales()
 
 
+@approval_action("high")
 def heygen_generate_video(
     script: str,
     avatar_id: str,
@@ -909,6 +910,7 @@ def heygen_generate_video(
     )
 
 
+@approval_action("high")
 def heygen_generate_video_with_audio(
     avatar_id: str,
     audio_asset_id: Optional[str] = None,
@@ -941,6 +943,7 @@ def heygen_generate_video_with_audio(
     )
 
 
+@approval_action("high")
 def heygen_upload_asset(
     file_path: Optional[str] = None,
     file_data: Optional[bytes] = None,
@@ -982,6 +985,7 @@ def heygen_list_videos(api_key: Optional[str] = None) -> Dict[str, Any]:
     return HeyGenTool(api_key=api_key).list_videos()
 
 
+@approval_action("high")
 def heygen_delete_video(
     video_id: str,
     api_key: Optional[str] = None,
@@ -995,6 +999,7 @@ def heygen_list_assets(api_key: Optional[str] = None) -> Dict[str, Any]:
     return HeyGenTool(api_key=api_key).list_assets()
 
 
+@approval_action("high")
 def heygen_delete_asset(
     asset_id: str,
     api_key: Optional[str] = None,
@@ -1018,6 +1023,7 @@ def heygen_list_templates(api_key: Optional[str] = None) -> Dict[str, Any]:
     return HeyGenTool(api_key=api_key).list_templates()
 
 
+@approval_action("high")
 def heygen_generate_from_template(
     template_id: str,
     variables: Optional[Dict[str, Any]] = None,
@@ -1034,6 +1040,7 @@ def heygen_generate_from_template(
     )
 
 
+@approval_action("high")
 def heygen_translate_video(
     video_url: str,
     target_language: str,

@@ -27,7 +27,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -804,6 +804,7 @@ def jira_get_transitions(issue_key: str) -> List[Dict[str, Any]]:
     return JiraTool().get_transitions(issue_key=issue_key)
 
 
+@approval_action("medium")
 def jira_move_issue(issue_key: str, status: str) -> Dict[str, Any]:
     """Move an issue to a specific status.
     
@@ -817,6 +818,7 @@ def jira_move_issue(issue_key: str, status: str) -> Dict[str, Any]:
     return JiraTool().move_issue(issue_key=issue_key, status=status)
 
 
+@approval_action("medium")
 def jira_create_task(
     project: str,
     summary: str,

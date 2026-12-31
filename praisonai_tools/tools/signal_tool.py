@@ -24,7 +24,7 @@ import uuid
 from typing import Any, Dict, List, Literal, Optional, Union
 from dataclasses import dataclass
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -452,6 +452,7 @@ class SignalTool(BaseTool):
         ]
 
 
+@approval_action("high")
 def send_signal_message(to: str, message: str) -> Dict[str, Any]:
     """Send a Signal message.
     

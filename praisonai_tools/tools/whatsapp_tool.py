@@ -18,7 +18,7 @@ import logging
 from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -136,6 +136,7 @@ class WhatsAppTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def send_whatsapp_message(to: str, message: str) -> Dict[str, Any]:
     """Send WhatsApp message."""
     return WhatsAppTool().send_message(to=to, message=message)

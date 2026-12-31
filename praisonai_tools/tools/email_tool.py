@@ -39,6 +39,7 @@ from email.mime.base import MIMEBase
 from email import encoders
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -454,6 +455,7 @@ class EmailTool(BaseTool):
 
 
 # Convenience functions for direct use
+@approval_action("high")
 def send_email(
     to: str,
     subject: str,

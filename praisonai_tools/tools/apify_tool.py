@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,7 @@ class ApifyTool(BaseTool):
             return [{"error": error_text(e)}]
 
 
+@approval_action("high")
 def apify_run_actor(actor_id: str, input_data: Dict = None) -> List[Dict[str, Any]]:
     """Run Apify actor."""
     return ApifyTool().run_actor(actor_id=actor_id, input_data=input_data)

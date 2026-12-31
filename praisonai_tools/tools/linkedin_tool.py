@@ -19,7 +19,7 @@ from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted, given
+from praisonai_tools.tools._actions import accepted, given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -323,6 +323,7 @@ class LinkedInTool(BaseTool):
 
 
 # Standalone functions for agent discoverability
+@approval_action("high")
 def linkedin_post_text(
     text: str,
     visibility: str = "PUBLIC",
@@ -344,6 +345,7 @@ def linkedin_post_text(
     )
 
 
+@approval_action("high")
 def linkedin_post_image(
     text: str,
     image_url: str = "",
@@ -369,6 +371,7 @@ def linkedin_post_image(
     )
 
 
+@approval_action("high")
 def linkedin_post_article(
     text: str,
     article_url: str = "",
@@ -405,6 +408,7 @@ def linkedin_get_profile(
     return LinkedInTool(access_token=access_token).get_profile()
 
 
+@approval_action("high")
 def linkedin_delete_post(
     post_urn: str,
     access_token: Optional[str] = None,
