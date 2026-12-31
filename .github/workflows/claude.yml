@@ -22,3 +22,4 @@ jobs:
     secrets: inherit
     with:
       hub_ref: 5054d2eac87615ca25966980e7e386e65124f270 # v1.1.27
+      one_sub_agent: true
