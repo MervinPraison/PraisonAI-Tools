@@ -19,7 +19,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted
+from praisonai_tools.tools._actions import accepted, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -299,6 +299,7 @@ class ThreadsTool(BaseTool):
 
 
 # Standalone functions
+@approval_action("high")
 def threads_post_text(
     text: str,
     access_token: Optional[str] = None,
@@ -314,6 +315,7 @@ def threads_post_text(
     return ThreadsTool(access_token=access_token, user_id=user_id).post_text(text=text)
 
 
+@approval_action("high")
 def threads_post_image(
     image_url: str,
     text: str = "",
@@ -333,6 +335,7 @@ def threads_post_image(
     )
 
 
+@approval_action("high")
 def threads_post_video(
     video_url: str,
     text: str = "",

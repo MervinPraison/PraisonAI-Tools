@@ -19,7 +19,7 @@ from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools._http import short_request_errors
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted
+from praisonai_tools.tools._actions import accepted, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -285,6 +285,7 @@ class PinterestTool(BaseTool):
 
 
 # Standalone functions
+@approval_action("high")
 def pinterest_create_pin(
     board_id: str,
     image_url: str = "",
@@ -332,6 +333,7 @@ def pinterest_get_pin(
     return PinterestTool(access_token=access_token).get_pin(pin_id=pin_id)
 
 
+@approval_action("high")
 def pinterest_delete_pin(
     pin_id: str,
     access_token: Optional[str] = None,

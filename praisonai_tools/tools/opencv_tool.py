@@ -12,7 +12,7 @@ Usage:
 import logging
 from typing import Any, Dict, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -158,6 +158,7 @@ class OpenCVTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("medium")
 def opencv_resize(image_path: str, width: int) -> Dict[str, Any]:
     """Resize image."""
     return OpenCVTool().resize(image_path=image_path, width=width)

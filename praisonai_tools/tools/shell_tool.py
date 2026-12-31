@@ -20,6 +20,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,7 @@ class ShellTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("high")
 def shell_execute(command: str) -> Dict[str, Any]:
     """Execute shell command."""
     return ShellTool().execute(command=command)

@@ -33,7 +33,7 @@ from contextlib import closing
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _sql
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -285,6 +285,7 @@ class PostgresTool(BaseTool):
         self.close()
 
 
+@approval_action("high")
 def query_postgres(sql: str, limit: int = 100) -> List[Dict[str, Any]]:
     """Execute PostgreSQL query."""
     return PostgresTool().query(sql=sql, limit=limit)

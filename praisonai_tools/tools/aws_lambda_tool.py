@@ -19,6 +19,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,7 @@ class AWSLambdaTool(BaseTool):
             return [{"error": str(e)}]
 
 
+@approval_action("high")
 def invoke_lambda(function_name: str, payload: Dict = None) -> Dict[str, Any]:
     """Invoke Lambda function."""
     return AWSLambdaTool().invoke(function_name=function_name, payload=payload)

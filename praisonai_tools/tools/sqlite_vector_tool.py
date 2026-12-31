@@ -22,7 +22,7 @@ import logging
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -401,6 +401,7 @@ def sqlite_vector_query(
     )
 
 
+@approval_action("medium")
 def sqlite_vector_add(
     collection: str,
     documents: List[str],

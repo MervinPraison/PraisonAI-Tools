@@ -29,6 +29,7 @@ from typing import Any, Dict, Literal, Optional, Union
 from praisonai_tools._transcription import is_openai_url
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -421,6 +422,7 @@ class ImageTool(BaseTool):
 
 
 # Convenience function
+@approval_action("high")
 def generate_image(
     prompt: str,
     model: str = "gpt-image-2.5-flare",

@@ -28,7 +28,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import notion_blocks
-from praisonai_tools.tools._actions import accepted, given
+from praisonai_tools.tools._actions import accepted, given, approval_action
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.notion_blocks import plain_text as _plain_text
@@ -645,11 +645,13 @@ def get_notion_page_content(
     return NotionTool().get_page_content(page_id=page_id, include_nested=include_nested)
 
 
+@approval_action("medium")
 def append_notion_blocks(block_id: str, content: str) -> Dict[str, Any]:
     """Append plain-text paragraphs under a Notion page or block."""
     return NotionTool().append_blocks(block_id=block_id, content=content)
 
 
+@approval_action("high")
 def update_notion_block(
     block_id: str,
     text: Optional[str] = None,
@@ -659,16 +661,19 @@ def update_notion_block(
     return NotionTool().update_block(block_id=block_id, text=text, checked=checked)
 
 
+@approval_action("medium")
 def create_notion_page(parent_id: str, title: str, content: Optional[str] = None) -> Dict[str, Any]:
     """Create a Notion page."""
     return NotionTool().create_page(parent_id=parent_id, title=title, content=content)
 
 
+@approval_action("high")
 def delete_notion_block(block_id: str) -> Dict[str, Any]:
     """Move a Notion block, and all blocks in it, to the trash of Notion."""
     return NotionTool().delete_block(block_id=block_id)
 
 
+@approval_action("medium")
 def create_notion_database(
     parent_id: str, title: str, columns: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:

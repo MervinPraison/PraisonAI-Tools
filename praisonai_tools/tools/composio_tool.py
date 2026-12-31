@@ -19,7 +19,7 @@ from importlib import util
 from typing import Any, Callable, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -244,6 +244,7 @@ class ComposioTool(BaseTool):
             return [{"error": error_text(e)}]
 
 
+@approval_action("high")
 def composio_execute(action_name: str, params: Dict = None) -> Dict[str, Any]:
     """Execute a Composio action."""
     return ComposioTool().execute(action_name=action_name, params=params)

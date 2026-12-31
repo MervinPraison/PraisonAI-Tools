@@ -21,7 +21,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools import _sql
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -137,6 +137,7 @@ class PGVectorTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("high")
 def pgvector_search(table: str, vector: List[float], limit: int = 10) -> List[Dict[str, Any]]:
     """Search PGVector."""
     return PGVectorTool().search(table=table, vector=vector, limit=limit)

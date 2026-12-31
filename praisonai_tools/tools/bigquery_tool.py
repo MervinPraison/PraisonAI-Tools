@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +104,7 @@ class BigQueryTool(BaseTool):
             return [{"error": str(e)}]
 
 
+@approval_action("high")
 def bigquery_query(sql: str) -> List[Dict[str, Any]]:
     """Query BigQuery."""
     return BigQueryTool().query(sql=sql)

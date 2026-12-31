@@ -18,6 +18,7 @@ from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ class E2BTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def e2b_run_code(code: str, language: str = "python") -> Dict[str, Any]:
     """Run code in E2B."""
     return E2BTool().run_code(code=code, language=language)

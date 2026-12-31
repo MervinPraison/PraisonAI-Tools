@@ -27,7 +27,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from dataclasses import dataclass
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -481,6 +481,7 @@ class LineTool(BaseTool):
         return hmac.compare_digest(signature, expected_signature)
 
 
+@approval_action("high")
 def send_line_message(to: str, message: str) -> Dict[str, Any]:
     """Send a LINE message.
     
@@ -494,6 +495,7 @@ def send_line_message(to: str, message: str) -> Dict[str, Any]:
     return LineTool().push_message(to=to, message=message)
 
 
+@approval_action("high")
 def broadcast_line_message(message: str) -> Dict[str, Any]:
     """Broadcast a LINE message to all followers.
     

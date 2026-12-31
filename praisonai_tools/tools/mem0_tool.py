@@ -17,6 +17,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ class Mem0Tool(BaseTool):
             return [{"error": str(e)}]
 
 
+@approval_action("medium")
 def mem0_add(text: str, user_id: str = "default") -> Dict[str, Any]:
     """Add memory to Mem0."""
     return Mem0Tool().add(text=text, user_id=user_id)

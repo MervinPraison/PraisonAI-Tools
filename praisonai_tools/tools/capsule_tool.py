@@ -14,6 +14,7 @@ import logging
 from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 _capsule_tool_instance = None
@@ -99,6 +100,7 @@ def _get_capsule_tool() -> CapsuleTool:
     return _capsule_tool_instance
 
 
+@approval_action("high")
 def capsule_run_code(code: str) -> Dict[str, Any]:
     """Run code in Capsule."""
     return _get_capsule_tool().run_code(code=code)

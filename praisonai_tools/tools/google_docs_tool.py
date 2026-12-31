@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._google_auth import build_google_service, drive_folder_id, google_error
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +249,7 @@ def read_google_doc(document_id: str) -> Union[str, Dict[str, Any]]:
     return GoogleDocsTool().read_document(document_id)
 
 
+@approval_action("medium")
 def create_google_doc(title: str, text: str = "", folder_id: Optional[str] = None) -> Dict[str, Any]:
     """Create a Google Doc.
 

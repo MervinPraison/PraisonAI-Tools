@@ -27,6 +27,7 @@ from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -350,6 +351,7 @@ class TTSTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def text_to_speech(
     text: str,
     voice: str = "alloy",

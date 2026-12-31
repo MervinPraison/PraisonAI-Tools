@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -91,6 +91,7 @@ class ResendTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 def resend_send_email(to: str, subject: str, body: str) -> Dict[str, Any]:
     """Send email via Resend."""
     return ResendTool().send_email(to=to, subject=subject, body=body)

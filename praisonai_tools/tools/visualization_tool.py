@@ -12,7 +12,7 @@ Usage:
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -149,6 +149,7 @@ class VisualizationTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("medium")
 def create_bar_chart(data: Dict, output_path: str = "chart.png") -> Dict[str, Any]:
     """Create bar chart."""
     return VisualizationTool().bar_chart(data=data, output_path=output_path)

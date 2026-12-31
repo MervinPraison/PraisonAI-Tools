@@ -37,7 +37,7 @@ import os
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import accepted, given
+from praisonai_tools.tools._actions import accepted, given, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, http_error
 
@@ -415,6 +415,7 @@ class ElevenLabsTool(BaseTool):
 # ─── Standalone Functions ─────────────────────────────────────────────────────
 
 
+@approval_action("high")
 def elevenlabs_speak(
     text: str,
     voice_id: str = "21m00Tcm4TlvDq8ikWAM",
@@ -443,6 +444,7 @@ def elevenlabs_speak(
     )
 
 
+@approval_action("high")
 def elevenlabs_speak_to_file(
     text: str,
     output_path: str,

@@ -17,7 +17,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,7 @@ class PinchworkTool(BaseTool):
             return f"Unexpected error during task delegation: {error_text(e)}"
 
 
+@approval_action("high")
 def pinchwork_delegate(task: str, skills_required: Optional[List[str]] = None, budget: float = 0.0) -> str:
     """Delegate a task to the Pinchwork agent marketplace.
 

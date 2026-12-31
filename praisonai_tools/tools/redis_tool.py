@@ -20,7 +20,7 @@ import os
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -271,6 +271,7 @@ def redis_get(key: str) -> Dict[str, Any]:
     return RedisTool().get(key=key)
 
 
+@approval_action("medium")
 def redis_set(key: str, value: str) -> Dict[str, Any]:
     """Set Redis key."""
     return RedisTool().set(key=key, value=value)

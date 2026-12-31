@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 
 from praisonai_tools.tools import _sql
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,7 @@ class ClickHouseTool(BaseTool):
         return self.query("SHOW TABLES")
 
 
+@approval_action("high")
 def clickhouse_query(sql: str) -> List[Dict[str, Any]]:
     """Query ClickHouse."""
     return ClickHouseTool().query(sql=sql)

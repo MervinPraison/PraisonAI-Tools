@@ -26,6 +26,7 @@ from typing import Any, Dict, Optional, Union
 from praisonai_tools.tools._http import error_text
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools.decorator import tool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +202,7 @@ class N8nWorkflowTool(BaseTool):
             return {"error": error_text(e)}
 
 
+@approval_action("high")
 @tool
 def n8n_workflow(
     workflow_id: str,

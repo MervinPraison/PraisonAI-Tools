@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -227,6 +228,7 @@ def read_file(path: str) -> Dict[str, Any]:
     return FileTool().read(path=path)
 
 
+@approval_action("high")
 def write_file(path: str, content: str) -> Dict[str, Any]:
     """Write file content."""
     return FileTool().write(path=path, content=content)

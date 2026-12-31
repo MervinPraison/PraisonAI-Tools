@@ -21,6 +21,7 @@ from io import StringIO
 from typing import Any, Dict, Optional, Union
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +100,7 @@ class PythonTool(BaseTool):
             return {"error": str(e)}
 
 
+@approval_action("high")
 def python_execute(code: str) -> Dict[str, Any]:
     """Execute Python code."""
     return PythonTool().execute(code=code)

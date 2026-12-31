@@ -23,7 +23,7 @@ import re
 import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import error_text, hide
 
@@ -335,11 +335,13 @@ class DiscordTool(BaseTool):
         return embed
 
 
+@approval_action("high")
 def send_discord_webhook(content: str, webhook_url: Optional[str] = None, username: Optional[str] = None) -> Dict[str, Any]:
     """Send a Discord webhook message."""
     return DiscordTool(webhook_url=webhook_url).send_webhook(content=content, username=username)
 
 
+@approval_action("high")
 def send_discord_message(channel_id: str, content: str) -> Dict[str, Any]:
     """Send a Discord message via bot."""
     return DiscordTool().send_message(channel_id=channel_id, content=content)

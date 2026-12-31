@@ -22,7 +22,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from praisonai_tools.tools._http import error_text
-from praisonai_tools.tools._actions import given
+from praisonai_tools.tools._actions import given, approval_action
 from praisonai_tools.tools.base import BaseTool
 
 logger = logging.getLogger(__name__)
@@ -289,5 +289,6 @@ def get_github_repo(repo: str) -> Dict[str, Any]:
     return GitHubTool().get_repo(repo=repo)
 
 
+@approval_action("high")
 def create_github_issue(repo: str, title: str, body: Optional[str] = None) -> Dict[str, Any]:
     return GitHubTool().create_issue(repo=repo, title=title, body=body)

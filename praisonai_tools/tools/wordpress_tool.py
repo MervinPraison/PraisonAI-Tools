@@ -22,6 +22,7 @@ import logging
 from typing import Any, Dict, List, Literal, Optional
 
 from praisonai_tools.tools.base import BaseTool
+from praisonai_tools.tools._actions import approval_action
 
 logger = logging.getLogger(__name__)
 
@@ -418,6 +419,7 @@ def check_wp_duplicate(title: str, content: str = "") -> Dict[str, Any]:
     return WordPressTool().check_duplicate(title=title, content=content)
 
 
+@approval_action("high")
 def create_wp_post(
     title: str,
     content: str,

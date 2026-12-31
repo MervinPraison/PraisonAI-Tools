@@ -18,7 +18,7 @@ import logging
 from typing import Any, Dict, Literal, Optional
 
 from praisonai_tools.tools import _requests as requests
-from praisonai_tools.tools._actions import accepted, given
+from praisonai_tools.tools._actions import accepted, given, approval_action
 from praisonai_tools.tools.base import BaseTool
 from praisonai_tools.tools._http import short_request_errors
 
@@ -318,6 +318,7 @@ class FacebookTool(BaseTool):
 
 
 # Standalone functions for agent discoverability
+@approval_action("high")
 def facebook_post_text(
     text: str,
     page_id: str = "",
@@ -333,6 +334,7 @@ def facebook_post_text(
     return FacebookTool(page_access_token=page_access_token, page_id=page_id or None).post_text(text=text)
 
 
+@approval_action("high")
 def facebook_post_image(
     image_url: str = "",
     image_path: str = "",
@@ -354,6 +356,7 @@ def facebook_post_image(
     )
 
 
+@approval_action("high")
 def facebook_post_link(
     link: str,
     text: str = "",
@@ -373,6 +376,7 @@ def facebook_post_link(
     )
 
 
+@approval_action("high")
 def facebook_post_video(
     video_url: str = "",
     video_path: str = "",
@@ -409,6 +413,7 @@ def facebook_get_page_info(
     return FacebookTool(page_access_token=page_access_token, page_id=page_id or None).get_page_info()
 
 
+@approval_action("high")
 def facebook_delete_post(
     post_id: str,
     page_access_token: Optional[str] = None,
