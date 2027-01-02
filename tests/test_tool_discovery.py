@@ -81,8 +81,13 @@ def test_all_matches_manifest():
         "BaseTool", "ToolResult", "ToolValidationError", "validate_tool",
         "tool", "FunctionTool", "is_tool", "get_tool_schema",
     }
-    expected = base | set(manifest)
-    assert set(tools_pkg.__all__) == expected
+    # Functions that need a package which is not installed are left out: ``import *`` must work.
+    left_out = {
+        name for name, module in manifest.items()
+        if not name[0].isupper() and module in tools_pkg._UNUSABLE
+    }
+    assert set(tools_pkg.__all__) == base | set(manifest) - left_out
+    assert left_out <= set(dir(tools_pkg)) & set(dir(praisonai_tools))
     # The top-level package mirrors the tools package surface and additionally
     # exposes the catalogue/discovery helpers (which are not tool symbols).
     catalogue_exports = {"ToolCatalogueEntry", "list_tools", "get_tool_names"}

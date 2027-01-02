@@ -80,7 +80,7 @@ def test_documented_function_is_exported(optional_packages, module, name):
     assert tools_pkg._TOOL_MANIFEST[name] == module
     # An agent shows the tool under this name, and calls it by it.
     assert getattr(praisonai_tools, name).__name__ == name
-    assert name in praisonai_tools.__all__
+    assert name in dir(praisonai_tools)
 
 
 def test_names_with_an_owner_keep_it():

@@ -32,6 +32,22 @@ def test_the_classes_import_without_optional_packages():
     assert "ArxivTools" in out
 
 
+def test_star_import_without_optional_packages():
+    out = _python(BLOCK + "from praisonai_tools import *\nprint(ArxivTools.__name__, WikipediaTools.__name__)")
+    assert "ArxivTools WikipediaTools" in out
+
+
+def test_a_star_import_leaves_out_what_cannot_be_used():
+    show = """
+        import praisonai_tools, praisonai_tools.tools as tools
+        for module in (praisonai_tools, tools):
+            print("wiki_search" in dir(module), "wiki_search" in module.__all__, "WikipediaTools" in module.__all__)
+    """
+    assert _python(BLOCK + textwrap.dedent(show)).split() == ["True", "False", "True"] * 2
+    found = "import importlib.util as u\nreal = u.find_spec\nu.find_spec = lambda name, *a: name == 'wikipedia' or real(name, *a)\n"
+    assert _python(found + textwrap.dedent(show)).split() == ["True", "True", "True"] * 2
+
+
 def test_every_tool_module_loads_without_optional_packages():
     out = _python(BLOCK + textwrap.dedent("""
         import importlib, pkgutil
@@ -99,3 +115,13 @@ def test_functions_work_when_the_package_is_there():
         print(wiki_search("Ada"))
     """)
     assert "{'results': ['Ada'], 'suggestion': None}" in out
+
+
+@pytest.mark.parametrize("module", OPTIONAL)
+def test_running_a_module_says_what_to_install(module):
+    """``python -m praisonai_tools.tools.<module>`` shows the install message, not a NameError from the demo."""
+    code = BLOCK + f"import runpy\nrunpy.run_module('praisonai_tools.tools.{module}', run_name='__main__')"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert result.returncode != 0
+    assert result.stderr.strip().splitlines()[-1].startswith(("ImportError", "Run: pip install")), result.stderr
+    assert "NameError" not in result.stderr

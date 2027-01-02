@@ -45,7 +45,7 @@ from praisonai_tools.catalogue import (
 
 # Imported at top (not below ``__getattr__``) to satisfy ruff E402. This only
 # reads the auto-discovered manifest - no tool module is eagerly imported.
-from praisonai_tools.tools import __all__ as _tools_all
+from praisonai_tools.tools import __all__ as _tools_all, __dir__ as _tools_dir
 
 try:
     __version__ = version("praisonai-tools")
@@ -78,4 +78,4 @@ __all__ = sorted(set(_tools_all) | set(_CATALOGUE_EXPORTS))
 
 
 def __dir__():
-    return sorted(set(globals()) | set(__all__))
+    return sorted(set(globals()) | set(__all__) | set(_tools_dir()))

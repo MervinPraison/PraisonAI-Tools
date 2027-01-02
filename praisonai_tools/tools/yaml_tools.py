@@ -319,8 +319,9 @@ class YAMLTools:
 # Create instance for direct function access
 try:
     _yaml_tools = YAMLTools()
-except ImportError:
-    pass  # __getattr__ below gives the error when one of the functions is used
+except ImportError:  # __getattr__ below gives the error when one of the functions is used
+    if __name__ == "__main__":
+        raise
 else:
     read_yaml = _yaml_tools.read_yaml
     write_yaml = _yaml_tools.write_yaml

@@ -302,8 +302,9 @@ class NewspaperTools:
 # Create instance for direct function access
 try:
     _newspaper_tools = NewspaperTools()
-except ImportError:
-    pass  # __getattr__ below gives the error when one of the functions is used
+except ImportError:  # __getattr__ below gives the error when one of the functions is used
+    if __name__ == "__main__":
+        raise
 else:
     get_article = _newspaper_tools.get_article
     get_news_sources = _newspaper_tools.get_news_sources

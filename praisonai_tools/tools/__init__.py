@@ -23,6 +23,7 @@ accessed.
 """
 
 import os
+from importlib.util import find_spec
 
 from praisonai_tools.tools.base import BaseTool, ToolResult, ToolValidationError, validate_tool
 from praisonai_tools.tools.decorator import tool, FunctionTool, is_tool, get_tool_schema
@@ -72,6 +73,30 @@ def __dir__():
     return sorted(set(_BASE_EXPORTS) | set(_TOOL_MANIFEST))
 
 
+# The functions of these modules exist only when their optional packages are installed.
+# ``import *`` must work without them, so ``__all__`` leaves out what cannot be used.
+# Asked for by name, such a function still says what to install.
+_FUNCTIONS_NEED = {
+    "arxiv_tools": ("arxiv",),
+    "calculator_tools": ("sympy", "pint"),
+    "newspaper_tools": ("newspaper", "lxml_html_clean"),
+    "pandas_tools": ("pandas",),
+    "wikipedia_tools": ("wikipedia",),
+    "yaml_tools": ("yaml", "jsonschema"),
+}
+
+
+def _installed(package):
+    try:
+        return find_spec(package) is not None
+    except ValueError:  # a stand-in without __spec__, as tests put into sys.modules
+        return False
+
+
+_UNUSABLE = {module for module, packages in _FUNCTIONS_NEED.items() if not all(map(_installed, packages))}
+
 # ``__all__`` is derived from the same manifest as ``__getattr__`` so the two
 # can never drift apart.
-__all__ = sorted(set(_BASE_EXPORTS) | set(_TOOL_MANIFEST))
+__all__ = sorted(set(_BASE_EXPORTS) | {
+    name for name, module in _TOOL_MANIFEST.items() if module not in _UNUSABLE or name[0].isupper()
+})
