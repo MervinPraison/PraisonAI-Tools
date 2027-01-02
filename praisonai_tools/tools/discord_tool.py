@@ -29,6 +29,9 @@ from praisonai_tools.tools._http import error_text, hide
 
 logger = logging.getLogger(__name__)
 
+# re.ASCII: no other letter counts as one of these.
+_DISCORD_HTTPS = re.compile(r"https://(?:(?:ptb|canary)\.)?discord(?:app)?\.com(?::443)?/", re.I | re.A)
+
 
 class DiscordTool(BaseTool):
     """Tool for interacting with Discord."""
@@ -56,18 +59,17 @@ class DiscordTool(BaseTool):
         self.api_base = "https://discord.com/api/v10"
         super().__init__()
     
-    def _request(self, method: str, url: str, json_data: Optional[Dict] = None, headers: Optional[Dict] = None) -> Dict:
-        """Make HTTP request."""
+    def _request(self, method: str, url: str, json_data: Optional[Dict] = None, bot_auth: bool = True) -> Dict:
+        """Make HTTP request. ``bot_auth`` is for calls to Discord's API: it sends the bot token."""
         try:
             import requests
         except ImportError:
             return {"error": "requests not installed. Install with: pip install requests"}
         
         try:
-            hdrs = headers or {}
-            if self.bot_token and "Authorization" not in hdrs:
+            hdrs = {"Content-Type": "application/json"}
+            if bot_auth and self.bot_token:
                 hdrs["Authorization"] = f"Bot {self.bot_token}"
-            hdrs["Content-Type"] = "application/json"
             
             response = requests.request(method, url, json=json_data, headers=hdrs, timeout=10)
             
@@ -100,7 +102,7 @@ class DiscordTool(BaseTool):
             action: What to do.
             content: Message text (send_webhook, send_message)
             channel_id: Channel ID (send_message, get_channel)
-            webhook_url: Webhook to use, if not the default one (send_webhook)
+            webhook_url: https Discord webhook to use, if not the default one (send_webhook)
             username: Name to show as the sender (send_webhook)
             embed: Discord embed object (send_webhook, send_message)
             reply_to: ID of the message to answer (send_message)
@@ -129,11 +131,11 @@ class DiscordTool(BaseTool):
         avatar_url: Optional[str] = None,
         embed: Optional[Dict] = None,
     ) -> Dict[str, Any]:
-        """Send message via Discord webhook.
+        """Send message via Discord webhook. The bot token is not sent.
         
         Args:
             content: Message text
-            webhook_url: Webhook URL (uses default if not provided)
+            webhook_url: https webhook URL on Discord (uses default if not provided)
             username: Override bot username
             avatar_url: Override bot avatar
             embed: Rich embed object
@@ -144,6 +146,9 @@ class DiscordTool(BaseTool):
         url = webhook_url or self.webhook_url
         if not url:
             return {"error": "Webhook URL required. Set DISCORD_WEBHOOK_URL or provide webhook_url."}
+        # The configured address is the user's own choice; one named in a call must be Discord's.
+        if url != self.webhook_url and not _DISCORD_HTTPS.match(str(url)):
+            return {"error": "webhook_url must be an https address on discord.com or discordapp.com"}
         
         if not content and not embed:
             return {"error": "Content or embed required"}
@@ -158,7 +163,7 @@ class DiscordTool(BaseTool):
         if embed:
             payload["embeds"] = [embed]
         
-        result = self._request("POST", url, json_data=payload, headers={})
+        result = self._request("POST", url, json_data=payload, bot_auth=False)
         
         if "error" not in result:
             return {"success": True, "message": "Webhook message sent"}
@@ -338,7 +343,7 @@ class DiscordTool(BaseTool):
 @approval_action("high")
 def send_discord_webhook(content: str, webhook_url: Optional[str] = None, username: Optional[str] = None) -> Dict[str, Any]:
     """Send a Discord webhook message."""
-    return DiscordTool(webhook_url=webhook_url).send_webhook(content=content, username=username)
+    return DiscordTool().send_webhook(content=content, webhook_url=webhook_url, username=username)
 
 
 @approval_action("high")
