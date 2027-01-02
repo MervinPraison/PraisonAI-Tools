@@ -228,8 +228,9 @@ class CalculatorTools:
 # Create instance for direct function access
 try:
     _calculator_tools = CalculatorTools()
-except ImportError:
-    pass  # __getattr__ below gives the error when one of the functions is used
+except ImportError:  # __getattr__ below gives the error when one of the functions is used
+    if __name__ == "__main__":
+        raise
 else:
     evaluate = _calculator_tools.evaluate
     solve_equation = _calculator_tools.solve_equation

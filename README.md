@@ -570,7 +570,10 @@ By default the discovered public surface is the module's top-level classes and
 functions. If a module exposes tools through module-level aliases
 (e.g. `read_yaml = _yaml_tools.read_yaml`), declare a standard `__all__` in that
 module and the listed names are exported verbatim. Modules and names starting
-with `_` are treated as private and never exported.
+with `_` are treated as private and never exported. If the functions exist only
+with an optional package, as in `yaml_tools.py`, also add the module to
+`_FUNCTIONS_NEED` in `tools/__init__.py`, so that `from praisonai_tools import *`
+works without that package.
 
 The scan result is memoised in a small on-disk cache next to the package, so
 import stays fast; the cache is rebuilt automatically whenever a tool file is

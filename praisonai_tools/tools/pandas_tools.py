@@ -318,8 +318,9 @@ class PandasTools:
 # Create instance for direct function access
 try:
     _pandas_tools = PandasTools()
-except ImportError:
-    pass  # __getattr__ below gives the error when one of the functions is used
+except ImportError:  # __getattr__ below gives the error when one of the functions is used
+    if __name__ == "__main__":
+        raise
 else:
     read_csv = _pandas_tools.read_csv
     read_excel = _pandas_tools.read_excel

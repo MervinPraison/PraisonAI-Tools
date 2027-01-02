@@ -257,6 +257,8 @@ get_arxiv_paper.__doc__ = ArxivTools.get_paper.__doc__
 try:
     _arxiv_tools = ArxivTools()
 except ImportError:
+    if __name__ == "__main__":
+        raise
     # Without arxiv __getattr__ below answers for the functions
     _without_arxiv = {"search_arxiv": search_arxiv, "get_arxiv_paper": get_arxiv_paper}
     del search_arxiv, get_arxiv_paper

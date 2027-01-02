@@ -219,8 +219,9 @@ class WikipediaTools:
 # Create instance for direct function access
 try:
     _wikipedia_tools = WikipediaTools()
-except ImportError:
-    pass  # __getattr__ below gives the error when one of the functions is used
+except ImportError:  # __getattr__ below gives the error when one of the functions is used
+    if __name__ == "__main__":
+        raise
 else:
     wiki_search = _wikipedia_tools.wiki_search
     wiki_summary = _wikipedia_tools.wiki_summary
